@@ -3055,6 +3055,8 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     okno, które je ma, buduje z nich swój układ w funkcji `mobileLayout()` z tych samych danych i akcji (logika
     okna zostaje jedna), a jego układ komputerowy znika (`body.m-built`). Na komputerze i w domyślnym interfejsie
     telefonu okna bez zmian; włączenie nowego interfejsu przy otwartym oknie buduje układ od razu.
+  - Reguły telefonu okien (`.mobile`, `.touch-modern`) są w `mobile.css`, w sekcji na okno, a nie w arkuszu okna
+    (R7, 2026-12-22); ogólne selektory zawęża `:where([data-hk-window="…"])`, które nie zmienia ich wagi.
   - Pasek widoku w oknie (K0): „‹”, tytuł bieżącego poziomu, do dwóch akcji ikonowych, „⋮” z resztą poleceń
     (arkusz akcji), lupa z polem szukania na żądanie. Okno z takim paskiem zgłasza go oknu głównemu (`ownBar`),
     które chowa wtedy swój pasek widoku – bez dwóch „‹” jeden nad drugim.

@@ -14,6 +14,8 @@ Mapa zamiast odkrywania od nowa. Numery linii się zmieniają – szukaj nazw pr
 - **Okno w całości z Lit:** `ringing.js` + `ringing.css`.
 - **Skrypty w HTML, w tej kolejności:** `i18n.js`, `views.js` (`defer`), `<script type="module" src="lit.js">`
   (przed `common.js`, który używa Lit), `common.js`, `mobile.js`, skrypt okna (`defer`). Arkusze: `main.css`, arkusz okna, `mobile.css`.
+- **Reguły telefonu okna** (`.mobile`, `.touch-modern`) wpisuj do `mobile.css`, w sekcji pliku okna, nie do arkusza okna.
+  Ogólny selektor (`#bar`, `#list`, `.side`) zawęź: `.mobile:where([data-hk-window="okno"]) #bar` – `:where` nie zmienia wagi.
 - Jedna funkcja `render()` rysuje cały szablon ze stanu `view`; zdarzenie zmienia stan i woła `render()`.
   Listy przez `repeat` z trwałym kluczem (identyfikator, nie indeks). Kontener w HTML ma być pusty – Lit go nie czyści – i nie wolno mieszać w nim `replaceChildren` z `render`.
 - Pojedynczy element poza widokiem (warstwa, pasek): `Hejka.node(html`…`)`. `h()` tylko dla drobnych części szablonów skórek.

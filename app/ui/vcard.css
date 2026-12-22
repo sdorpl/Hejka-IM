@@ -34,21 +34,3 @@ legend { color: var(--hk-accent-muted); }
 #photo-view button { display: block; padding: 0; border: 0; background: none; cursor: zoom-out; }
 #photo-view img { display: block; max-width: 92vw; max-height: 80vh; }
 #photo-view p { margin: 6px 0 0; overflow-wrap: anywhere; }
-
-/* Telefon (360 px): zakładki przewijane w poziomie, jedna kolumna pól, pola i przyciski ≥ 44 px, pasek
-   przycisków zawijany. */
-html.mobile #tabs { overflow-x: auto; scrollbar-width: none; }
-html.mobile #tabs .tab { min-height: 44px; padding: 0 14px; }
-html.mobile .cols { grid-template-columns: minmax(0, 1fr); }
-html.mobile #card input, html.mobile #card textarea { min-height: 44px; padding: 6px 8px; font-size: 15px; }
-html.mobile #vcard-bar { height: auto; min-height: 56px; flex-wrap: wrap; padding: 6px 10px; }
-html.mobile #vcard-bar .button, html.mobile #vcard-bar button { min-height: 44px; }
-html.mobile #photo-box { flex-wrap: wrap; }
-
-/* Telefon (nowy interfejs, etap 12d R4): karta w jednej kolumnie, zakładki jako sekcje. */
-html.touch-modern .m-card-form { padding: 0 16px calc(16px + env(safe-area-inset-bottom)); }
-html.touch-modern .m-card-form .cols { display: flex; flex-direction: column; gap: 8px; }
-html.touch-modern .m-card-form label { display: flex; flex-direction: column; gap: 4px; }
-html.touch-modern .m-card-form input, html.touch-modern .m-card-form textarea { min-height: 40px; width: 100%; box-sizing: border-box; }
-html.touch-modern .m-level > #account-pick { margin: 8px 16px 0; }
-html.touch-modern .m-level > #wait { margin: 8px 16px 0; }

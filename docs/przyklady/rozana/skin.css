@@ -478,3 +478,14 @@ html[data-hk-active="false"] #titlebar { color: #f0c8e6; }
   #toolbar { height: 40px; }
   #toolbar button { padding: 0 12px; }
 }
+
+/* ---------------------------------------------------------------- układ telefonu
+   Paski (tytuł widoku, dolna nawigacja) zostają fioletowe jak menu na komputerze, więc napisy na nich są białe;
+   strony widoków mają róż listy zamiast malinowego tła ramki. */
+
+.mobile body { background: var(--sk-pink-list); }
+.touch-modern .m-bar-title, .touch-modern .m-bar-back, .touch-modern .m-bar-action { color: #ffffff; }
+.touch-modern #touch-nav button { color: var(--sk-pink-light); }
+.touch-modern #touch-nav button.active { color: #ffffff; }
+.touch-sheet .compact-tabs button { color: var(--sk-violet); }
+.touch-sheet .compact-tabs button.active { color: var(--sk-plum-dark); }
