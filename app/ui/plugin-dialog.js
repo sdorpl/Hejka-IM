@@ -1,6 +1,6 @@
 // Okno wtyczki protokołowej (API 3, akcja „dialog”): tytuł, tekst, pola tekstowe, hasła i wyboru,
 // obrazek, tabela i przyciski z listy stałych (z napisami programu albo własnymi wtyczki). Dane sprawdził rdzeń; tu wstawiane jako tekst.
-// Od 0.8.4: animacja oczekiwania z puli programu („busy”), karta osoby („card” – awatar z „image” albo
+// Od 0.8.4: czekanie z animacją programu („busy”), karta osoby („card” – awatar z „image” albo
 // sylwetka) i okno zostające po przycisku z „keep” (czeka z wyłączonymi przyciskami na następne okno wtyczki).
 // Kilka kont z oknem naraz – okno pokazuje pierwsze, po odpowiedzi następne.
 "use strict";
@@ -20,185 +20,114 @@ let answering = false;
 /** Okno pokazało już jakąś zawartość (pierwsza bez animacji wejścia – okno samo się otwiera). */
 let shown = false;
 
-function el(tag, text) {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
+/** Wartości pól pokazanego okna (nazwa → tekst; przedział – „od,do”); nowa zawartość zaczyna od podanych. */
+let values = {};
 
 /** Dane okna bez znacznika czekania – do porównania, czy wtyczka podała nową zawartość. */
 function shape(d) {
   return JSON.stringify({ ...d, waiting: undefined });
 }
 
-/** Czekanie po przycisku z „keep”: przyciski wyłączone do następnego okna wtyczki. */
-function setWaiting(on) {
-  document.body.classList.toggle("waiting", on);
-  for (const b of $("#buttons").querySelectorAll("button")) b.disabled = on;
+const imageUrl = (i) => `data:${i.type};base64,${i.data}`;
+
+/** Karta osoby: obrazek okna jest jej awatarem, bez niego – sylwetka programu. */
+function cardView(d) {
+  const { html, nothing } = Lit;
+  return html`<div id="card" class="plugin-card">
+    <div class="avatar card-photo">${d.image ? html`<img id="card-image" alt="" src=${imageUrl(d.image)}>` : nothing}</div>
+    <div class="card-body">
+      <h2 id="card-name">${d.card.name}</h2>
+      <dl id="card-details">${(d.card.details || []).map(([label, value]) => html`<dt>${label}</dt><dd>${value}</dd>`)}</dl>
+    </div>
+  </div>`;
+}
+
+const tableView = (t) => Lit.html`<div class="panel" id="table-box"><div class="box"><table class="results">
+  <thead id="head"><tr>${t.columns.map((c) => Lit.html`<th>${c}</th>`)}</tr></thead>
+  <tbody id="rows">${t.rows.map((row) => Lit.html`<tr>${row.map((c) => Lit.html`<td>${c}</td>`)}</tr>`)}</tbody>
+</table></div></div>`;
+
+/** Wybór przyciskami z symbolami (np. ♀ ♂ ⚥): duży znak i napis pod nim. */
+const symbolsView = (f) => Lit.html`<div class="symbols" role="radiogroup">${f.options.map((o, i) => Lit.html`<button
+  type="button" class="symbol" role="radio" aria-checked=${String(o === values[f.name])} title=${o}
+  @click=${() => { values[f.name] = o; render(); }}><span class="sym" aria-hidden="true">${f.symbols[i]}</span><span>${o}</span></button>`)}</div>`;
+
+/** Przedział „od–do” na dwóch suwakach jednej osi. */
+function rangeView(f) {
+  const { html, live, ref } = Lit;
+  const [a, b] = values[f.name].split(",").map(Number);
+  const span = f.max - f.min || 1;
+  const name = f.label || f.name;
+  const move = (low) => (ev) => {
+    const n = Number(ev.target.value);
+    values[f.name] = low ? `${Math.min(n, b)},${b}` : `${a},${Math.max(n, a)}`;
+    render();
+  };
+  // Położenie paska przez właściwość stylu – CSP nie dopuszcza atrybutu `style` w szablonie.
+  const place = (track) => {
+    if (!track) return;
+    track.style.left = `${((a - f.min) / span) * 100}%`;
+    track.style.right = `${100 - ((b - f.min) / span) * 100}%`;
+  };
+  const slider = (value, low) => html`<input type="range" min=${f.min} max=${f.max} step="1" .value=${live(String(value))}
+    aria-label=${low ? tr("{name} – od", { name }) : tr("{name} – do", { name })} @input=${move(low)}>`;
+  return html`<span class="range-value">${a} – ${b}</span><div class="range"><div class="range-fill" ${ref(place)}></div>${
+    slider(a, true)}${slider(b, false)}</div>`;
+}
+
+function fieldView(f) {
+  const { html, live } = Lit;
+  const label = f.label || f.name;
+  // Pole obrazka (od 0.9.8): tylko do oglądania, bez wartości w odpowiedzi.
+  if (f.kind === "image") return html`<label class="field image-field">${label}<img alt=${f.label || ""} src=${imageUrl(f.image)}></label>`;
+  if (f.kind === "choice" && (f.symbols || []).length) return html`<label class="field symbols-field">${label}${symbolsView(f)}</label>`;
+  if (f.kind === "range") return html`<label class="field range-field">${label}${rangeView(f)}</label>`;
+  const change = (ev) => { values[f.name] = ev.target.value; };
+  if (f.kind === "choice") {
+    return html`<label class="field">${label}<select data-name=${f.name} @change=${change}>${(f.options || []).map((o) =>
+      html`<option value=${o} ?selected=${o === values[f.name]}>${o}</option>`)}</select></label>`;
+  }
+  return html`<label class="field">${label}<input type=${f.kind === "password" ? "password" : "text"} data-name=${f.name}
+    maxlength=${f.max} autocomplete="off" .value=${live(values[f.name])} @input=${change}></label>`;
+}
+
+/** Całe okno ze stanu `current` i `values`; czekanie po przycisku z „keep” – przyciski wyłączone. */
+function render() {
+  const { html, nothing, repeat } = Lit;
+  const v = current;
+  const d = v.dialog;
+  document.body.classList.toggle("waiting", !!d.waiting);
+  document.body.classList.toggle("busy", !!d.busy);
+  $("#source").textContent = `Wtyczka „${v.plugin}”${v.jid ? ` – konto ${Hejka.accountName(v.jid)}` : ""}`;
+  // Obrazek karty jest jej awatarem; bez karty – zwykły obrazek okna (np. kod do przepisania).
+  Lit.render(html`${d.busy ? html`<div id="busy" class="plugin-busy"><div class="busy-wait" aria-hidden="true"></div></div>` : nothing}
+    ${d.card ? cardView(d) : nothing}
+    ${d.text ? html`<p class="lead plugin-text" id="text">${d.text}</p>` : nothing}
+    ${d.image && !d.card ? html`<img id="image" class="plugin-image" alt="Obrazek wtyczki" src=${imageUrl(d.image)}>` : nothing}
+    ${d.table ? tableView(d.table) : nothing}
+    ${d.fields.length ? html`<form id="fields" class="form" novalidate @submit=${(ev) => ev.preventDefault()}>${
+      repeat(d.fields, (f) => `${v.account}:${d.request}:${f.name}`, fieldView)}</form>` : nothing}`, $("#content"));
+  Lit.render(d.buttons.map((b) => html`<button type="button" class="button" data-button=${b} ?disabled=${!!d.waiting}
+    @click=${() => answer(b)}>${(d.labels && d.labels[b]) || LABELS[b] || b}</button>`), $("#buttons"));
 }
 
 function show(v, fresh) {
   current = v;
   const d = v.dialog;
-  // Nowa zawartość (np. karta po animacji losowania) wchodzi płynnie.
+  values = Object.fromEntries(d.fields.filter((f) => f.kind !== "image").map((f) => [f.name, String(f.value ?? "")]));
+  // Nowa zawartość (np. karta po losowaniu) wchodzi płynnie.
   const content = $("#content");
   content.classList.remove("enter");
+  render();
   if (fresh) {
     void content.offsetWidth;
     content.classList.add("enter");
   }
-  const busy = $("#busy");
-  busy.hidden = !d.busy;
-  document.body.classList.toggle("busy", !!d.busy);
-  busy.querySelector(".busy-draw").hidden = d.busy !== "draw";
-  busy.querySelector(".busy-wait").hidden = d.busy !== "wait";
-  const card = $("#card");
-  card.hidden = !d.card;
-  $("#card-name").textContent = d.card ? d.card.name : "";
-  const dl = $("#card-details");
-  dl.replaceChildren();
-  for (const [label, value] of (d.card && d.card.details) || []) dl.append(el("dt", label), el("dd", value));
-  const photo = $("#card-image");
-  photo.hidden = !(d.card && d.image);
-  photo.src = d.card && d.image ? `data:${d.image.type};base64,${d.image.data}` : "";
   const title = d.title || `Wtyczka „${v.plugin}”`;
   document.title = title;
   appWindow.setTitle(title).catch(() => {});
   if (dialogLevel) dialogLevel.setTitle(title);
-  $("#source").textContent = `Wtyczka „${v.plugin}”${v.jid ? ` – konto ${Hejka.accountName(v.jid)}` : ""}`;
-  $("#text").textContent = d.text;
-  $("#text").hidden = !d.text;
-  // Obrazek karty jest jej awatarem; bez karty – zwykły obrazek okna (np. kod do przepisania).
-  const img = $("#image");
-  img.hidden = !d.image || !!d.card;
-  img.src = d.image && !d.card ? `data:${d.image.type};base64,${d.image.data}` : "";
-  const box = $("#table-box");
-  box.hidden = !d.table;
-  $("#head").replaceChildren();
-  $("#rows").replaceChildren();
-  if (d.table) {
-    const tr = el("tr");
-    for (const c of d.table.columns) tr.append(el("th", c));
-    $("#head").append(tr);
-    for (const row of d.table.rows) {
-      const r = el("tr");
-      for (const c of row) r.append(el("td", c));
-      $("#rows").append(r);
-    }
-  }
-  const form = $("#fields");
-  form.replaceChildren();
-  form.hidden = !d.fields.length;
-  for (const f of d.fields) {
-    const label = el("label", f.label || f.name);
-    label.className = "field";
-    let input;
-    // Pole obrazka (od 0.9.8): tylko do oglądania, bez wartości w odpowiedzi.
-    if (f.kind === "image") {
-      label.className = "field image-field";
-      const img = el("img");
-      img.alt = f.label || "";
-      img.src = `data:${f.image.type};base64,${f.image.data}`;
-      label.append(img);
-      form.append(label);
-      continue;
-    }
-    if (f.kind === "choice" && (f.symbols || []).length) {
-      // Wybór przyciskami z symbolami (np. ♀ ♂ ⚥): duży znak i napis pod nim; wartość w ukrytym polu.
-      label.className = "field symbols-field";
-      input = el("input");
-      input.type = "hidden";
-      input.value = f.value;
-      const group = el("div");
-      group.className = "symbols";
-      group.setAttribute("role", "radiogroup");
-      f.options.forEach((o, i) => {
-        const b = el("button");
-        b.type = "button";
-        b.className = "symbol";
-        b.setAttribute("role", "radio");
-        b.setAttribute("aria-checked", String(o === f.value));
-        b.title = o;
-        const sym = el("span", f.symbols[i]);
-        sym.className = "sym";
-        sym.setAttribute("aria-hidden", "true");
-        b.append(sym, el("span", o));
-        b.addEventListener("click", () => {
-          input.value = o;
-          group.querySelectorAll(".symbol").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
-        });
-        group.append(b);
-      });
-      label.append(group);
-    } else if (f.kind === "range") {
-      // Przedział „od–do” na dwóch suwakach jednej osi; wartość „od,do” w ukrytym polu.
-      label.className = "field range-field";
-      const [a, b] = String(f.value).split(",").map(Number);
-      input = el("input");
-      input.type = "hidden";
-      const out = el("span");
-      out.className = "range-value";
-      const box = el("div");
-      box.className = "range";
-      const track = el("div");
-      track.className = "range-fill";
-      const lo = el("input");
-      const hi = el("input");
-      for (const r of [lo, hi]) {
-        r.type = "range";
-        r.min = f.min;
-        r.max = f.max;
-        r.step = 1;
-      }
-      lo.value = a;
-      hi.value = b;
-      lo.setAttribute("aria-label", `${f.label || f.name} – od`);
-      hi.setAttribute("aria-label", `${f.label || f.name} – do`);
-      const sync = (moved) => {
-        let x = Number(lo.value);
-        let y = Number(hi.value);
-        if (x > y) {
-          if (moved === lo) lo.value = x = y;
-          else hi.value = y = x;
-        }
-        input.value = `${x},${y}`;
-        out.textContent = `${x} – ${y}`;
-        const span = f.max - f.min;
-        track.style.left = `${((x - f.min) / span) * 100}%`;
-        track.style.right = `${100 - ((y - f.min) / span) * 100}%`;
-      };
-      lo.addEventListener("input", () => sync(lo));
-      hi.addEventListener("input", () => sync(hi));
-      box.append(track, lo, hi);
-      label.append(out, box);
-      sync(null);
-    } else if (f.kind === "choice") {
-      input = el("select");
-      for (const o of f.options || []) input.append(new Option(o, o));
-      input.value = f.value;
-    } else {
-      input = el("input");
-      input.type = f.kind === "password" ? "password" : "text";
-      input.maxLength = f.max;
-      input.value = f.value;
-      input.autocomplete = "off";
-    }
-    input.dataset.name = f.name;
-    label.append(input);
-    form.append(label);
-  }
-  const footer = $("#buttons");
-  footer.replaceChildren();
-  for (const b of d.buttons) {
-    const button = el("button", (d.labels && d.labels[b]) || LABELS[b] || b);
-    button.type = "button";
-    button.className = "button";
-    button.dataset.button = b;
-    button.addEventListener("click", () => answer(b));
-    footer.append(button);
-  }
-  setWaiting(!!d.waiting);
-  const first = form.querySelector("input:not([type=hidden]), select, .symbol[aria-checked=true]");
+  const first = content.querySelector("#fields input, #fields select, #fields .symbol[aria-checked=true]");
   // Telefon (nowy interfejs): bez samoczynnej klawiatury – pole do pisania dostaje fokus dopiero po dotknięciu.
   if (first && !(dialogLevel && first.matches("input"))) first.focus();
 }
@@ -233,7 +162,7 @@ async function load() {
   // To samo okno (odświeżenie przez wtyczkę bez zmian, czekanie po „keep”) – wpisane wartości zostają.
   if (same && shape(current.dialog) === shape(v.dialog)) {
     current = v;
-    return setWaiting(!!v.dialog.waiting);
+    return render();
   }
   show(v, !!shown);
   shown = true;
@@ -244,14 +173,10 @@ async function answer(button) {
   // Czekanie na następne okno wtyczki – tylko „Anuluj” (Escape, ✕).
   if (current.dialog.waiting && button !== "cancel") return;
   answering = true;
-  const values = {};
-  for (const input of $("#fields").querySelectorAll("[data-name]")) {
-    values[input.dataset.name] = input.value;
-  }
   // „current” zostaje do następnego „load” – okno po „keep” czeka z tą samą zawartością (bez ponownego wejścia).
   const { account, addon, dialog } = current;
   try {
-    await invoke("plugin_dialog_reply", { account, addon, request: dialog.request, button, values });
+    await invoke("plugin_dialog_reply", { account, addon, request: dialog.request, button, values: { ...values } });
   } catch (e) {
     notice(e);
   }
@@ -271,7 +196,6 @@ document.addEventListener("keydown", (ev) => {
     }
   }
 });
-$("#fields").addEventListener("submit", (ev) => ev.preventDefault());
 // Zamknięcie okna (✕) to „Anuluj” dla pokazanego okna wtyczki – robi to program (`window_closed`).
 listen("plugin-dialog", load);
 load();

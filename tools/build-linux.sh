@@ -70,9 +70,6 @@ fi
 step "3. Budowa wydania"
 cargo build --release -q -p hejka-app
 cargo build --release -q -p hejka-xmpp --features testserver --bin hejka-xmpp-testserver
-# Dodatek sieci GG z ../Hejka-GG (paczka i serwer testowy) do testu okna; bez repozytorium –
-# scenariusz GG pominięty.
-tools/build-gg.sh "$root/target/release/gg.hjk" >/dev/null || echo "Uwaga: bez dodatku GG (../Hejka-GG)" >&2
 bin="$root/target/release/hejka-im"
 ls -la "$bin"
 

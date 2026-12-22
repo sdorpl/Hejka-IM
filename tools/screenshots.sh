@@ -53,7 +53,7 @@ wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
 wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia” („Nowości”)
 wtyczki-pliki|Wtyczki API 3: forma doręczenia plików wtyczki („Gofile” z ../Hejka-IM-Gofile, serwer testowy zamiast gofile.io)
 siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą, zaczepy z wtyczką JS („Przekaźnik”)
-gg|Sieć GG
+dodatek-zewnetrzny|Dodatek z osobnego repozytorium (--addon <katalog>, opis w jego tests/hejka.json)
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
 ramka|Własna ramka okien
@@ -66,8 +66,16 @@ telefon-powiadomienia|Telefon, nowy interfejs: widok Powiadomień – sekcje, pi
 keys="$(echo "$scenarios" | cut -d'|' -f1)"
 bin="$root/target/release/hejka-im"
 only=""
+addon_dir="${HEJKA_SCREENSHOTS_ADDON:-}"
+next=""
 for a in "$@"; do
+    if [ "$next" = addon ]; then
+        addon_dir="$(cd "$a" && pwd)" || exit 1
+        next=""
+        continue
+    fi
     case "$a" in
+        --addon) next=addon ;;
         --list)
             echo "$scenarios" | awk -F'|' '{ printf "  %-14s %s\n", $1, $2 }'
             exit 0
@@ -79,6 +87,9 @@ for a in "$@"; do
             ;;
     esac
 done
+[ -z "$next" ] || { echo "--addon wymaga katalogu dodatku" >&2; exit 1; }
+# Sam `--addon` – tylko scenariusz dodatku.
+[ -z "$addon_dir" ] || [ -n "$only" ] || only=" dodatek-zewnetrzny"
 case "$bin" in /*) ;; *) bin="$root/$bin" ;; esac  # część testu startuje program z innego katalogu
 # Osobny katalog wyników (HEJKA_SCREENSHOTS_OUT) – dwa przebiegi naraz nie mieszają zrzutów i danych.
 out="${HEJKA_SCREENSHOTS_OUT:-$root/target/screenshots}"
@@ -87,19 +98,30 @@ sdk="${HEJKA_SDK:-$root/../Hejka-IM-SDK}"
 [ -x "$bin" ] || { echo "Brak $bin – najpierw cargo build --release -p hejka-app" >&2; exit 1; }
 server_bin="$(dirname "$bin")/hejka-xmpp-testserver"
 [ -x "$server_bin" ] || { echo "Brak $server_bin – cargo build -p hejka-xmpp --features testserver" >&2; exit 1; }
-# Sieć GG (dodatek z osobnego repozytorium ../Hejka-GG): serwer testowy (numer 1234, hasło
-# „tajne”) i paczka dodatku – oba z tools/build-gg.sh. Bez nich scenariusz GG jest pomijany.
-gg_server_bin="$(dirname "$bin")/hejka-gg-testserver"
-gg_pkg="$(dirname "$bin")/gg.hjk"
-gg_ready=1
-if [ ! -x "$gg_server_bin" ] || [ ! -f "$gg_pkg" ]; then
-    gg_ready=""
-    echo "Uwaga: brak $gg_server_bin albo $gg_pkg – scenariusz „gg” pominięty (tools/build-gg.sh $gg_pkg)" >&2
+# Dodatek z --addon: pola opisu `tests/hejka.json`; paczkę i serwer testowy buduje polecenie `build` dodatku
+# (dostaje katalog wyniku, zostawia w nim `addon.hjk` i program z `server.bin`).
+addon_build="$out/addon"
+addon_field() {
+    python3 -I "$root/tools/addon-test.py" "$addon_dir" "$1"
+}
+if [ -n "$addon_dir" ]; then
+    addon_name="$(addon_field name)" && addon_steps="$(addon_field steps)" && addon_server="$(addon_field server.bin)" &&
+        addon_args="$(addon_field server.args)" && addon_port="$(addon_field server.port)" &&
+        addon_http="$(addon_field server.http_port)" || exit 1
+    addon_pkg="$addon_build/addon.hjk"
 fi
 
 if [ -z "${HEJKA_SCREENSHOTS_INNER:-}" ]; then
     mkdir -p "$out"
     rm -f "$out"/*.png
+    if [ -n "$addon_dir" ]; then
+        rm -rf "$addon_build"
+        mkdir -p "$addon_build"
+        CARGO_TARGET_DIR="$root/target" "$addon_dir/$(addon_field build)" "$addon_build" >"$out/addon-build.log" 2>&1 ||
+            { echo "Dodatek się nie zbudował:" >&2; tail -20 "$out/addon-build.log" >&2; exit 1; }
+        [ -f "$addon_pkg" ] || { echo "Budowa dodatku nie dała $addon_pkg" >&2; exit 1; }
+        export HEJKA_SCREENSHOTS_ADDON="$addon_dir"
+    fi
     export HEJKA_SCREENSHOTS_INNER=1
     # shellcheck disable=SC2086 # nazwy scenariuszy bez spacji (sprawdzone wyżej)
     exec xvfb-run -a -s "-screen 0 800x700x24" "$0" "$bin" $only
@@ -231,10 +253,10 @@ start_with_fake_browser() {
 }
 
 server_pid=""
-gg_pid=""
+addon_pid=""
 relay_pid=""
 # Każdy osobno – kill z pustym numerem (proces niezaczęty) przerywa w dash całe polecenie.
-trap 'for p in "${pid:-}" "$server_pid" "$gg_pid" "$relay_pid"; do [ -z "$p" ] || kill "$p" 2>/dev/null || true; done' EXIT
+trap 'for p in "${pid:-}" "$server_pid" "$addon_pid" "$relay_pid"; do [ -z "$p" ] || kill "$p" 2>/dev/null || true; done' EXIT
 
 
 # Pierwsze uruchomienie: lista bez konta, menu Program, dodanie konta (hasło tylko w secrets.json)
@@ -2517,264 +2539,37 @@ chmod 600 "$HEJKA_DATA_DIR/secrets.json"
 start_app
 }
 
-# Sieć GG
-sc_gg() {
-[ -n "$gg_ready" ] || { echo "Sieć GG: pominięto (brak dodatku z ../Hejka-GG)"; return 0; }
-echo "Sieć GG: instalacja dodatku, nowe konto, lista kontaktów, rozmowa"
+# Dodatek z osobnego repozytorium (`--addon <katalog>`): opis zestawu w jego `tests/hejka.json`, kroki okna
+# w pliku `steps` (zwykły skrypt – ma funkcje wyżej oraz $addon_pkg, $addon_port i $addon_log).
+sc_dodatek_zewnetrzny() {
+[ -n "$addon_dir" ] || { echo "Dodatek zewnętrzny: pominięto (bez --addon)"; return 0; }
+echo "Dodatek $addon_name: serwer testowy i kroki z $addon_dir"
 kill "$pid"
 wait "$pid" 2>/dev/null || true
-gg_port=18074
-# --http: usługi sieci (token, losowanie z awatarem osoby) na porcie +1; program kieruje tam HTTP wtyczki
-# (HEJKA_TEST_PLUGIN_HTTP – tylko z osobnym katalogiem danych), więc test nie łączy się z usługami GG.
-"$gg_server_bin" "127.0.0.1:$gg_port" --http >"$out/gg-server.log" 2>&1 &
-gg_pid=$!
-export HEJKA_TEST_PLUGIN_HTTP="127.0.0.1:$((gg_port + 1))"
+addon_log="$out/addon-server.log"
+if [ -n "$addon_server" ]; then
+    # shellcheck disable=SC2086 # argumenty bez spacji (sprawdza addon_field)
+    "$addon_build/$addon_server" $addon_args >"$addon_log" 2>&1 &
+    addon_pid=$!
+fi
+# HTTP wtyczki do serwera testowego (HEJKA_TEST_PLUGIN_HTTP działa tylko z osobnym katalogiem danych) – test
+# nie łączy się z prawdziwymi usługami sieci.
+[ -z "$addon_http" ] || export HEJKA_TEST_PLUGIN_HTTP="127.0.0.1:$addon_http"
 # Dalsze części testu korzystają z kont Jabber – kopia, przywracana na końcu tej części.
-cp "$HEJKA_DATA_DIR/accounts.json" "$out/accounts-przed-gg.json"
-cp "$HEJKA_DATA_DIR/secrets.json" "$out/secrets-przed-gg.json"
+cp "$HEJKA_DATA_DIR/accounts.json" "$out/accounts-przed-dodatkiem.json"
+cp "$HEJKA_DATA_DIR/secrets.json" "$out/secrets-przed-dodatkiem.json"
 printf '{"accounts": []}' >"$HEJKA_DATA_DIR/accounts.json"
 printf '{"passwords": {}}' >"$HEJKA_DATA_DIR/secrets.json"
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"
-start_app "$gg_pkg"
-wait_window "Instalator dodatków"
-shot 73-instalator-gg
-click 160 120
-$X key Return                    # „Zainstaluj” – wtyczka sieci od razu włączona
-sleep 1
-[ -f "$HEJKA_DATA_DIR/addons/plugins/gg/gg.wasm" ] || fail "dodatek GG nie zainstalowany"
-wait_window "Hejka IM"
-click 30 12
-click 60 88                      # „Dodaj konto…” – kreator, z wtyczką sieci ma trzecią kartę „Konto GG”
-sleep 0.5
-$X key Tab
-$X key Tab
-$X key Return
-sleep 0.3
-$X type "1234"
-$X key Tab
-$X type "tajne"
-# Bez „Łącz przy starcie”: domyślny serwer sieci to prawdziwy hub GG – test łączy się tylko
-# z serwerem testowym, wpisanym niżej.
-click 36 312
-sleep 0.3
-shot 74-nowe-konto-gg
-click 152 441                    # „Dodaj konto”
-sleep 1
-grep -q '"jid": "1234@gg"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG nie zapisane w accounts.json"
-grep -q '"protocol": "gg"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG bez sieci w accounts.json"
-# Domyślnie łączy z serwerem sieci – w teście serwer lokalny (pole „Serwer” w Ustawieniach → Konta).
-kill "$pid"
+# shellcheck disable=SC1090 # plik z repozytorium dodatku podanego przez użytkownika
+. "$addon_dir/$addon_steps"
+kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
-grep -q '"auto_connect": false' "$HEJKA_DATA_DIR/accounts.json" || fail "konto GG z łączeniem przy starcie"
-python3 -I -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p)); a=d["accounts"][0]; a["host"]="127.0.0.1"; a["port"]=int(sys.argv[2]); a["auto_connect"]=True; json.dump(d,open(p,"w"))' \
-    "$HEJKA_DATA_DIR/accounts.json" "$gg_port"
-start_app
-sleep 4
-shot 75-lista-gg
-grep -q 'zalogowano 1234' "$out/gg-server.log" || fail "brak logowania na serwerze GG"
-click 16 622                     # słoneczko GG na pasku stanu – od razu stany sieci GG
-sleep 0.5
-shot 75a-menu-stanow-gg
-click 80 389                     # „Niewidoczny” – stan sieci GG z API 2; bez „Nieobecny” (protocol.states)
-sleep 1
-grep -q 'stan 0x0014' "$out/gg-server.log" || fail "serwer GG nie dostał stanu „Niewidoczny”"
-shot 75c-niewidoczny-gg
-click 30 12
-click 60 88                      # „Dodaj konto…” – sieć GG z odnośnikami do stron sieci
-sleep 0.5
-$X key Tab
-$X key Tab
-$X key Return                    # karta „Konto GG”
-sleep 0.3
-click 97 368                     # „Załóż nowe konto GG…” – okno rejestracji (strony nie otwieramy)
-sleep 0.5
-locate "Hejka IM"
-shot 75b-rejestracja-gg
-$X key Escape
-sleep 0.5
-$X key Escape                    # kreator pod oknem rejestracji
-sleep 0.3
-grep -q 'gadu-gadu.pl' "$out/app.log" && fail "test okna łączył się z prawdziwą siecią GG"
-# Serwer testowy nie zgłasza awatarów (pobieranie szłoby do prawdziwego avatars.gg.pl).
-grep -qE 'avatars\.gg\.pl|Awatar GG' "$out/app.log" && fail "test okna pobierał awatar z sieci GG"
-click 150 200                    # lista (fokus)
-$X type "bot"
-sleep 0.5
-$X key Return
-wait_window "Bot Echo"
-$X type "Czesc GG"
-$X key Return
-sleep 3
-grep -q 'Echo: Czesc GG' "$HEJKA_DATA_DIR/archive/"*/777@gg.jsonl || fail "brak odpowiedzi z sieci GG w archiwum"
-shot 76-rozmowa-gg
-$X type "konferencja"            # serwer testowy pisze w konferencji i dodaje do niej numer 4321
-$X key Return
-sleep 2
-$X key ctrl+Tab
-sleep 0.5
-shot 76k-konferencja-gg
-$X key ctrl+w
-sleep 0.5
-$X type "sms"                    # serwer testowy odsyła SMS z telefonu – rozmowa bez możliwości odpowiedzi
-$X key Return
-sleep 2
-$X key ctrl+w                    # zamyka „Bot Echo”, zostaje rozmowa SMS
-wait_window "SMS +48600100200"
-sleep 0.5
-shot 76s-sms-gg
-$X key ctrl+w
-wait_window "Hejka IM"
-$X rclick $((WX + 60)) $((WY + 198))   # menu kontaktu „Bot Echo”: „Archiwum GG…”
-sleep 0.5
-shot 76a-menu-kontaktu-gg
-click 140 511                    # „Archiwum GG…” – okno dodatku
-wait_window "Archiwum GG"
-sleep 0.5
-click 230 125                    # „Szukany tekst”
-$X type "kaw"
-$X key Return                    # „Szukaj” – dwie z trzech wiadomości archiwum serwera testowego
-sleep 2
-wait_window "Archiwum GG"
-shot 76b-archiwum-gg
-$X key Escape
-sleep 0.5
-wait_window "Hejka IM"
-click 30 12                      # menu Program
-click 60 35                      # „Moja wizytówka” – pola sieci i zdjęcie z galerii profilu
-wait_window "Wizytówka"
-sleep 2
-shot 76w-wizytowka-gg
-click 205 24                     # „Opis” – pola sieci (tylko odczyt)
-shot 76x-wizytowka-gg-opis
-click 267 24                     # „Zdjęcia” – galeria profilu
-shot 76y-wizytowka-gg-zdjecia
-$X key Escape
-sleep 1
-wait_window "Hejka IM"
-# Katalog publiczny GG w oknie „Wyszukiwanie kontaktów” (protocol.directory – usługa „gg”).
-click 104 12                     # menu Kontakty
-click 130 313                    # „Wyszukaj kontakty…”
-wait_window "Wyszukiwanie kontaktów"
-sleep 2
-click 143 114                    # pole „Numer GG”
-$X type "555"
-$X key Return
-sleep 2
-grep -q '^katalog' "$out/gg-server.log" || fail "serwer GG nie dostał zapytania katalogu"
-shot 77-katalog-gg
-$X key Escape
-sleep 1
-# „Dodaj kontakt” z kontem GG (funkcja `invite`): pole „Wyślij zaproszenie (GG)”.
-wait_window "Hejka IM"
-click 100 10                     # menu Kontakty
-sleep 0.5
-click 120 32                     # „Dodaj kontakt…”
-sleep 1
-shot 77n-dodaj-kontakt-zaproszenie
-$X key Escape
-sleep 1
-# Losowanie rozmówcy (dodatek 3.8, program 0.8.4): jedno okno – kryteria, po „Losuj” animacja losowania
-# (serwer testowy podaje wynik po 3 s), potem karta osoby z awatarem z usług testowych.
-wait_window "Hejka IM"
-click 16 622                     # menu ikony GG – polecenia dodatku
-sleep 0.5
-shot 77e-menu-ikony-gg
-click 100 569                    # „Losuj rozmówcę GG…”
-wait_window "Losowanie rozmówcy GG"
-shot 77b-losowanie-kryteria
-click 288 304                    # „Losuj” – okno zostaje (keep) i pokazuje animację
-sleep 1.2
-locate "Losowanie rozmówcy GG" || fail "okno losowania zniknęło po „Losuj”"
-shot 77c-losowanie-animacja
-wait_window "Wylosowana osoba"
-sleep 1
-shot 77d-losowanie-karta
-locate "Wylosowana osoba"
-grep -q 'Test okna: HTTP wtyczek' "$out/app.log" || fail "HTTP wtyczki nie do serwera testowego"
-click 362 216                    # „Losuj ponownie” – znowu animacja w tym samym oknie, potem karta
-sleep 1
-locate "Losowanie rozmówcy GG" || fail "„Losuj ponownie” nie wróciło do animacji"
-wait_window "Wylosowana osoba"
-click 97 216                     # „Rozmawiaj” – rozmowa z wylosowaną osobą (spoza listy); karta zostaje
-sleep 1
-locate "Wylosowana osoba" || fail "karta losowania zamknęła się po „Rozmawiaj”"
-# Rozmówca spoza listy (program 0.8.5): plakietka „Dodaj i zaproś” (sieć z funkcją „invite”) – kontakt
-# trafia na listę w usłudze testowej i dostaje zaproszenie.
-wait_window "4321"
-sleep 1
-shot 77i-rozmowa-spoza-listy-gg
-click 366 56                     # „Dodaj i zaproś”
-sleep 2
-grep -q '^zaproszenie' "$out/gg-server.log" || fail "serwer GG nie dostał zaproszenia"
-$X key ctrl+w
-sleep 0.5
-# Po rozmowie karta wylosowanej osoby czeka (bez nowego losowania); zamknięcie – Escape.
-wait_window "Wylosowana osoba"
-shot 77j-losowanie-karta-po-rozmowie
-$X key Escape
-sleep 0.5
-# Strona dodatku (program 0.8.5, dodatek 3.9): „Ustawienia sieci GG…” w menu ikony – okno „Dodatki” ze stanem
-# konta i GG Premium (akcja „info”), ustawieniami w grupach i działaniami konta i listy (miejsce „settings”).
-wait_window "Hejka IM"
-click 16 622
-click 100 598                    # „Ustawienia sieci GG…”
-wait_window "Dodatki"
-sleep 1.5
-shot 77f-strona-dodatku-gg
-$X key Escape
-sleep 0.5
-# Telefon (nowy interfejs, HEJKA_TEST_PHONE): arkusz menu jedynego konta GG – stany sieci GG i rząd poleceń
-# sieci („Zmień awatar…”, polecenia dodatku z menu Program); ustawienia wracają po tej części.
-kill "$pid"
-wait "$pid" 2>/dev/null || true
-cp "$HEJKA_DATA_DIR/settings.json" "$out/settings-przed-gg-telefon.json"
-python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["show_splash"]=False
-a=s.setdefault("appearance",{}); a["system"]=False; a["system_frame"]=True; a.pop("main_style",None)
-t=s.setdefault("touch",{}); t["modern"]=True; t["bottom_bar"]=True
-json.dump(s,open(p,"w"))' "$HEJKA_DATA_DIR/settings.json"
-HEJKA_TEST_PHONE=1 start_app
-sleep 4
-click 45 648                     # „Menu” na dolnym pasku – arkusz
-sleep 1
-shot 77a-telefon-arkusz-gg
-click 80 312                     # „Ustawienia GG…” (drugi wiersz poleceń sieci) – strona dodatku
-wait_window "Dodatki"
-sleep 1.5
-shot 77g-telefon-dodatki-gg
-click 26 27                      # „‹” – lista dodatków
-sleep 0.5
-click 26 27                      # „‹” – okno główne
-sleep 0.8
-wait_window "Hejka IM"
-click 45 648
-sleep 1
-click 228 266                    # „Losuj rozmówcę GG…”
-wait_window "Losowanie rozmówcy GG"
-sleep 0.5
-shot 77h-telefon-losowanie-gg
-# Telefon: karta → „Rozmawiaj” (widok rozmowy nad kartą) → Wstecz – ta sama karta, bez losowania od nowa.
-click 92 650                     # „Losuj”
-wait_window "Wylosowana osoba"
-sleep 1
-shot 77k-telefon-losowanie-karta
-draws=$(grep -c '^losowanie' "$out/gg-server.log" || true)
-click 62 597                     # „Rozmawiaj”
-wait_window "4321"
-sleep 1
-shot 77l-telefon-rozmowa-z-karty
-$X key Escape                    # Wstecz
-wait_window "Wylosowana osoba"
-sleep 0.5
-[ "$(grep -c '^losowanie' "$out/gg-server.log" || true)" = "$draws" ] || fail "powrót z rozmowy losował od nowa"
-shot 77m-telefon-powrot-do-karty
-kill "$pid"
-wait "$pid" 2>/dev/null || true
-mv "$out/settings-przed-gg-telefon.json" "$HEJKA_DATA_DIR/settings.json"
-kill "$gg_pid" 2>/dev/null || true
-gg_pid=""
+[ -z "$addon_pid" ] || kill "$addon_pid" 2>/dev/null || true
+addon_pid=""
 unset HEJKA_TEST_PLUGIN_HTTP
-mv "$out/accounts-przed-gg.json" "$HEJKA_DATA_DIR/accounts.json"
-mv "$out/secrets-przed-gg.json" "$HEJKA_DATA_DIR/secrets.json"
+mv "$out/accounts-przed-dodatkiem.json" "$HEJKA_DATA_DIR/accounts.json"
+mv "$out/secrets-przed-dodatkiem.json" "$HEJKA_DATA_DIR/secrets.json"
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"
 start_app
 }

@@ -1289,6 +1289,8 @@ mod tests {
             copy_login: true,
             states: Vec::new(),
             menu: Vec::new(),
+            voice: None,
+            impexp: Default::default(),
             api: 3,
         };
         ("gg".into(), true, p)

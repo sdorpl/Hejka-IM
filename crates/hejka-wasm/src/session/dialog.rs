@@ -66,8 +66,8 @@ pub(super) fn dialog_image(d: &str, what: &str) -> Result<(Value, usize), String
         data.len(),
     ))
 }
-/// Animacje oczekiwania z puli programu (`busy`): `draw` – losowanie (przewijające się sylwetki
-/// osób), `wait` – wirujące koło.
+/// Czekanie z animacją programu (`busy`): `wait` – wirujące koło, `draw` – dawna animacja losowania GG,
+/// od 0.9.22 pokazywana jak `wait` (starsze dodatki).
 pub const BUSY: &[&str] = &["draw", "wait"];
 /// Karta osoby: najwięcej par, najdłuższa nazwa, etykieta i wartość (znaki).
 pub const MAX_DETAILS: usize = 12;
@@ -505,7 +505,8 @@ impl Dialog {
             "fields": field_views,
             "image": image,
             "table": table,
-            "busy": busy,
+            // „draw” (losowanie GG do dodatku 3.22) – od 0.9.22 zwykłe czekanie; własną animację ma widok.
+            "busy": if busy.is_null() { Value::Null } else { json!("wait") },
             "keep": keep,
             "card": card,
         });
@@ -739,7 +740,7 @@ mod tests {
                                        "busy": "draw" }),
         )
         .unwrap();
-        assert_eq!(d.view["busy"], "draw");
+        assert_eq!(d.view["busy"], "wait");
         assert_eq!(d.view["buttons"], json!(["cancel"]));
         assert!(!d.keeps("cancel"));
 

@@ -615,6 +615,51 @@ pub struct Protocol {
     /// Znaki podpowiedzi w polu pisania (`protocol.suggest`, API 3, od 0.9.8;
     /// [`SUGGEST_TRIGGERS`]): wpisany po nim fragment trafia do wtyczki (zdarzenie `suggest`).
     pub suggest: Vec<String>,
+    /// Nagrania głosowe sieci (`voice` na najwyższym poziomie opisu, od 0.9.22); `None` – nagranie idzie
+    /// bez przeróbki.
+    pub voice: Option<Voice>,
+    /// Polecenia sieci w oknie „Import / Eksport kontaktów” (`impexp`, od 0.9.22).
+    pub impexp: ImpExp,
+}
+
+/// Format nagrania głosowego przyjmowany przez sieć (`voice.formats`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum VoiceFormat {
+    /// AAC w zwykłym MP4 z długością w nagłówku – program przerabia nagranie zapisane w kawałkach.
+    Mp4Flat,
+    /// AAC w MP4 tak, jak nagrał system.
+    Mp4,
+    OggOpus,
+    WebmOpus,
+}
+
+/// Nagrania głosowe sieci (`voice`, od 0.9.22).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Voice {
+    /// Przyjmowane formaty od najlepszego (1–4, bez powtórzeń).
+    pub formats: Vec<VoiceFormat>,
+    /// Najdłuższe nagranie (sekundy, 1–[`MAX_VOICE_SECONDS`]) – dłuższe program kończy sam.
+    #[serde(default)]
+    pub max_seconds: Option<u32>,
+    /// Największe nagranie (bajty, zakres jak `send_limits.file`).
+    #[serde(default)]
+    pub max_bytes: Option<u64>,
+}
+
+/// Najdłuższe nagranie głosowe w programie (sekundy).
+pub const MAX_VOICE_SECONDS: u32 = 600;
+
+/// Polecenia wtyczki w oknie „Import / Eksport kontaktów” (`impexp`, od 0.9.22): identyfikatory
+/// poleceń z `plugin.commands` miejsca `settings`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImpExp {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub import: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub export: Option<String>,
 }
 
 /// Najwięcej portów sieci lokalnej (`protocol.lan`).
@@ -1028,6 +1073,43 @@ fn opens(v: &serde_json::Value, api: u32, commands: &mut [Command]) -> Result<()
     Ok(())
 }
 
+/// Sprawdza `voice` z opisu dodatku (od 0.9.22).
+fn voice(v: &serde_json::Value) -> Result<Voice, Error> {
+    let l: Voice = serde_json::from_value(v.clone()).map_err(|e| bad(format!("voice: {e}")))?;
+    let repeated = (l.formats.iter().enumerate()).any(|(i, f)| l.formats[..i].contains(f));
+    if l.formats.is_empty() || repeated {
+        return Err(bad("voice.formats: co najmniej jeden format, bez powtórzeń"));
+    }
+    if (l.max_seconds).is_some_and(|n| !(1..=MAX_VOICE_SECONDS).contains(&n)) {
+        return Err(bad(format!(
+            "voice.max_seconds: od 1 do {MAX_VOICE_SECONDS}"
+        )));
+    }
+    if (l.max_bytes).is_some_and(|n| !(MIN_LIMIT_FILE..=MAX_LIMIT_FILE).contains(&n)) {
+        return Err(bad(format!(
+            "voice.max_bytes: od {MIN_LIMIT_FILE} do {MAX_LIMIT_FILE} bajtów"
+        )));
+    }
+    Ok(l)
+}
+
+/// Sprawdza `impexp` z opisu dodatku (od 0.9.22): wskazane polecenia istnieją i nie wymagają kontaktu.
+fn impexp(v: &serde_json::Value, commands: &[Command]) -> Result<ImpExp, Error> {
+    let l: ImpExp = serde_json::from_value(v.clone()).map_err(|e| bad(format!("impexp: {e}")))?;
+    for id in l.import.iter().chain(&l.export) {
+        if !commands
+            .iter()
+            .any(|c| c.id == *id && c.place == Place::Settings)
+        {
+            let what = clean_text(id, 40, false);
+            return Err(bad(format!(
+                "impexp: nie ma polecenia „{what}” miejsca „settings”"
+            )));
+        }
+    }
+    Ok(l)
+}
+
 /// Sprawdza `send_limits` z opisu dodatku: (obrazek, plik) w bajtach.
 fn send_limits(v: &serde_json::Value) -> Result<(Option<u64>, Option<u64>), Error> {
     let l: RawSendLimits =
@@ -1289,6 +1371,12 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             }
         }
     }
+    if let Some(v) = m.section("voice") {
+        match protocol.as_mut() {
+            Some(p) if p.has("files") => p.voice = Some(voice(v)?),
+            _ => return Err(bad("voice – tylko dla sieci z funkcją „files”")),
+        }
+    }
     let mut permissions = Vec::new();
     for p in &raw.permissions {
         let perm = Permission::ALL
@@ -1524,6 +1612,16 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         opens(v, raw.api, &mut commands)?;
         if protocol.is_none() && !permissions.contains(&Permission::UiWindows) {
             return Err(bad("„opens” wymaga uprawnienia „ui.windows”"));
+        }
+    }
+    if let Some(v) = m.section("impexp") {
+        match protocol.as_mut() {
+            Some(p) if raw.api >= 3 => p.impexp = impexp(v, &commands)?,
+            _ => {
+                return Err(bad(
+                    "impexp – tylko dla wtyczki protokołowej API w wersji 3",
+                ));
+            }
         }
     }
     if raw.settings.len() > MAX_FIELDS {
@@ -2054,6 +2152,8 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         lan,
         conversation,
         suggest,
+        voice: None,
+        impexp: ImpExp::default(),
     })
 }
 
@@ -2381,6 +2481,51 @@ mod tests {
                 .to_string()
                 .contains("send_limits")
         );
+    }
+
+    /// Od 0.9.22: `voice` i `impexp` poza `plugin` – starszy program je pomija.
+    #[test]
+    fn protocol_voice_and_impexp() {
+        let with = |features: &str, extra: &str| {
+            let m = Manifest::parse(
+                format!(
+                    r#"{{"format":1,"kind":"plugin","id":"p","name":"P",{extra},"plugin":{{"api":3,"module":"gg.wasm",
+                    "commands":[{{"id":"wczytaj","label":"W","place":"settings"}},{{"id":"kontakt","label":"K","place":"contact"}}],
+                    "protocol":{{"name":"N","domain":"n","login":{{"label":"L"}},"features":[{features}]}}}}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            load(&m, &wasm_files()).map(|(p, _)| p.protocol.unwrap())
+        };
+        let files = r#""files""#;
+        let v = with(
+            files,
+            r#""voice":{"formats":["mp4-flat","ogg-opus"],"max_seconds":60,"max_bytes":1048576}"#,
+        )
+        .unwrap()
+        .voice
+        .unwrap();
+        assert_eq!(v.formats, [VoiceFormat::Mp4Flat, VoiceFormat::OggOpus]);
+        assert_eq!((v.max_seconds, v.max_bytes), (Some(60), Some(1_048_576)));
+        let p = with(files, r#""impexp":{"import":"wczytaj"}"#).unwrap();
+        assert_eq!(p.impexp.import.as_deref(), Some("wczytaj"));
+        assert_eq!((p.impexp.export, p.voice), (None, None));
+        for (features, extra) in [
+            ("", r#""voice":{"formats":["mp4"]}"#),
+            (files, r#""voice":{"formats":[]}"#),
+            (files, r#""voice":{"formats":["mp4","mp4"]}"#),
+            (files, r#""voice":{"formats":["wav"]}"#),
+            (files, r#""voice":{}"#),
+            (files, r#""voice":{"formats":["mp4"],"max_seconds":601}"#),
+            (files, r#""voice":{"formats":["mp4"],"max_bytes":1}"#),
+            (files, r#""voice":{"formats":["mp4"],"inne":1}"#),
+            (files, r#""impexp":{"import":"brak"}"#),
+            (files, r#""impexp":{"export":"kontakt"}"#),
+            (files, r#""impexp":{"inne":"wczytaj"}"#),
+        ] {
+            assert!(with(features, extra).is_err(), "{extra}");
+        }
     }
 
     /// Wtyczka protokołowa API 3 (od 0.9.4): własne nagłówki żądań i nowe funkcje sieci.

@@ -916,6 +916,56 @@ fn flatten_recording(staged: &mut Staged) {
     }
 }
 
+/// Nagranie przed wysłaniem: do kontaktu Jabbera – zwykły MP4 z długością (serwery i odtwarzacze innych
+/// programów), do sieci wtyczki – według jej `voice` (od 0.9.22), a bez niego plik bez zmian.
+fn prepare_recording(
+    staged: &mut Staged,
+    protocol: Option<&hejka_theme::plugin::Protocol>,
+) -> Result<(), String> {
+    use hejka_theme::plugin::VoiceFormat;
+    let Some(p) = protocol else {
+        flatten_recording(staged);
+        return Ok(());
+    };
+    let Some(voice) = &p.voice else {
+        return Ok(());
+    };
+    let mut head = [0; 12];
+    let n = std::fs::File::open(&staged.path)
+        .and_then(|mut f| std::io::Read::read(&mut f, &mut head))
+        .map_err(|_| "Nie można odczytać nagrania")?;
+    let format = voice_format(&head[..n], &voice.formats)
+        .ok_or("Ta sieć nie przyjmuje nagrań w formacie tego systemu.")?;
+    if format == VoiceFormat::Mp4Flat {
+        flatten_recording(staged);
+    }
+    match voice.max_bytes {
+        Some(max) if staged.size > max => Err(format!(
+            "Nagranie jest za duże – sieć przyjmuje do {}",
+            media::human_size(max)
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Format wysłanego nagrania: rodzaj pliku po zawartości i pierwszy pasujący z listy sieci.
+fn voice_format(
+    head: &[u8],
+    formats: &[hejka_theme::plugin::VoiceFormat],
+) -> Option<hejka_theme::plugin::VoiceFormat> {
+    use hejka_theme::plugin::VoiceFormat::*;
+    let kinds: &[_] = if head.get(4..8) == Some(b"ftyp") {
+        &[Mp4Flat, Mp4]
+    } else if head.starts_with(b"OggS") {
+        &[OggOpus]
+    } else if head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+        &[WebmOpus]
+    } else {
+        return None;
+    };
+    formats.iter().copied().find(|f| kinds.contains(f))
+}
+
 /// Wysyła plik czekający na wysłanie do rozmówcy (albo pokoju) wybraną formą; `voice` – nagranie
 /// z okna rozmowy (sieć wtyczki dostaje `voice: true` w `file-send`, XMPP – zwykły plik).
 #[tauri::command(async)]
@@ -935,7 +985,11 @@ pub fn file_send(
         .remove(&id)
         .ok_or("Nie ma takiego pliku")?;
     if voice == Some(true) {
-        flatten_recording(&mut staged);
+        let protocol = crate::protocols::protocol_of(&app, account).map(|(_, p)| p);
+        if let Err(e) = prepare_recording(&mut staged, protocol.as_ref()) {
+            let _ = std::fs::remove_file(&staged.path);
+            return Err(e);
+        }
     }
     // Konto sieci wtyczki (API 3): obrazki i pliki przez wtyczkę, bez usługi serwera.
     if let Some(features) = crate::protocols::features_of(&app, account) {
@@ -1049,6 +1103,8 @@ pub struct UploadInfo {
     pub image_input: Option<u64>,
     /// Sieć wtyczki: największy plik formą „Plik” (`protocol.limits.file`, od 0.9.12).
     pub file_max: Option<u64>,
+    /// Sieć wtyczki: formaty i limity nagrań głosowych (`voice`, od 0.9.22).
+    pub voice: Option<hejka_theme::plugin::Voice>,
 }
 
 /// Limity wysyłki do sieci wtyczki konta: obrazek (bajty, po zmniejszeniu; do
@@ -1093,6 +1149,7 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             direct: false,
             direct_max: 0,
             album: image && features.iter().any(|f| f == "image-album"),
+            voice: crate::protocols::protocol_of(&app, account).and_then(|(_, p)| p.voice),
         };
     }
     // Konto XMPP: serwer plików (gdy jest) i zawsze bezpośrednio do rozmówcy (Jingle).
@@ -1109,6 +1166,7 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             image_max: None,
             image_input: None,
             file_max: None,
+            voice: None,
         },
         None => UploadInfo {
             available: true,
@@ -1122,6 +1180,7 @@ pub fn file_upload_info(app: AppHandle, account: u32) -> UploadInfo {
             image_max: None,
             image_input: None,
             file_max: None,
+            voice: None,
         },
     }
 }
@@ -2991,6 +3050,22 @@ mod tests {
     }
 
     /// Limity wysyłki sieci wtyczki (`protocol.limits.image`, `.file`) – nie ponad limity programu.
+    #[test]
+    fn voice_format_by_content() {
+        use super::voice_format;
+        use hejka_theme::plugin::VoiceFormat::*;
+        let mp4 = b"\0\0\0\x20ftypiso5";
+        let webm = [0x1a, 0x45, 0xdf, 0xa3, 0];
+        assert_eq!(voice_format(mp4, &[OggOpus, Mp4Flat, Mp4]), Some(Mp4Flat));
+        assert_eq!(voice_format(mp4, &[Mp4, Mp4Flat]), Some(Mp4));
+        assert_eq!(voice_format(b"OggS", &[Mp4Flat, OggOpus]), Some(OggOpus));
+        assert_eq!(voice_format(&webm, &[WebmOpus]), Some(WebmOpus));
+        assert_eq!(voice_format(&webm, &[Mp4Flat]), None);
+        for bad in [&b""[..], b"\0\0\0", b"RIFF1234WAVE"] {
+            assert_eq!(voice_format(bad, &[Mp4Flat, Mp4, OggOpus, WebmOpus]), None);
+        }
+    }
+
     #[test]
     fn plugin_send_limits_capped_by_program() {
         use super::{MAX_SEND, media::MAX_CHAT_IMAGE, send_limits};

@@ -1,6 +1,6 @@
 // Okno „Import / Eksport kontaktów” (wzór frmImpExp, 428×373): zakładki Import / Eksport / Inne,
 // lista możliwości i przycisk wykonania; zmiany listy kontaktów trafiają najpierw do „Listy zadań”.
-// We wzorze możliwości dokładały wtyczki – tu są wbudowane (punkt rozszerzeń na przyszłe wtyczki).
+// Poza wbudowanymi – format własnej sieci konta z dodatku (`impexp` w opisie dodatku).
 "use strict";
 
 const { invoke, $, h, notice, ask } = Hejka;
@@ -33,7 +33,26 @@ const TABS = {
   },
 };
 
-const view = { tab: "import", picked: 0, accounts: [] };
+const view = { tab: "import", picked: 0, accounts: [], net: null };
+
+/** Możliwości zakładki: wbudowane i – dla konta sieci z dodatku – w formacie tej sieci. */
+function options() {
+  const list = TABS[view.tab].options;
+  if (!view.net || !view.net[view.tab]) return list;
+  const name = view.net.name;
+  return [...list, view.tab === "import"
+    ? { id: "network", label: tr("Z pliku sieci {name}", { name }), desc: tr("Lista kontaktów w formacie tej sieci") }
+    : { id: "network", label: tr("Do pliku sieci {name}", { name }), desc: tr("Lista kontaktów w formacie tej sieci") }];
+}
+
+async function loadNetwork() {
+  const id = account();
+  const net = id ? await invoke("impexp_network", { account: id }).catch(() => null) : null;
+  if (id !== account()) return;
+  view.net = net;
+  view.picked = Math.min(view.picked, options().length - 1);
+  render();
+}
 
 // Lista możliwości i kont – szablony Lit (lit.js).
 function render() {
@@ -42,7 +61,7 @@ function render() {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === view.tab));
   $("#lead").textContent = tab.lead;
   $("#run").textContent = tab.run;
-  draw(repeat(tab.options, (o) => `${view.tab}:${o.id}`, (o, i) => html`<li
+  draw(repeat(options(), (o) => `${view.tab}:${o.id}`, (o, i) => html`<li
     class=${i === view.picked ? "picked" : nothing}
     @click=${() => { view.picked = i; render(); if (Hejka.openEvent() === "click") run(); }}
     @dblclick=${() => { if (Hejka.openEvent() === "dblclick") { view.picked = i; run(); } }}
@@ -62,6 +81,7 @@ async function loadAccounts() {
     html`<option value=${a.id} ?selected=${String(a.id) === before}>${Hejka.accountName(a.jid)}</option>`), sel);
   if (before && view.accounts.some((a) => String(a.id) === before)) sel.value = before;
   $("#account-row").hidden = view.accounts.length < 2;
+  await loadNetwork();
 }
 
 const account = () => Number($("#account").value);
@@ -101,9 +121,11 @@ async function copyFrom() {
 
 async function run() {
   if (!view.accounts.length) return notice("Najpierw dodaj konto Jabber.");
-  const o = TABS[view.tab].options[view.picked];
+  const o = options()[view.picked];
   try {
-    if (view.tab === "import") {
+    if (o.id === "network") {
+      await invoke("impexp_network_run", { account: account(), export: view.tab === "export" });
+    } else if (view.tab === "import") {
       if (o.id === "copy") await copyFrom(); else importFile(o.id === "csv");
     } else if (view.tab === "export") {
       await invoke("impexp_export", { account: account(), csv: o.id === "csv", jids: null });
@@ -122,6 +144,7 @@ $("#tabs").addEventListener("click", (ev) => {
   view.picked = 0;
   render();
 });
+$("#account").addEventListener("change", loadNetwork);
 $("#run").addEventListener("click", run);
 $("#close").addEventListener("click", () => appWindow.close());
 // Klawiatura: ↑/↓ – wybór możliwości, ←/→ – zakładka, Enter – wykonanie, Esc – zamknięcie.
@@ -130,7 +153,7 @@ document.addEventListener("keydown", (ev) => {
   if (document.querySelector("dialog[open]")) return;
   if (ev.key === "Escape") return appWindow.close();
   if (ev.target.closest("select, input")) return;
-  const n = TABS[view.tab].options.length;
+  const n = options().length;
   if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
     view.picked = (view.picked + (ev.key === "ArrowDown" ? 1 : -1) + n) % n;
   } else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {

@@ -1348,13 +1348,20 @@ async function sendFiles(list) {
 
 /** Najdłuższe nagranie (jak klient GG – 10 min). */
 const MAX_VOICE_MS = 600000;
-/** Formaty nagrania od najlepszego: AAC w MP4 (.m4a – jak klient GG), potem Opus. */
+/** Formaty nagrania od najlepszego: AAC w MP4 (.m4a), potem Opus; nazwy – jak w `voice.formats` sieci. */
 const VOICE_TYPES = [
-  ["audio/mp4;codecs=mp4a.40.2", "m4a"],
-  ["audio/mp4", "m4a"],
-  ["audio/ogg;codecs=opus", "ogg"],
-  ["audio/webm;codecs=opus", "webm"],
+  ["audio/mp4;codecs=mp4a.40.2", "m4a", ["mp4-flat", "mp4"]],
+  ["audio/mp4", "m4a", ["mp4-flat", "mp4"]],
+  ["audio/ogg;codecs=opus", "ogg", ["ogg-opus"]],
+  ["audio/webm;codecs=opus", "webm", ["webm-opus"]],
 ];
+
+/** Format nagrania, który umie system i przyjmuje sieć (`limits` – jej `voice`; brak – dowolny). */
+function voiceType(limits) {
+  const can = VOICE_TYPES.filter(([t]) => MediaRecorder.isTypeSupported(t));
+  if (!limits) return can[0];
+  return limits.formats.map((f) => can.find((t) => t[2].includes(f))).find(Boolean);
+}
 let voice = null;
 
 /** Przycisk mikrofonu – tylko gdy widok umie nagrywać. */
@@ -1398,8 +1405,13 @@ async function toggleVoice(c) {
 async function startVoice(c) {
   const info = await invoke("file_upload_info", { account: c.account }).catch(() => null);
   if (!info || !info.file) return notice("Ta rozmowa nie przyjmuje plików – nie można wysłać nagrania.");
-  const pick = VOICE_TYPES.find(([t]) => MediaRecorder.isTypeSupported(t));
-  if (!pick) return notice("Ten system nie umie nagrywać dźwięku w oknie rozmowy.");
+  const pick = voiceType(info.voice);
+  if (!pick) {
+    return notice(info.voice && voiceType(null) ? tr("Ta sieć nie przyjmuje nagrań w formacie tego systemu.")
+      : "Ten system nie umie nagrywać dźwięku w oknie rozmowy.");
+  }
+  const maxMs = Math.min(MAX_VOICE_MS, info.voice?.max_seconds ? info.voice.max_seconds * 1000 : MAX_VOICE_MS);
+  const maxBytes = info.voice?.max_bytes || Infinity;
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -1407,14 +1419,20 @@ async function startVoice(c) {
     return notice(`Brak dostępu do mikrofonu: ${e.message || e}`);
   }
   const rec = new MediaRecorder(stream, { mimeType: pick[0], audioBitsPerSecond: 64000 });
-  const v = { c: { account: c.account, jid: c.jid }, rec, stream, ext: pick[1], type: pick[0], chunks: [], keep: false, start: Date.now() };
-  rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) v.chunks.push(ev.data); };
+  const v = { c: { account: c.account, jid: c.jid }, rec, stream, ext: pick[1], type: pick[0], chunks: [], size: 0, keep: false, start: Date.now() };
+  rec.ondataavailable = (ev) => {
+    if (!ev.data || !ev.data.size) return;
+    v.chunks.push(ev.data);
+    v.size += ev.data.size;
+    // Zapas na dwie następne sekundy nagrania – plik ma się zmieścić w limicie sieci.
+    if (voice === v && v.size + 32768 >= maxBytes) stopVoice(true);
+  };
   rec.onstop = () => finishVoice(v);
   v.timer = setInterval(() => {
     const s = Math.floor((Date.now() - v.start) / 1000);
     $("#voice-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
     $("#voice-rec-time").textContent = $("#voice-time").textContent;
-    if (Date.now() - v.start >= MAX_VOICE_MS) stopVoice(true);
+    if (Date.now() - v.start >= maxMs) stopVoice(true);
   }, 250);
   voice = v;
   $("#voice-time").textContent = "0:00";

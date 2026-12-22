@@ -547,6 +547,8 @@ pub fn run() {
             links::associations,
             links::associations_set,
             impexp::open_impexp,
+            impexp::impexp_network,
+            impexp::impexp_network_run,
             impexp::impexp_import_bytes,
             impexp::impexp_copy,
             impexp::impexp_cleanup,

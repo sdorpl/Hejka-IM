@@ -998,6 +998,13 @@ impl Plugins {
             .unwrap_or_default()
     }
 
+    /// Wtyczka ukryła teraz swoje polecenie (`command-set`).
+    pub fn hidden(&self, id: &str, command: &str) -> bool {
+        lock(&self.overrides)
+            .get(&(id.to_owned(), command.to_owned()))
+            .is_some_and(|o| o.hidden)
+    }
+
     /// Dane do uruchomienia sesji konta sieci z wtyczki (sprawdzone przy każdym połączeniu).
     pub fn protocol_start(&self, id: &str) -> Result<ProtocolStart, String> {
         if self.safe_mode() {
@@ -4379,10 +4386,7 @@ pub fn plugin_command(
         .iter()
         .find(|c| c.id == command)
         .ok_or("Wtyczka nie ma takiego polecenia")?;
-    if lock(&plugins.overrides)
-        .get(&(id.clone(), command.clone()))
-        .is_some_and(|o| o.hidden)
-    {
+    if plugins.hidden(&id, &command) {
         return Err("To polecenie wtyczki jest teraz ukryte".into());
     }
     let extra = command_extra(cmd.place, contacts, text)?;

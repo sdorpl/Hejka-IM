@@ -826,7 +826,7 @@ async fn api3_dialog_keep() {
         json!({ "request": 4, "title": "Losowanie", "busy": "draw" }),
     );
     let d = dialogs(2).await;
-    assert_eq!(d[1].as_ref().unwrap()["busy"], "draw");
+    assert_eq!(d[1].as_ref().unwrap()["busy"], "wait");
     // ✕ w oknie z animacją – zwykłe „cancel”.
     handle.send(Command::Plugin {
         name: "dialog-reply".into(),

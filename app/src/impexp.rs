@@ -210,6 +210,54 @@ pub fn impexp_import_bytes(app: AppHandle, request: Request<'_>) -> Result<(), S
     show_plan(&app, account, "Import kontaktów z pliku".into(), tasks)
 }
 
+/// Polecenia sieci konta w oknie importu i eksportu (`impexp` dodatku, od 0.9.22).
+#[tauri::command]
+pub fn impexp_network(app: AppHandle, account: u32) -> Option<NetworkOptions> {
+    let (plugin, p) = crate::protocols::protocol_of(&app, account)?;
+    let offers = |c: &Option<String>| {
+        c.as_ref()
+            .is_some_and(|c| !app.state::<crate::plugins::Plugins>().hidden(&plugin, c))
+    };
+    Some(NetworkOptions {
+        import: offers(&p.impexp.import),
+        export: offers(&p.impexp.export),
+        name: p.name,
+    })
+}
+
+/// Co sieć konta proponuje w oknie importu i eksportu.
+#[derive(serde::Serialize)]
+pub struct NetworkOptions {
+    name: String,
+    import: bool,
+    export: bool,
+}
+
+/// Import (`export: false`) albo eksport listy w formacie sieci: polecenie dodatku tylko dla tego
+/// konta. Plik wybiera użytkownik w oknie systemu (akcje `open-file` i `save-file` dodatku).
+#[tauri::command]
+pub fn impexp_network_run(app: AppHandle, account: u32, export: bool) -> Result<(), String> {
+    let id = account_id(&app.state::<AppState>(), account)?;
+    let (plugin, p) = crate::protocols::protocol_of(&app, account)
+        .ok_or("To konto nie jest kontem sieci z dodatku")?;
+    let command = if export { p.impexp.export } else { p.impexp.import }
+        .filter(|c| !app.state::<crate::plugins::Plugins>().hidden(&plugin, c))
+        .ok_or("Ta sieć nie ma własnego formatu listy kontaktów")?;
+    let sent = crate::net::protocol_send(
+        &app,
+        &plugin,
+        Some(id),
+        &hejka_xmpp::Command::Plugin {
+            name: "command".into(),
+            data: serde_json::json!({ "command": command }),
+        },
+    );
+    if sent == 0 {
+        return Err(format!("Konto sieci {} nie jest połączone", p.name));
+    }
+    Ok(())
+}
+
 /// Kopiowanie listy kontaktów z jednego konta na drugie.
 #[tauri::command]
 pub fn impexp_copy(app: AppHandle, from: u32, to: u32) -> Result<(), String> {
