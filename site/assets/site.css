@@ -129,8 +129,8 @@ p.titlebar { padding-inline: 1.75rem; }
   background: #11141e; border: 1px solid #6a7290; border-radius: 3px; }
 .group[open] > summary::before { content: "−"; }
 .gallery { display: grid; gap: 1.25rem; align-items: start; }
-.gallery.two { grid-template-columns: 1fr 1fr; }
-.gallery.list-chat { grid-template-columns: 312px minmax(0, 462px); }
+.gallery + .gallery { margin-top: 1.25rem; }
+.gallery.list-chat { grid-template-columns: minmax(0, 312px) minmax(0, 760px); }
 .gallery.phones { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .shot { display: block; color: var(--muted); text-decoration: none; font-size: .9rem; }
 .shot img { border: 1px solid var(--line); border-radius: 3px; }
@@ -178,7 +178,7 @@ p.titlebar { padding-inline: 1.75rem; }
   main { margin: .6rem; }
   .pane { padding: 1.1rem; }
   h2.titlebar, p.titlebar { padding-inline: 1.1rem; }
-  .dashboard, .code-pair, .gallery.two, .gallery.list-chat, .systems > div { grid-template-columns: minmax(0, 1fr); }
+  .dashboard, .code-pair, .gallery.list-chat, .systems > div { grid-template-columns: minmax(0, 1fr); }
   .gallery.phones, .skins { grid-template-columns: 1fr 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
