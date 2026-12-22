@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Grafiki README – składa je tools/readme-images.sh</title>
+<!-- ?g=baner&l=pl | ?g=baner&l=en | ?g=skorki | ?g=telefon – zrzuty z site/assets/img (docs/ZRZUTY-WITRYNY.md) -->
+<style>
+*{box-sizing:border-box;margin:0}html,body{background:transparent}body{width:1280px;font-family:Ubuntu,sans-serif;color:#fff}
+#k{position:relative;width:1280px;overflow:hidden;border-radius:22px;border:1px solid #3a4058;background:radial-gradient(ellipse 60% 75% at 62% 50%,#38426d,transparent),linear-gradient(160deg,#20263e,#121523)}
+img{position:absolute;display:block}.o{border-radius:9px;box-shadow:0 18px 50px #000a,0 0 0 1px #59638a}.t{border-radius:24px;box-shadow:0 0 0 6px #0a0c14,0 0 0 7px #59638a,0 20px 55px #000b}
+h1{position:absolute;left:176px;top:78px;font-size:82px;letter-spacing:-.02em;line-height:1}
+p{position:absolute;left:60px;top:204px;width:560px;font-size:36px;font-weight:700;line-height:1.2;letter-spacing:-.01em}p b{color:#ffd600}
+small{position:absolute;left:60px;top:404px;width:520px;font-size:22px;line-height:1.45;color:#c3c9da}
+</style><div id="k"></div><script>
+const q=new URLSearchParams(location.search),g=q.get('g'),k=document.getElementById('k'),S='../../site/assets/img/';
+const i=(f,x,y,w,c='o')=>`<img class="${c}" src="${S}${f}.webp" style="left:${x}px;top:${y}px;width:${w}px">`;
+const T={pl:['Komunikator,<br>który pamięta,<br><b>jak wyglądał<br>dobry komunikator</b>','Jabber/XMPP: Windows, Linux, Android<br>Za darmo, z otwartym kodem.'],
+ en:['The messenger<br>that remembers<br><b>what a good one<br>looked like</b>','Jabber/XMPP: Windows, Linux, Android<br>Free, with open source code.']};
+if(g=='baner'){const t=T[q.get('l')];k.style.height='520px';k.innerHTML=`<img src="../../app/icons/icon.png" style="left:56px;top:66px;width:100px"><h1>Hejka IM</h1><p>${t[0]}</p><small>${t[1]}</small>`+i('linux/okna',540,62,760)+i('android/rozmowa',1068,150,172,'t')}
+if(g=='skorki'){k.style.height='400px';k.innerHTML=['linux/lista','skorki/rozana-lista','skorki/neonowa-lista','skorki/srebrna-7-lista','skorki/grafitowa-lista','skorki/linie-lista','skorki/nocny-granat-lista','skorki/standard-0-3-lista'].map((f,n)=>i(f,30+n*142,n%2?62:34,226)).join('')}
+if(g=='telefon'){k.style.height='560px';k.innerHTML=['lista','rozmowa','pokoj','powiadomienia','emotki'].map((f,n)=>i('android/'+f,55+n*241,n%2?70:36,206,'t')).join('')}
+</script>
