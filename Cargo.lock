@@ -2385,6 +2385,7 @@ dependencies = [
  "base64 0.22.1",
  "cssparser",
  "flate2",
+ "gif",
  "hejka-core",
  "png 0.18.1",
  "serde",

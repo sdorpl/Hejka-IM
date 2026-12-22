@@ -5,7 +5,7 @@
 //! `url(`), adresy `url()` tylko do obrazków z katalogu skórki – zamieniane na `data:`.
 //! Zewnętrzne adresy są odrzucane (dodatkowo blokuje je polityka CSP okien).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -106,6 +106,16 @@ pub struct Style {
     /// (`icons::for_window`).
     #[serde(skip)]
     pub icons: BTreeMap<String, String>,
+    /// Ikony dodatków z zestawu skórki (podkatalogi `icon_set`, od 0.9.22) – program podmienia nimi ikony
+    /// z paczek dodatków, zanim trafią do okien.
+    #[serde(skip)]
+    pub addon_icons: AddonIcons,
+    /// Ikona okien i zasobnika z zestawu skórki (od 0.9.22).
+    #[serde(skip)]
+    pub system_icons: SystemIcons,
+    /// Ikony GIF: adres `data:` → pierwsza klatka (PNG) pokazywana przy wyłączonych animacjach.
+    #[serde(rename = "skin_stills")]
+    pub stills: BTreeMap<String, String>,
     /// Zestaw dźwięków skórki (`skin.sound_set`): katalog w paczce z plikami `<zdarzenie>.ogg|mp3|wav`;
     /// dźwięki czyta `Library::skin_sounds` (do okien nie trafiają).
     #[serde(skip)]
@@ -236,24 +246,117 @@ struct Section {
     splash: Option<crate::splash::RawSplash>,
 }
 
-/// Ikona skórki jako `data:`: PNG po sygnaturze albo SVG sprawdzony jak ikony wbudowane (bez skryptów,
-/// odnośników, zdarzeń).
-fn icon_uri(path: &str, data: &[u8]) -> Result<String, Error> {
-    let mime = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        "image/png"
-    } else {
-        let text = std::str::from_utf8(data)
-            .ok()
-            .map(|t| t.strip_prefix('\u{feff}').unwrap_or(t))
-            .filter(|t| t.trim_start().starts_with("<svg"))
-            .ok_or_else(|| {
-                Error::Package(format!("ikona {path} nie jest obrazkiem PNG ani SVG"))
-            })?;
-        crate::icons::check_svg_max(path, text, crate::icons::MAX_SKIN_SVG)
+/// Ikony ze skórki w trakcie wczytywania: wspólny limit obrazków i nieruchome klatki GIF-ów.
+struct IconLoad<'a> {
+    files: &'a dyn Files,
+    images: &'a mut usize,
+    stills: BTreeMap<String, String>,
+}
+
+impl IconLoad<'_> {
+    /// Plik ikony: `None` – nie ma go, błąd – za duży albo ponad wspólnym limitem.
+    fn bytes(&mut self, path: &str) -> Result<Option<Vec<u8>>, Error> {
+        let max = crate::icons::MAX_SKIN_ICON;
+        let Some(data) = self.files.read(path, max + 1) else {
+            return Ok(None);
+        };
+        if data.len() > max {
+            return Err(Error::Package(format!("ikona {path} jest za duża")));
+        }
+        *self.images += data.len();
+        if *self.images > MAX_IMAGES_TOTAL {
+            return Err(Error::Package("obrazki skórki są za duże".into()));
+        }
+        Ok(Some(data))
+    }
+
+    /// Obrazek ikony (PNG, SVG, GIF – po zawartości) jako adres `data:`.
+    fn uri(&mut self, path: &str, addon: bool) -> Result<Option<String>, Error> {
+        let Some(data) = self.bytes(path)? else {
+            return Ok(None);
+        };
+        let icon = crate::icons::check_skin_icon(path, &data, addon)
             .map_err(|e| Error::Package(format!("ikona {e}")))?;
-        "image/svg+xml"
-    };
-    Ok(data_uri(mime, data))
+        let uri = data_uri(icon.mime, &data);
+        if let Some(still) = icon.still {
+            self.stills
+                .insert(uri.clone(), data_uri("image/png", &still));
+        }
+        Ok(Some(uri))
+    }
+
+    /// Pierwszy istniejący plik `<stem>.svg|png|gif` (w tej kolejności).
+    fn first(&mut self, stem: &str, addon: bool) -> Result<Option<String>, Error> {
+        for ext in ICON_EXT {
+            if let Some(uri) = self.uri(&format!("{stem}.{ext}"), addon)? {
+                return Ok(Some(uri));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Ikona programu albo zasobnika (`app.png`, `tray.png`).
+    fn system(&mut self, path: &str) -> Result<Option<Vec<u8>>, Error> {
+        let Some(data) = self.bytes(path)? else {
+            return Ok(None);
+        };
+        crate::icons::check_system_icon(path, &data).map_err(Error::Package)?;
+        Ok(Some(data))
+    }
+
+    /// Ikony dodatków: `<dir>/<identyfikator dodatku>/<klucz>.<rozszerzenie>`. Dodatku nie musi być
+    /// w programie; pliki o innych nazwach i rozszerzeniach są pomijane.
+    fn addons(&mut self, dir: &str) -> Result<AddonIcons, Error> {
+        let mut keys: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for path in self.files.list(dir) {
+            let Some((id, file)) = path.split_once('/') else {
+                continue;
+            };
+            let Some((key, ext)) = file.rsplit_once('.') else {
+                continue;
+            };
+            if crate::is_valid_id(id) && crate::is_valid_id(key) && ICON_EXT.contains(&ext) {
+                keys.entry(id.to_owned())
+                    .or_default()
+                    .insert(key.to_owned());
+            }
+        }
+        if keys.len() > crate::icons::MAX_ADDON_DIRS {
+            return Err(Error::Package(format!(
+                "zestaw ikon {dir}: ikony dla ponad {} dodatków",
+                crate::icons::MAX_ADDON_DIRS
+            )));
+        }
+        let mut out = AddonIcons::new();
+        for (id, keys) in keys {
+            if keys.len() > crate::icons::MAX_ADDON_ICONS {
+                return Err(Error::Package(format!(
+                    "zestaw ikon {dir}/{id}: ponad {} ikon",
+                    crate::icons::MAX_ADDON_ICONS
+                )));
+            }
+            for key in keys {
+                if let Some(uri) = self.first(&format!("{dir}/{id}/{key}"), true)? {
+                    out.entry(id.clone()).or_default().insert(key, uri);
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Rozszerzenia ikon w zestawie – gdy jest kilka plików o tej samej nazwie, wygrywa pierwsze.
+const ICON_EXT: [&str; 3] = ["svg", "png", "gif"];
+
+/// Ikony dodatków ze skórki: identyfikator dodatku → klucz ikony → adres `data:`.
+pub type AddonIcons = BTreeMap<String, BTreeMap<String, String>>;
+
+/// Ikony, które rysuje system (tylko komputer): okien programu i zasobnika – bajty PNG.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SystemIcons {
+    pub app: Option<Vec<u8>>,
+    /// Brak – ikona zasobnika jak ikona programu.
+    pub tray: Option<Vec<u8>>,
 }
 
 /// Nazwa zmiennej: `--hk-` i małe litery, cyfry, `-` (do 48 znaków).
@@ -422,32 +525,33 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         previews.insert(kind, path);
     }
     let mut icons = BTreeMap::new();
-    // Zestaw ikon skórki (`icon_set`): katalog z plikami `<nazwa>.svg` albo `.png` dla nazw z kontraktu;
-    // `icons` nadpisuje pojedyncze, brakujące – z zestawu skórki domyślnej (wbudowanego).
+    let mut addon_icons = AddonIcons::new();
+    let mut system_icons = SystemIcons::default();
+    let mut load = IconLoad {
+        files,
+        images: &mut images,
+        stills: BTreeMap::new(),
+    };
+    // Zestaw ikon skórki (`icon_set`): katalog z plikami `<nazwa>.svg|png|gif` dla nazw z kontraktu;
+    // `icons` nadpisuje pojedyncze, brakujące – z zestawu skórki domyślnej (wbudowanego). Podkatalogi
+    // z identyfikatorem dodatku – ikony tego dodatku; `app.png`, `tray.png` – ikona okien i zasobnika.
     if let Some(dir) = &section.icon_set {
         let dir = clean_path(dir.trim_end_matches('/'))
             .ok_or_else(|| Error::Package(format!("niedozwolony katalog zestawu ikon {dir}")))?;
         for name in crate::contract::contract().icons.keys() {
-            for ext in ["svg", "png"] {
-                let path = format!("{dir}/{name}.{ext}");
-                let Some(data) = files.read(&path, crate::icons::MAX_SKIN_ICON + 1) else {
-                    continue;
-                };
-                if data.len() > crate::icons::MAX_SKIN_ICON {
-                    return Err(Error::Package(format!("ikona {path} jest za duża")));
-                }
-                let uri = icon_uri(&path, &data)?;
-                images += data.len();
-                if images > MAX_IMAGES_TOTAL {
-                    return Err(Error::Package("obrazki skórki są za duże".into()));
-                }
+            if let Some(uri) = load.first(&format!("{dir}/{name}"), false)? {
                 icons.insert(name.clone(), uri);
-                break;
             }
         }
-        if icons.is_empty() {
+        addon_icons = load.addons(&dir)?;
+        system_icons = SystemIcons {
+            app: load.system(&format!("{dir}/app.png"))?,
+            tray: load.system(&format!("{dir}/tray.png"))?,
+        };
+        if icons.is_empty() && addon_icons.is_empty() && system_icons == SystemIcons::default() {
             return Err(Error::Package(format!(
-                "zestaw ikon {dir} nie ma żadnej ikony ze spisu (pliki <nazwa>.svg albo .png)"
+                "zestaw ikon {dir} nie ma żadnej ikony (pliki <nazwa ze spisu>.svg, .png albo .gif, \
+                 podkatalogi dodatków, app.png, tray.png)"
             )));
         }
     }
@@ -459,16 +563,12 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         }
         let path = clean_path(path)
             .ok_or_else(|| Error::Package(format!("niedozwolona ścieżka ikony {path}")))?;
-        let data = files
-            .read(&path, crate::icons::MAX_SKIN_ICON)
-            .ok_or_else(|| Error::Package(format!("brak ikony {path} albo jest za duża")))?;
-        let uri = icon_uri(&path, &data)?;
-        images += data.len();
-        if images > MAX_IMAGES_TOTAL {
-            return Err(Error::Package("obrazki skórki są za duże".into()));
-        }
+        let uri = load
+            .uri(&path, false)?
+            .ok_or_else(|| Error::Package(format!("brak ikony {path}")))?;
         icons.insert(name.clone(), uri);
     }
+    let stills = load.stills;
     // Dźwięki skórki: przy instalacji sprawdzone całe, na dysku – dopiero przy odczycie.
     let sound_set =
         match &section.sound_set {
@@ -495,6 +595,8 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         && css.is_empty()
         && section.templates.is_empty()
         && icons.is_empty()
+        && addon_icons.is_empty()
+        && system_icons == SystemIcons::default()
         && plugins.is_empty()
     {
         return Err(Error::Package(
@@ -541,6 +643,9 @@ fn load_with(m: &Manifest, files: &dyn Files, strict: bool) -> Result<Style, Err
         avatar: section.avatar.unwrap_or_default(),
         previews,
         icons,
+        addon_icons,
+        system_icons,
+        stills,
         options,
         suggests,
         splash,
@@ -646,6 +751,10 @@ mod tests {
     impl Files for Mem {
         fn read(&self, path: &str, max: usize) -> Option<Vec<u8>> {
             self.0.get(path).filter(|d| d.len() <= max).cloned()
+        }
+
+        fn list(&self, dir: &str) -> Vec<String> {
+            crate::list_names(self.0.keys().copied(), dir)
         }
     }
 
@@ -898,6 +1007,110 @@ mod tests {
             r#"{"icon_set":7}"#,
         ] {
             assert!(load(&manifest(bad), &f).is_err(), "{bad}");
+        }
+    }
+
+    /// GIF o podanym boku i liczbie klatek.
+    fn gif(side: u16, frames: usize) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = gif::Encoder::new(&mut out, side, side, &[0, 0, 0, 255, 0, 0]).unwrap();
+        for _ in 0..frames {
+            enc.write_frame(&gif::Frame {
+                width: side,
+                height: side,
+                buffer: vec![1; usize::from(side) * usize::from(side)].into(),
+                ..gif::Frame::default()
+            })
+            .unwrap();
+        }
+        drop(enc);
+        out
+    }
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        let mut wr = enc.write_header().unwrap();
+        wr.write_image_data(&vec![7; (w * h * 4) as usize]).unwrap();
+        wr.finish().unwrap();
+        out
+    }
+
+    #[test]
+    fn icon_set_gif_is_checked_and_has_a_still_frame() {
+        let m = manifest(r#"{"icon_set":"i"}"#);
+        let with = |name: &'static str, data: Vec<u8>| {
+            let mut f = files();
+            f.0.insert(name, data);
+            load(&m, &f)
+        };
+        let s = with("i/state-connecting.gif", gif(16, 3)).unwrap();
+        let uri = &s.icons["state-connecting"];
+        assert!(uri.starts_with("data:image/gif;base64,"));
+        assert!(s.stills[uri].starts_with("data:image/png;base64,"));
+        with("i/state-connecting.gif", gif(64, 100)).unwrap();
+        for bad in [
+            gif(65, 1),
+            gif(8, 101),
+            gif(16, 3)[..40].to_vec(),
+            b"GIF89a".to_vec(),
+        ] {
+            assert!(with("i/state-connecting.gif", bad).is_err());
+        }
+        // Kilka plików o tej samej nazwie: SVG, potem PNG, na końcu GIF.
+        let mut f = files();
+        f.0.insert("i/settings.gif", gif(16, 1));
+        f.0.insert("i/settings.png", png(16, 16));
+        let s = load(&m, &f).unwrap();
+        assert!(s.icons["settings"].starts_with("data:image/png;"));
+        assert!(s.stills.is_empty());
+    }
+
+    #[test]
+    fn icon_set_replaces_addon_icons() {
+        let m = manifest(r#"{"icon_set":"i"}"#);
+        let mut f = files();
+        for name in [
+            "i/gg/available.png",
+            "i/gg/free_chat.png",
+            "i/gg/czytaj.txt",
+            "i/gg/glebiej/away.png",
+            "i/Zła nazwa/away.png",
+            "i/niezainstalowany/cmd-search.png",
+        ] {
+            f.0.insert(name, png(16, 16));
+        }
+        f.0.insert("i/gg/away.gif", gif(16, 2));
+        let s = load(&m, &f).unwrap();
+        assert!(s.icons.is_empty());
+        let gg: Vec<&String> = s.addon_icons["gg"].keys().collect();
+        assert_eq!(gg, ["available", "away", "free_chat"]);
+        assert!(s.stills.contains_key(&s.addon_icons["gg"]["away"]));
+        assert_eq!(s.addon_icons.len(), 2);
+        // Błędny plik – odmowa instalacji, jak przy ikonach programu.
+        f.0.insert("i/gg/busy.png", b"nie obrazek".to_vec());
+        assert!(load(&m, &f).is_err());
+    }
+
+    #[test]
+    fn icon_set_has_the_program_and_tray_icon() {
+        let m = manifest(r#"{"icon_set":"i"}"#);
+        let with = |data: Vec<u8>| {
+            let mut f = files();
+            f.0.insert("i/app.png", data);
+            load(&m, &f)
+        };
+        let s = with(png(64, 64)).unwrap();
+        assert_eq!(s.system_icons.app, Some(png(64, 64)));
+        assert_eq!(s.system_icons.tray, None);
+        for bad in [
+            png(8, 8),
+            png(32, 16),
+            gif(32, 1),
+            png(64, 64)[..60].to_vec(),
+        ] {
+            assert!(with(bad).is_err());
         }
     }
 

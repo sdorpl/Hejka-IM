@@ -226,6 +226,10 @@ impl Files for Package {
             .and_then(|p| self.files.get(&p))
             .is_some_and(|d| d.len() <= max && d.starts_with(head))
     }
+
+    fn list(&self, dir: &str) -> Vec<String> {
+        crate::list_names(self.files.keys().map(String::as_str), dir)
+    }
 }
 
 impl Package {
@@ -310,6 +314,41 @@ impl Files for DirFiles {
         }
         let mut start = vec![0; head.len()];
         fs::File::open(&path).is_ok_and(|mut f| f.read_exact(&mut start).is_ok()) && start == head
+    }
+
+    fn list(&self, dir: &str) -> Vec<String> {
+        let Some(root) = clean_path(dir).map(|p| self.0.join(p)) else {
+            return Vec::new();
+        };
+        // `file_type` nie idzie za dowiązaniem – zostają zwykłe pliki i katalogi.
+        let entries = |dir: &Path| -> Vec<(String, fs::FileType)> {
+            fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .take(crate::zip::MAX_ENTRIES)
+                .filter_map(|e| Some((e.file_name().into_string().ok()?, e.file_type().ok()?)))
+                .collect()
+        };
+        if !fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir()) {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (name, kind) in entries(&root) {
+            if kind.is_file() {
+                out.push(name);
+            } else if kind.is_dir() {
+                out.extend(
+                    entries(&root.join(&name))
+                        .into_iter()
+                        .filter(|(_, k)| k.is_file())
+                        .map(|(f, _)| format!("{name}/{f}")),
+                );
+            }
+        }
+        out.sort();
+        out.truncate(crate::zip::MAX_ENTRIES);
+        out
     }
 }
 

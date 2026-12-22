@@ -3135,14 +3135,14 @@ async function loadPluginTools() {
       popup(it.sub, r.left, r.bottom);
     } }, `${it.label} ▾`)
     : h("button", { type: "button", class: "plugin-tool", title: it.title, dataset: data(it), "data-icon": it.icon || null, onclick: it.action },
-      it.img ? h("img", { class: "plugin-tool-img", src: it.img, alt: "" }) : null, it.label))));
+      it.img ? h("img", { class: "plugin-tool-img", src: Hejka.iconUrl(it.img), alt: "" }) : null, it.label))));
   pluginToolsFor(current());
 }
 // Znaczki wtyczek przy kartach (API 3, tab-badge): krótki tekst albo ikona z paczki wtyczki.
 let badges = [];
 function tabBadges(c) {
   return badges.filter((b) => b.account === c.account && b.jid === c.jid).map((b) => Lit.html`<span class="tab-badge"
-    title=${`Wtyczka „${b.plugin}”`}>${b.icon ? Lit.html`<img src=${b.icon} alt="">` : b.text}</span>`);
+    title=${`Wtyczka „${b.plugin}”`}>${b.icon ? Lit.html`<img src=${Hejka.iconUrl(b.icon)} alt="">` : b.text}</span>`);
 }
 async function loadBadges() {
   try {
@@ -3157,6 +3157,7 @@ function pluginsUi() {
   loadBadges();
 }
 listen("plugins-changed", pluginsUi);
+document.addEventListener("hejka-addon-icons", pluginsUi);
 // Własne odnośniki wtyczek (API 3, plugin.links) – wiersze rozmowy od nowa.
 document.addEventListener("hejka-plugin-links", () => refreshMessages());
 listen("plugins-ui-changed", pluginsUi);

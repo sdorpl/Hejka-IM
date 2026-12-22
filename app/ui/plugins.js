@@ -494,7 +494,7 @@ const HejkaPlugins = (() => {
     const { html, render, nothing } = Lit;
     const button = (it, cls) => html`<button type="button" role="menuitem" class=${cls || nothing}
       @click=${it.action ? (ev) => { ev.stopPropagation(); closeMenus(); it.action(); } : nothing}
-      >${it.img ? html`<img class="menu-img" src=${it.img} alt="">` : nothing}${it.label}</button>`;
+      >${it.img ? html`<img class="menu-img" src=${Hejka.iconUrl(it.img)} alt="">` : nothing}${it.label}</button>`;
     render(menuItems(list, () => ({})).map((it) => (it.sub
       ? html`<div class="sub-menu">${button(it, "has-sub")}<div class="menu-items sub" role="menu">${it.sub.map((x) => button(x))}</div></div>`
       : button(it))), box);
@@ -568,6 +568,7 @@ const HejkaPlugins = (() => {
   });
   listen("plugins-changed", sync);
   listen("plugins-ui-changed", loadCommands);
+  document.addEventListener("hejka-addon-icons", loadCommands);
   sync();
 
   return { contactItems, contactsItems, networkItems, sync };

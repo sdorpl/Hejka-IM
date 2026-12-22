@@ -121,8 +121,8 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
                 toggle(tray.app_handle());
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
+    if let Some(icon) = crate::skin_icons::tray(app) {
+        builder = builder.icon(icon);
     }
     builder.build(app)?;
     TRAY.store(true, Ordering::Relaxed);
@@ -228,19 +228,29 @@ pub fn refresh(app: &AppHandle) {
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(tooltip(own, unread)));
         let marked = unread > 0;
-        if MARKED.swap(marked, Ordering::Relaxed) != marked
-            && let Some(icon) = app.default_window_icon()
-        {
-            let image = if marked {
-                marked_icon(icon)
-            } else {
-                icon.clone().to_owned()
-            };
-            let _ = tray.set_icon(Some(image));
+        if MARKED.swap(marked, Ordering::Relaxed) != marked {
+            set_icon(app, &tray, marked);
         }
     }
     #[cfg(mobile)]
     let _ = (own, unread);
+}
+
+/// Ikona programu (ze skórki albo wbudowana), z `marked` – ze znakiem nieprzeczytanych.
+#[cfg(desktop)]
+fn set_icon(app: &AppHandle, tray: &tauri::tray::TrayIcon, marked: bool) {
+    if let Some(icon) = crate::skin_icons::tray(app) {
+        let image = if marked { marked_icon(&icon) } else { icon };
+        let _ = tray.set_icon(Some(image));
+    }
+}
+
+/// Skórka zmieniła ikonę zasobnika.
+#[cfg(desktop)]
+pub fn icon_changed(app: &AppHandle) {
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        set_icon(app, &tray, MARKED.load(Ordering::Relaxed));
+    }
 }
 
 /// Ikona zasobnika ma znak nieprzeczytanych.

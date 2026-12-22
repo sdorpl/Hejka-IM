@@ -35,6 +35,8 @@ pub struct Addons {
     /// Kolorystyka na podgląd z okna „Dostosuj wygląd” (suwaki na żywo, bez zapisu ustawień);
     /// zapis wyglądu albo zamknięcie okna ją zdejmuje.
     preview_colors: Mutex<Option<SkinColors>>,
+    /// Ikony dodatków z ostatnio ogłoszonej skórki i włączone animacje ([`skin_changed`]).
+    icons_seen: Mutex<Option<(hejka_theme::skin::AddonIcons, bool)>>,
 }
 
 type StyleKey = (String, bool, SkinColors);
@@ -53,6 +55,7 @@ impl Addons {
             played: Mutex::new(HashMap::new()),
             styles: Mutex::new(None),
             preview_colors: Mutex::new(None),
+            icons_seen: Mutex::new(None),
         }
     }
 
@@ -72,15 +75,25 @@ impl Addons {
         key: StyleKey,
         build: impl FnOnce() -> (Style, Vec<String>),
     ) -> (Style, Vec<String>) {
+        self.with_cached(key, build, |style, problems| {
+            (style.clone(), problems.to_vec())
+        })
+    }
+
+    /// Jak [`Self::cached_style`], bez kopiowania całej skórki.
+    fn with_cached<T>(
+        &self,
+        key: StyleKey,
+        build: impl FnOnce() -> (Style, Vec<String>),
+        read: impl FnOnce(&Style, &[String]) -> T,
+    ) -> T {
         let mut cache = lock(&self.styles);
-        if let Some((k, style, problems)) = cache.as_ref()
-            && *k == key
-        {
-            return (style.clone(), problems.clone());
+        if cache.as_ref().is_none_or(|(k, _, _)| *k != key) {
+            let (style, problems) = build();
+            *cache = Some((key, style, problems));
         }
-        let (style, problems) = build();
-        *cache = Some((key, style.clone(), problems.clone()));
-        (style, problems)
+        let (_, style, problems) = cache.as_ref().expect("zapisane wyżej");
+        read(style, problems)
     }
 
     fn forget_styles(&self) {
@@ -305,11 +318,49 @@ pub fn addon_install(app: AppHandle, activate: bool) -> Result<AddonInfo, String
     Ok(info)
 }
 
+/// Dane z bieżącej skórki okien (z pamięci). `read` nie może pytać o skórkę ponownie.
+pub(crate) fn with_style<T>(app: &AppHandle, read: impl FnOnce(&Style) -> T) -> T {
+    let settings = app.state::<AppState>().settings();
+    let addons = app.state::<Addons>();
+    let system = settings.appearance.system;
+    let colors = addons.colors(settings.appearance.colors);
+    let id = settings.skin;
+    addons.with_cached(
+        (id.clone(), system, colors),
+        || load_window_style(&addons.lib, &id, system, colors),
+        |style, _| read(style),
+    )
+}
+
+/// Okna mają wczytać skórkę od nowa; ikony dodatków, okien i zasobnika – tylko gdy się zmieniły (podgląd
+/// kolorystyki wysyła to zdarzenie przy każdym ruchu suwaka).
+pub(crate) fn skin_changed(app: &AppHandle) {
+    let _ = app.emit("skin-changed", ());
+    let animations = app
+        .state::<AppState>()
+        .settings()
+        .appearance
+        .options
+        .animations;
+    let now = (with_style(app, |s| s.addon_icons.clone()), animations);
+    let changed = {
+        let addons = app.state::<Addons>();
+        let mut seen = lock(&addons.icons_seen);
+        let changed = seen.as_ref() != Some(&now);
+        *seen = Some(now);
+        changed
+    };
+    if changed {
+        let _ = app.emit("addon-icons-changed", ());
+    }
+    crate::skin_icons::refresh(app);
+}
+
 fn changed(app: &AppHandle) {
     app.state::<Addons>().forget_styles();
     crate::platform::sync_frames(app);
     let _ = app.emit("addons-changed", ());
-    let _ = app.emit("skin-changed", ());
+    skin_changed(app);
 }
 
 #[tauri::command]
@@ -411,7 +462,7 @@ pub fn skin_options_set(
         ..SettingsPatch::default()
     })?;
     let _ = app.emit("settings-changed", ());
-    let _ = app.emit("skin-changed", ());
+    skin_changed(&app);
     Ok(())
 }
 
@@ -624,14 +675,14 @@ pub fn skin_colors_preview(app: AppHandle, colors: Option<SkinColors>) {
     // Wartości z okna sprowadzone do zakresu jak przy odczycie pliku ustawień (`SkinColors`).
     let before = std::mem::replace(&mut *lock(&addons.preview_colors), colors);
     if before != colors {
-        let _ = app.emit("skin-changed", ());
+        skin_changed(&app);
     }
 }
 
 /// Okno „Dostosuj wygląd” zamknięte: niezapisany podgląd kolorystyki znika.
 pub(crate) fn preview_closed(app: &AppHandle) {
     if app.state::<Addons>().clear_preview() {
-        let _ = app.emit("skin-changed", ());
+        skin_changed(app);
     }
 }
 

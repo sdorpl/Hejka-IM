@@ -254,7 +254,7 @@ const Hejka = (() => {
         "data-icon": it.icon && !("checked" in it) ? it.icon : null,
         class: [it.bold ? "bold" : "", it.sub ? "has-sub" : "", it.checked ? "checked" : ""].join(" ").trim() || null },
         // Ikona z pliku (it.img – adres obrazka, np. ikona polecenia wtyczki) przed napisem.
-        it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null,
+        it.img ? h("img", { class: "menu-img", src: iconUrl(it.img), alt: "" }) : null,
         // Ikona stanu (it.state – np. zasób kontaktu) w kolumnie ikon.
         it.state ? h("span", { class: "status-dot menu-state", "data-status": it.state }) : null, it.label);
       if (it.sub) {
@@ -482,7 +482,7 @@ const Hejka = (() => {
         "data-icon": it.icon && !("checked" in it) ? it.icon : null,
         class: [it.bold ? "bold" : "", it.sub ? "has-sub" : "", it.checked ? "checked" : "",
           it.danger ? "danger" : ""].join(" ").trim() || null },
-      it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null,
+      it.img ? h("img", { class: "menu-img", src: iconUrl(it.img), alt: "" }) : null,
       it.state ? h("span", { class: "status-dot menu-state", "data-status": it.state }) : null, it.label);
       if (it.sub) {
         const sub = build(it.sub);
@@ -721,7 +721,16 @@ const Hejka = (() => {
     unknown: "state-unknown", connecting: "state-connecting", unread: "state-unread",
   };
   const ICON_NAME = /^[a-z0-9-]{1,48}$/;
-  const ICON_URL = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+  const ICON_URL = /^data:image\/(png|gif|svg\+xml);base64,[A-Za-z0-9+/=]+$/;
+  // Ikony GIF ze skórki: przy wyłączonych animacjach (opcja albo ustawienie systemu) – pierwsza klatka.
+  let iconStills = {};
+  const lessMotion = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+  /** Adres obrazka ikony (programu albo dodatku) do pokazania: ruchomy GIF albo jego pierwsza klatka. */
+  function iconUrl(url) {
+    if (!url || !url.startsWith("data:image/gif")) return url;
+    const still = html.dataset.hkOptAnimations === "off" || (lessMotion && lessMotion.matches);
+    return still && Object.hasOwn(iconStills, url) ? iconStills[url] : url;
+  }
 
   // Ikony (wbudowane albo ze skórki; rdzeń sprawdził pliki): zmienne --hk-icon-<nazwa> i reguły –
   // element z atrybutem data-icon dostaje ikonę w ::before (akcje – maska w kolorze tekstu,
@@ -733,8 +742,8 @@ const Hejka = (() => {
     iconVars = [];
     const rules = [];
     const have = new Set();
+    icons = icons.map((i) => ({ ...i, url: iconUrl(i.url) })).filter((i) => ICON_NAME.test(i.name) && ICON_URL.test(i.url));
     for (const i of icons) {
-      if (!ICON_NAME.test(i.name) || !ICON_URL.test(i.url)) continue;
       const v = `--hk-icon-${i.name}`;
       root.setProperty(v, `url("${i.url}")`);
       iconVars.push(v);
@@ -751,7 +760,7 @@ const Hejka = (() => {
     }
     iconSheet.replaceSync(rules.join("\n"));
     // Obrazki z data-hk-icon (pasek widoków) – adres z zestawu skórki albo wbudowanego.
-    iconUrls = new Map(icons.filter((i) => ICON_NAME.test(i.name) && ICON_URL.test(i.url)).map((i) => [i.name, i.url]));
+    iconUrls = new Map(icons.map((i) => [i.name, i.url]));
     refreshIcons();
   }
   let iconUrls = new Map();
@@ -859,6 +868,7 @@ const Hejka = (() => {
       skinSheet = new CSSStyleSheet();
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, iconSheet, skinSheet];
     }
+    iconStills = style.skin_stills || {};
     applyIcons(style.icons || []);
     try {
       skinSheet.replaceSync(style.css);
@@ -1223,8 +1233,15 @@ const Hejka = (() => {
   } catch {
     skinCached = null; // uszkodzony zapis – czekamy na rdzeń
   }
-  applySkin();
-  listen("skin-changed", applySkin);
+  let skinApplied = applySkin();
+  listen("skin-changed", () => { skinApplied = applySkin(); });
+  // Skórka podmieniła ikony dodatków (zdarzenie idzie zaraz po „skin-changed”): kropki stanów sieci tutaj,
+  // znaczki i polecenia wtyczek – okna, które je pokazują („hejka-addon-icons”), już z nową skórką.
+  listen("addon-icons-changed", async () => {
+    await skinApplied;
+    await loadProtocols();
+    document.dispatchEvent(new Event("hejka-addon-icons"));
+  });
 
   // ---------------------------------------------------------------- aktywność (automatyka stanu)
   let lastActivity = 0;
@@ -2062,10 +2079,13 @@ const Hejka = (() => {
     } catch {
       protocols = [];
     }
+    // Ruchome ikony ze skórki – nieruchome klatki zna dopiero nałożona skórka.
+    if (protocols.some((p) => Object.values(p.icons || {}).some((u) => u.startsWith("data:image/gif")))) await skinReady;
     const rules = [];
     for (const p of protocols) {
       if (!NET_DOMAIN.test(p.domain)) continue;
-      for (const [state, url] of Object.entries(p.icons || {})) {
+      for (const [state, src] of Object.entries(p.icons || {})) {
+        const url = iconUrl(src);
         if (!NET_STATE.test(state) || !ICON_URL.test(url)) continue;
         rules.push(`.status-dot[data-net="${p.domain}"][data-status="${state}"] { background: url("${url}") `
           + "center / contain no-repeat; border: 0; border-radius: 0; box-shadow: none; }");
@@ -2130,7 +2150,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, ask, askForm, focusField, confirm, popup, closePopups, back, time,
+  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, iconUrl, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, skinReady, fragment, hook, setPluginStyles, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

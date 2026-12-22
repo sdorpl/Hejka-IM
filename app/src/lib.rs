@@ -36,6 +36,7 @@ mod room_list;
 mod rooms;
 mod services;
 mod share;
+mod skin_icons;
 mod splash;
 pub mod state;
 #[cfg(desktop)]
@@ -226,6 +227,7 @@ pub fn run() {
             }
             splash::open_on_start(app.handle());
             recent::init(app.handle());
+            skin_icons::refresh(app.handle());
             tray::create(app.handle());
             net::connect_on_start(app.handle());
             auto::start(app.handle());
@@ -500,6 +502,7 @@ pub fn run() {
             protocols::plugin_view_close,
             addons::plugin_view_style,
             addons::plugin_contract_save,
+            skin_icons::skin_icons_template,
             services::account_password_change,
             services::service_query,
             services::service_submit,

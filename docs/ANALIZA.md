@@ -851,6 +851,12 @@ Razem ok. 65 ikon 16 px i 10 w 32 px.
   `<nazwa>.svg|png`, jak katalog `Icons/` kompozycji AQQ) i nadpisuje pojedyncze nazwy (`skin.icons`), a czego nie
   ma – dostaje z zestawu skórki domyślnej (wbudowanego), jak AQQ z kompozycji domyślnej. Ten sam zestaw obsługuje
   wygląd systemowy. Obrazki z `data-hk-icon` (pasek widoków) dostają adres z tego samego spisu.
+- **Ikony spoza spisu** (etap 5c, od 0.9.22): podkatalog zestawu z identyfikatorem dodatku podmienia jego ikony
+  (`app/src/skin_icons.rs`, zanim adresy trafią do okien), `app.png` i `tray.png` – ikonę okien i zasobnika
+  (komputer). GIF sprawdza `hejka-theme` (biblioteka `gif`: rozmiar, liczba klatek, każda klatka daje się
+  odczytać) i zapamiętuje pierwszą klatkę jako PNG – okna pokazują ją, gdy animacje są wyłączone w opcjach
+  wyglądu albo w systemie (`Hejka.iconUrl`). Po zmianie skórki zdarzenie `addon-icons-changed` odświeża kropki
+  stanów sieci, znaczki i polecenia wtyczek – tylko gdy te ikony naprawdę się zmieniły.
 - **Styl**: siatka `viewBox="0 0 16 16"`, linia 1,5 px z zaokrąglonymi końcami, kształty wyrównane do pół
   piksela; ostre przy 1× i 2×. Ikony akcji jednobarwne w `currentColor` (wstawiane jako `mask-image`, kolor
   z `--hk-*` skórki) – działają na jasnych i ciemnych skórkach, z kolorystyką i w `forced-colors`. Stany –

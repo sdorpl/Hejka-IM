@@ -1078,7 +1078,9 @@ fn voice(v: &serde_json::Value) -> Result<Voice, Error> {
     let l: Voice = serde_json::from_value(v.clone()).map_err(|e| bad(format!("voice: {e}")))?;
     let repeated = (l.formats.iter().enumerate()).any(|(i, f)| l.formats[..i].contains(f));
     if l.formats.is_empty() || repeated {
-        return Err(bad("voice.formats: co najmniej jeden format, bez powtórzeń"));
+        return Err(bad(
+            "voice.formats: co najmniej jeden format, bez powtórzeń",
+        ));
     }
     if (l.max_seconds).is_some_and(|n| !(1..=MAX_VOICE_SECONDS).contains(&n)) {
         return Err(bad(format!(
@@ -1821,35 +1823,38 @@ fn icon(files: &dyn Files, path: &str) -> Result<(&'static str, Vec<u8>), Error>
     if path.ends_with(".png") && bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Ok(("image/png", bytes));
     }
-    // SVG trafia do okien tylko jako obrazek (adres data: w arkuszu) – skrypty w nim się nie
-    // wykonują; mimo to plik ze skryptem albo odwołaniem na zewnątrz jest odrzucany.
     if path.ends_with(".svg") {
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| bad(format!("ikona {path} nie jest w UTF-8")))?;
-        // Przestrzenie nazw SVG to adresy, ale nic z nich nie jest pobierane.
-        let lower = text
-            .to_ascii_lowercase()
-            .replace("http://www.w3.org/2000/svg", "")
-            .replace("http://www.w3.org/1999/xlink", "");
-        let ok = lower.contains("<svg")
-            && ![
-                "<script",
-                "javascript:",
-                "<foreignobject",
-                "http:",
-                "https:",
-                "<!entity",
-            ]
-            .iter()
-            .any(|x| lower.contains(x))
-            && local_refs_only(&lower);
-        if ok {
+        if is_safe_svg(text) {
             return Ok(("image/svg+xml", bytes));
         }
     }
     Err(bad(format!(
         "ikona {path}: tylko PNG albo SVG bez skryptów i odwołań do innych plików"
     )))
+}
+
+/// SVG ikony dodatku (z jego paczki albo ze skórki). Trafia do okien tylko jako obrazek (adres `data:`)
+/// – skrypty w nim się nie wykonują; mimo to plik ze skryptem albo odwołaniem na zewnątrz jest odrzucany.
+pub(crate) fn is_safe_svg(text: &str) -> bool {
+    // Przestrzenie nazw SVG to adresy, ale nic z nich nie jest pobierane.
+    let lower = text
+        .to_ascii_lowercase()
+        .replace("http://www.w3.org/2000/svg", "")
+        .replace("http://www.w3.org/1999/xlink", "");
+    lower.contains("<svg")
+        && ![
+            "<script",
+            "javascript:",
+            "<foreignobject",
+            "http:",
+            "https:",
+            "<!entity",
+        ]
+        .iter()
+        .any(|x| lower.contains(x))
+        && local_refs_only(&lower)
 }
 
 /// Wszystkie odwołania `href` w SVG wskazują na elementy tego samego pliku (`#id`).

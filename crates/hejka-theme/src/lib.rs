@@ -239,6 +239,24 @@ pub(crate) trait Files {
     fn starts_with(&self, path: &str, max: usize, head: &[u8]) -> bool {
         self.read(path, max).is_some_and(|b| b.starts_with(head))
     }
+
+    /// Pliki w katalogu `dir` (oczyszczona ścieżka) i w jego podkatalogach – bez głębszych – jako ścieżki
+    /// względem `dir`, posortowane. Dowiązania są pomijane; najwyżej [`zip::MAX_ENTRIES`] nazw.
+    fn list(&self, _dir: &str) -> Vec<String> {
+        Vec::new()
+    }
+}
+
+/// [`Files::list`] dla plików znanych z nazw (paczka, skórka wbudowana).
+pub(crate) fn list_names<'a>(names: impl Iterator<Item = &'a str>, dir: &str) -> Vec<String> {
+    let mut out: Vec<String> = names
+        .filter_map(|n| n.strip_prefix(dir)?.strip_prefix('/'))
+        .filter(|rest| rest.split('/').count() <= 2)
+        .take(zip::MAX_ENTRIES)
+        .map(str::to_owned)
+        .collect();
+    out.sort();
+    out
 }
 
 #[cfg(test)]

@@ -891,6 +891,7 @@ async function loadContactBadges() {
 listen("plugins-contact-badges", loadContactBadges);
 listen("plugins-ui-changed", loadContactBadges);
 listen("plugins-changed", loadContactBadges);
+document.addEventListener("hejka-addon-icons", loadContactBadges);
 
 /** Utwór w dymku kontaktu: tytuł, źródło, czas trwania (wzór: „Tytuł”, „Czas trwania”). */
 function tuneTip(t) {
@@ -916,7 +917,7 @@ function contactNode(c, g, showDesc) {
         c.pending_out ? h("span", { class: "pending", title: "Czeka na autoryzację" }, " ?") : null,
         c.notify_online ? h("span", { class: "mark", title: "Daj mi znać, gdy będzie dostępny" }, " ⏰") : null,
         ...badgesOf(c).map((b) => h("span", { class: "contact-badge", title: `Wtyczka „${b.plugin}”` },
-          b.icon ? h("img", { src: b.icon, alt: "" }) : b.text)),
+          b.icon ? h("img", { src: Hejka.iconUrl(b.icon), alt: "" }) : b.text)),
       ],
       // Słuchany utwór (XEP-0118, wzór: „słucha …”) – w miejscu opisu, gdy opisu brak.
       status: !showDesc ? null
@@ -1871,7 +1872,7 @@ function sheetNet() {
       ev.stopPropagation();
       closeMenus();
       it.action();
-    } }, it.img ? h("img", { class: "menu-img", src: it.img, alt: "" }) : null, it.label)))];
+    } }, it.img ? h("img", { class: "menu-img", src: Hejka.iconUrl(it.img), alt: "" }) : null, it.label)))];
 }
 
 /** Szybkie polecenia arkusza menu – te same akcje (`data-action`) co w pasku menu. */

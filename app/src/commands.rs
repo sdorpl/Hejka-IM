@@ -66,7 +66,7 @@ pub fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings,
     if skin || touch {
         crate::platform::apply_appearance(&app);
         crate::platform::sync_frames(&app);
-        let _ = app.emit("skin-changed", ());
+        crate::addons::skin_changed(&app);
     }
     Ok(settings)
 }

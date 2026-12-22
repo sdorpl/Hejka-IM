@@ -240,9 +240,13 @@ pub fn impexp_network_run(app: AppHandle, account: u32, export: bool) -> Result<
     let id = account_id(&app.state::<AppState>(), account)?;
     let (plugin, p) = crate::protocols::protocol_of(&app, account)
         .ok_or("To konto nie jest kontem sieci z dodatku")?;
-    let command = if export { p.impexp.export } else { p.impexp.import }
-        .filter(|c| !app.state::<crate::plugins::Plugins>().hidden(&plugin, c))
-        .ok_or("Ta sieć nie ma własnego formatu listy kontaktów")?;
+    let command = if export {
+        p.impexp.export
+    } else {
+        p.impexp.import
+    }
+    .filter(|c| !app.state::<crate::plugins::Plugins>().hidden(&plugin, c))
+    .ok_or("Ta sieć nie ma własnego formatu listy kontaktów")?;
     let sent = crate::net::protocol_send(
         &app,
         &plugin,

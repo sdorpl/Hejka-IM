@@ -589,6 +589,7 @@ fn window_built(app: &AppHandle, w: &WebviewWindow) {
     }
     apply_fluent(w, current_fluent(app));
     crate::mic::allow_microphone(w);
+    crate::skin_icons::new_window(w);
 }
 
 /// Otwiera okno albo pokazuje otwarte (`focus` – na wierzch). `Ok(true)` – okno już było.

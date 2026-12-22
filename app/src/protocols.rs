@@ -63,12 +63,12 @@ pub struct MenuToggle {
 
 /// Sieci zainstalowanych wtyczek protokołowych (okno konta: „Sieć”).
 #[tauri::command]
-pub fn protocol_list(plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
+pub fn protocol_list(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<ProtocolView> {
     plugins
         .protocols()
         .into_iter()
         .map(|(id, enabled, p)| ProtocolView {
-            icons: plugins.protocol_icons(&id),
+            icons: plugins.protocol_icons(&app, &id),
             menu: plugins
                 .protocol_menu(&id)
                 .into_iter()
@@ -987,6 +987,21 @@ pub fn view_set(
     Ok(())
 }
 
+/// Okna widoków z własną ikoną: okno → (dodatek, nazwa ikony). Skórka może ją zmienić.
+#[cfg(desktop)]
+static VIEW_ICONS: std::sync::Mutex<BTreeMap<String, (String, String)>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+/// Ikona okna widoku po zmianie skórki; `false` – okno nie ma własnej.
+#[cfg(desktop)]
+pub fn refresh_view_icon(app: &AppHandle, window: &str) -> bool {
+    let icon = crate::net::lock(&VIEW_ICONS).get(window).cloned();
+    if let Some((addon, name)) = &icon {
+        set_view_icon(app, window, addon, name);
+    }
+    icon.is_some()
+}
+
 /// Ikona osobnego okna widoku – obrazek PNG `name` z `plugin.icons`. Inny rodzaj albo brak – ikona programu.
 #[cfg(desktop)]
 fn set_view_icon(app: &AppHandle, window: &str, addon: &str, name: &str) {
@@ -998,6 +1013,8 @@ fn set_view_icon(app: &AppHandle, window: &str, addon: &str, name: &str) {
         Ok(image) => {
             if let Some(w) = app.get_webview_window(window) {
                 let _ = w.set_icon(image);
+                crate::net::lock(&VIEW_ICONS)
+                    .insert(window.to_owned(), (addon.to_owned(), name.to_owned()));
             }
         }
         Err(e) => eprintln!("wtyczka {addon}: ikona „{name}”: {e}"),
@@ -1180,6 +1197,8 @@ fn view_closed_by_user(app: &AppHandle, owner: &Owner, view: &str) {
 
 /// Okno widoków `label` zamknięte (✕ okna, „Wstecz” na telefonie): zamykają się wszystkie jego widoki.
 pub fn view_window_closed(app: &AppHandle, label: &str) {
+    #[cfg(desktop)]
+    crate::net::lock(&VIEW_ICONS).remove(label);
     let open: Vec<(Owner, String)> = views(app)
         .iter()
         .filter(|v| v.window == label)

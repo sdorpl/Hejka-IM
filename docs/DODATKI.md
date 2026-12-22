@@ -88,13 +88,25 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   `tools/skin-previews.sh -b <program> <katalog skórki>` (Linux, Xvfb, serwer testowy – zapisuje
   `podglad/lista.png` i `podglad/rozmowa.png` w katalogu skórki).
 - **`icon_set`** – **zestaw ikon skórki**: katalog w paczce (np. `"ikony"`) z plikami nazwanymi jak w spisie
-  „Ikony” (kontrakt niżej): `<nazwa>.svg` albo `<nazwa>.png` (np. `ikony/state-away.svg`,
-  `ikony/view-contacts.png`) – bez wypisywania każdej w manifeście. Gdy są oba pliki, wygrywa SVG; pliki o innych
-  nazwach są pomijane. Ikon, których zestaw nie ma, program bierze z zestawu skórki domyślnej („Standardowy” –
-  ikony wbudowane), więc zestaw może być niepełny. Wymagania co do plików – jak w `icons` niżej. Ścieżka spoza
-  paczki, katalog bez żadnej ikony ze spisu albo błędny plik – odmowa instalacji.
-- **`icons`** – pojedyncze ikony (także obok `icon_set` – nadpisują zestaw): nazwa ze spisu „Ikony” → plik PNG (do 64 KiB) albo SVG
-  (do 16 KiB) z paczki, rozpoznawany po zawartości; wspólny limit obrazków skórki. SVG: korzeń `<svg>`
+  „Ikony” (kontrakt niżej): `<nazwa>.svg`, `<nazwa>.png` albo (od 0.9.22) `<nazwa>.gif` (np. `ikony/state-away.svg`,
+  `ikony/view-contacts.png`) – bez wypisywania każdej w manifeście. Gdy jest kilka plików o tej samej nazwie,
+  wygrywa SVG, potem PNG, potem GIF; pliki o innych nazwach są pomijane. Ikon, których zestaw nie ma, program
+  bierze z zestawu skórki domyślnej („Standardowy” – ikony wbudowane), więc zestaw może być niepełny. Wymagania
+  co do plików – jak w `icons` niżej. Ścieżka spoza paczki, katalog bez żadnej ikony albo błędny plik – odmowa
+  instalacji. Od 0.9.22 zestaw zmienia też (starszy program te pliki pomija):
+  - **ikony dodatków** – podkatalog nazwany identyfikatorem dodatku z jego `addon.json` (`gg`, `irc`, `emlan`,
+    `discord`…), a w nim plik o nazwie klucza ikony: stan sieci z `protocol.icons` (np. `ikony/gg/available.png`,
+    `ikony/discord/away.gif`) albo ikona własna z `plugin.icons` (np. `ikony/gg/cmd-roulette.svg`). Dodatku nie
+    musi być w programie – ikony czekają na jego instalację. SVG ma tu te same reguły co w paczce dodatku (do
+    64 KiB, bez skryptów i odwołań na zewnątrz). Najwyżej 32 dodatki po 64 ikony.
+  - **ikonę okien i zasobnika** (tylko komputer) – `app.png` i `tray.png`: kwadratowy PNG o boku 16–512 pikseli,
+    do 64 KiB. Bez `tray.png` zasobnik ma ikonę z `app.png`. Ikona aplikacji na Androidzie się nie zmienia.
+
+  Punkt wyjścia do rysowania: okno „Dodatki” → strona skórki → **„Zapisz szablon ikon…”** (komputer) zapisuje
+  bieżące ikony programu i zainstalowanych dodatków pod nazwami, których szuka zestaw.
+- **`icons`** – pojedyncze ikony (także obok `icon_set` – nadpisują zestaw): nazwa ze spisu „Ikony” → plik PNG (do 64 KiB), SVG
+  (do 16 KiB) albo – od 0.9.22, starszy program taką skórkę odrzuca – GIF (do 64 KiB, 64×64 pikseli i 100 klatek)
+  z paczki, rozpoznawany po zawartości; ruchomy GIF przy wyłączonych animacjach stoi na pierwszej klatce; wspólny limit obrazków skórki. SVG: korzeń `<svg>`
   z kwadratowym `viewBox`, bez `<script>`, `<style>`, `<foreignObject>`, `<image>`, `<use>`, odnośników (`href`)
   i atrybutów `on…`. Ikona skórki zastępuje wbudowaną i jest rysowana
   w swoich kolorach (wbudowane ikony akcji to maska w kolorze tekstu); kolorystyka jej nie zmienia. Wygodny

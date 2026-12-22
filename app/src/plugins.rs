@@ -982,7 +982,14 @@ impl Plugins {
     }
 
     /// Ikony stanów sieci wtyczki jako adresy `data:` (stan → adres); uszkodzone – brak ikon.
-    pub fn protocol_icons(&self, id: &str) -> BTreeMap<String, String> {
+    /// Ikony ze skórki ([`crate::skin_icons`]) mają pierwszeństwo.
+    pub fn protocol_icons(&self, app: &AppHandle, id: &str) -> BTreeMap<String, String> {
+        let mut icons = self.package_protocol_icons(id);
+        crate::skin_icons::protocol_icons(app, id, &mut icons);
+        icons
+    }
+
+    fn package_protocol_icons(&self, id: &str) -> BTreeMap<String, String> {
         use base64::Engine;
         let b64 = base64::engine::general_purpose::STANDARD;
         self.lib
@@ -3229,12 +3236,29 @@ fn check_badge_icon(plugins: &Plugins, id: &str, badge: Option<&Badge>) -> Resul
 /// Ikony wtyczki `id` jako adresy `data:` (wpisy źródeł powiadomień w widoku „Powiadomienia”).
 pub fn plugin_icons(app: &AppHandle, id: &str) -> BTreeMap<String, String> {
     app.try_state::<Plugins>()
-        .map(|p| icon_urls(&p, id))
+        .map(|p| icon_urls(app, &p, id))
         .unwrap_or_default()
 }
 
-/// Ikony wtyczki (`plugin.icons`) jako adresy `data:` dla okien.
-fn icon_urls(plugins: &Plugins, id: &str) -> BTreeMap<String, String> {
+/// Wszystkie ikony dodatku (stany sieci i własne), jak w oknach – szablon ikon dla autora skórki.
+#[cfg(desktop)]
+pub fn all_icons(app: &AppHandle, id: &str) -> BTreeMap<String, String> {
+    let Some(plugins) = app.try_state::<Plugins>() else {
+        return BTreeMap::new();
+    };
+    let mut all = icon_urls(app, &plugins, id);
+    all.extend(plugins.protocol_icons(app, id));
+    all
+}
+
+/// Ikony wtyczki (`plugin.icons`) jako adresy `data:` dla okien; ze skórki mają pierwszeństwo.
+fn icon_urls(app: &AppHandle, plugins: &Plugins, id: &str) -> BTreeMap<String, String> {
+    let mut icons = package_icons(plugins, id);
+    crate::skin_icons::plugin_icons(app, id, &mut icons);
+    icons
+}
+
+fn package_icons(plugins: &Plugins, id: &str) -> BTreeMap<String, String> {
     use base64::Engine;
     let b64 = base64::engine::general_purpose::STANDARD;
     plugins
@@ -3258,7 +3282,7 @@ pub struct TabBadgeView {
     pub icon: Option<String>,
 }
 
-fn badge_views(plugins: &Plugins, map: &Mutex<BadgeMap>) -> Vec<TabBadgeView> {
+fn badge_views(app: &AppHandle, plugins: &Plugins, map: &Mutex<BadgeMap>) -> Vec<TabBadgeView> {
     if plugins.safe_mode() {
         return Vec::new();
     }
@@ -3276,7 +3300,7 @@ fn badge_views(plugins: &Plugins, map: &Mutex<BadgeMap>) -> Vec<TabBadgeView> {
                     .plugin(&id)
                     .map(|(m, _, _)| m.name)
                     .unwrap_or_else(|_| id.clone());
-                (name, icon_urls(plugins, &id))
+                (name, icon_urls(app, plugins, &id))
             });
             out.push(TabBadgeView {
                 account,
@@ -3292,14 +3316,14 @@ fn badge_views(plugins: &Plugins, map: &Mutex<BadgeMap>) -> Vec<TabBadgeView> {
 
 /// Znaczki kart dla okna rozmów (`tab-badge`).
 #[tauri::command]
-pub fn plugin_tab_badges(plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
-    badge_views(&plugins, &plugins.badges)
+pub fn plugin_tab_badges(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
+    badge_views(&app, &plugins, &plugins.badges)
 }
 
 /// Znaczki kontaktów dla okna listy (`contact-badge`, API 3).
 #[tauri::command]
-pub fn plugin_contact_badges(plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
-    badge_views(&plugins, &plugins.contact_badges)
+pub fn plugin_contact_badges(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<TabBadgeView> {
+    badge_views(&app, &plugins, &plugins.contact_badges)
 }
 
 /// Okno listy: zaznaczono kontakt (wzór `Buddy/Selected`).
@@ -3535,6 +3559,9 @@ fn plugin_name(plugins: &Plugins, id: &str) -> String {
 /// Ikona PNG `name` z `plugin.icons` (ikona osobnego okna widoku).
 #[cfg(desktop)]
 pub fn own_icon_png(app: &AppHandle, id: &str, name: &str) -> Option<Vec<u8>> {
+    if let Some(png) = crate::skin_icons::addon_png(app, id, name) {
+        return Some(png);
+    }
     let mut icons = app.try_state::<Plugins>()?.lib.plugin_own_icons(id).ok()?;
     icons
         .remove(name)
@@ -4557,7 +4584,7 @@ pub struct UiCommand {
 
 /// Polecenia włączonych wtyczek (menu Program, menu kontaktu, pasek okna rozmów).
 #[tauri::command]
-pub fn plugin_ui(plugins: State<'_, Plugins>) -> Vec<UiCommand> {
+pub fn plugin_ui(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<UiCommand> {
     if plugins.safe_mode() {
         return Vec::new();
     }
@@ -4572,7 +4599,7 @@ pub fn plugin_ui(plugins: State<'_, Plugins>) -> Vec<UiCommand> {
     for id in enabled {
         if let Ok((m, p, _)) = plugins.lib.plugin(&id) {
             let icons = if p.commands.iter().any(|c| c.icon.is_some()) {
-                icon_urls(&plugins, &id)
+                icon_urls(&app, &plugins, &id)
             } else {
                 BTreeMap::new()
             };

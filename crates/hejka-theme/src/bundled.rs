@@ -22,6 +22,10 @@ impl Files for BundledFiles {
             .filter(|(_, data)| data.len() <= max)
             .map(|(_, data)| data.to_vec())
     }
+
+    fn list(&self, dir: &str) -> Vec<String> {
+        crate::list_names(self.0.iter().map(|(p, _)| *p), dir)
+    }
 }
 
 /// Identyfikatory skórek wbudowanych (bez „standard”).

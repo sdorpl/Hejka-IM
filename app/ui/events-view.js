@@ -127,7 +127,7 @@
     }
     // Wpis wtyczki – ikona źródła z paczki (adres data:), bez niej – ikona informacji.
     if (r.event && r.kind === "news" && typeof r.icon === "string" && r.icon.startsWith("data:image/")) {
-      return h("img", { class: "ev-icon ev-plugin-icon", src: r.icon, alt: "" });
+      return h("img", { class: "ev-icon ev-plugin-icon", src: Hejka.iconUrl(r.icon), alt: "" });
     }
     if (r.event) {
       return h("span", { class: "ev-icon", "data-icon": EVENT_ICONS[r.kind] || "notice-info", "aria-hidden": "true" });
@@ -226,7 +226,7 @@
     if (!person) {
       const name = r.event ? EVENT_ICONS[r.kind] || "notice-info" : "rooms";
       const img = r.event && r.kind === "news" && typeof r.icon === "string" && r.icon.startsWith("data:image/")
-        ? html`<img class="ev-plugin-icon" src=${r.icon} alt="">` : html`<span class="ev-icon" data-icon=${name} aria-hidden="true"></span>`;
+        ? html`<img class="ev-plugin-icon" src=${Hejka.iconUrl(r.icon)} alt="">` : html`<span class="ev-icon" data-icon=${name} aria-hidden="true"></span>`;
       return html`<span class="ev-lead"><span class="ev-tile ${r.kind === "error" ? "warn" : ""}">${img}</span></span>`;
     }
     const status = !r.event ? r.availability || "unavailable" : r.kind === "online" ? "available" : null;
@@ -534,6 +534,7 @@
 
   listen("recent-changed", () => { if (shown()) load(); });
   listen("roster-changed", () => { if (shown()) load(); });
+  document.addEventListener("hejka-addon-icons", () => { if (shown()) load(); });
   listen("settings-changed", applyOption);
   applyOption();
 
