@@ -6,6 +6,7 @@
 use hejka_core::account::Secret;
 use hejka_core::contact::clean_text;
 use hejka_core::room::{FieldKind, Form, FormField};
+use hejka_core::{tr, tr_mark};
 use tokio_xmpp::jid::{BareJid, Jid};
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::minidom::rxml::{Namespace, xml_ncname};
@@ -38,23 +39,23 @@ const MAX_TEXT: usize = 1024;
 
 /// Pola formularza bez `jabber:x:data` (starsze wyszukiwanie i rejestracja) – nazwy dla okna.
 const LEGACY_FIELDS: &[(&str, &str)] = &[
-    ("username", "Nazwa użytkownika"),
-    ("nick", "Pseudonim"),
-    ("password", "Hasło"),
-    ("name", "Imię i nazwisko"),
-    ("first", "Imię"),
-    ("last", "Nazwisko"),
+    ("username", tr_mark!("Nazwa użytkownika")),
+    ("nick", tr_mark!("Pseudonim")),
+    ("password", tr_mark!("Hasło")),
+    ("name", tr_mark!("Imię i nazwisko")),
+    ("first", tr_mark!("Imię")),
+    ("last", tr_mark!("Nazwisko")),
     ("email", "E-mail"),
-    ("address", "Adres"),
-    ("city", "Miasto"),
-    ("state", "Województwo"),
-    ("zip", "Kod pocztowy"),
-    ("phone", "Telefon"),
-    ("url", "Strona WWW"),
-    ("date", "Data"),
-    ("misc", "Inne"),
-    ("text", "Tekst"),
-    ("key", "Klucz"),
+    ("address", tr_mark!("Adres")),
+    ("city", tr_mark!("Miasto")),
+    ("state", tr_mark!("Województwo")),
+    ("zip", tr_mark!("Kod pocztowy")),
+    ("phone", tr_mark!("Telefon")),
+    ("url", tr_mark!("Strona WWW")),
+    ("date", tr_mark!("Data")),
+    ("misc", tr_mark!("Inne")),
+    ("text", tr_mark!("Tekst")),
+    ("key", tr_mark!("Klucz")),
 ];
 
 fn text(s: &str) -> String {
@@ -90,22 +91,22 @@ pub(crate) fn error_text(e: &StanzaError) -> String {
         .unwrap_or_default();
     let base = match e.defined_condition {
         DefinedCondition::ServiceUnavailable | DefinedCondition::FeatureNotImplemented => {
-            "usługa niedostępna"
+            tr!("usługa niedostępna")
         }
         DefinedCondition::ItemNotFound | DefinedCondition::RemoteServerNotFound => {
-            "nie ma takiego adresu"
+            tr!("nie ma takiego adresu")
         }
-        DefinedCondition::NotAuthorized | DefinedCondition::Forbidden => "brak uprawnień",
-        DefinedCondition::NotAllowed => "niedozwolone",
+        DefinedCondition::NotAuthorized | DefinedCondition::Forbidden => tr!("brak uprawnień"),
+        DefinedCondition::NotAllowed => tr!("niedozwolone"),
         DefinedCondition::NotAcceptable | DefinedCondition::BadRequest => {
-            "serwer nie przyjął danych"
+            tr!("serwer nie przyjął danych")
         }
-        DefinedCondition::Conflict => "konflikt (nazwa zajęta)",
-        DefinedCondition::RemoteServerTimeout => "serwer nie odpowiada",
-        _ => "błąd serwera",
+        DefinedCondition::Conflict => tr!("konflikt (nazwa zajęta)"),
+        DefinedCondition::RemoteServerTimeout => tr!("serwer nie odpowiada"),
+        _ => tr!("błąd serwera"),
     };
     if t.is_empty() {
-        base.to_owned()
+        base
     } else {
         format!("{base}: {t}")
     }
@@ -136,7 +137,7 @@ pub(crate) fn query_form(query: &Element) -> (Form, bool, Option<String>) {
         if let Some(el) = query.children().find(|c| c.name() == *var) {
             fields.push(FormField {
                 var: (*var).to_owned(),
-                label: (*label).to_owned(),
+                label: hejka_core::i18n::tr(label),
                 kind: if *var == "password" {
                     FieldKind::TextPrivate
                 } else {
@@ -247,7 +248,7 @@ impl Session {
         match jid.trim().parse::<Jid>() {
             Ok(j) => Some(j),
             Err(_) => {
-                self.emit(Event::Error("Nieprawidłowy adres".into()));
+                self.emit(Event::Error(tr!("Nieprawidłowy adres")));
                 None
             }
         }
@@ -282,7 +283,7 @@ impl Session {
     /// Zmiana hasła konta na serwerze (XEP-0077 §3.3).
     pub(super) async fn change_password(&mut self, password: Secret) {
         if password.is_empty() {
-            return self.emit(Event::Error("Hasło nie może być puste".into()));
+            return self.emit(Event::Error(tr!("Hasło nie może być puste")));
         }
         let node = self
             .me
@@ -345,7 +346,7 @@ impl Session {
     ) {
         let Some(to) = self.target(jid) else { return };
         if answer.len() > hejka_core::room::MAX_FIELDS {
-            return self.emit(Event::Error("Za dużo pól formularza".into()));
+            return self.emit(Event::Error(tr!("Za dużo pól formularza")));
         }
         let ns = match kind {
             Query::Search => NS_SEARCH,
@@ -415,9 +416,10 @@ impl Session {
                                 .filter(|o| o.abs() <= 14 * 3600)
                                 .unwrap_or(0),
                         },
-                        Err(_) => {
-                            Event::Error(format!("{jid_s}: nieprawidłowa odpowiedź z czasem"))
-                        }
+                        Err(_) => Event::Error(tr!(
+                            "{jid}: nieprawidłowa odpowiedź z czasem",
+                            jid = jid_s
+                        )),
                     },
                     Query::LastActivity => Event::LastActivity {
                         jid: jid_s,
@@ -507,9 +509,9 @@ impl Session {
 
     pub(super) fn service_error(&mut self, pending: Pending, error: &StanzaError) {
         match pending {
-            Pending::PasswordChange => self.emit(Event::Error(format!(
-                "Serwer nie zmienił hasła – {}",
-                error_text(error)
+            Pending::PasswordChange => self.emit(Event::Error(tr!(
+                "Serwer nie zmienił hasła – {reason}",
+                reason = error_text(error)
             ))),
             Pending::Submit(Query::Register, jid) => {
                 let captcha = self
@@ -648,13 +650,13 @@ fn search_results(q: &Element) -> SearchResults {
             .collect();
         return SearchResults { columns, rows };
     }
-    let mut columns = vec![("jid".to_owned(), "Identyfikator".to_owned())];
+    let mut columns = vec![("jid".to_owned(), tr!("Identyfikator"))];
     for (var, label) in LEGACY_FIELDS {
         if q.children()
             .filter(|i| i.name() == "item")
             .any(|i| i.children().any(|c| c.name() == *var))
         {
-            columns.push(((*var).to_owned(), (*label).to_owned()));
+            columns.push(((*var).to_owned(), hejka_core::i18n::tr(label)));
         }
     }
     let rows = q

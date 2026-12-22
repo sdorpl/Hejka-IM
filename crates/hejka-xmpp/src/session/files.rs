@@ -7,6 +7,7 @@
 
 use base64::Engine;
 use hejka_core::media;
+use hejka_core::tr;
 use tokio_xmpp::jid::{BareJid, Jid};
 use tokio_xmpp::minidom::Element;
 use tokio_xmpp::minidom::rxml::xml_ncname;
@@ -307,7 +308,7 @@ impl Session {
                     }),
                     None => self.emit(Event::UploadFailed {
                         id,
-                        reason: "Serwer przysłał nieprawidłową szczelinę wysyłania".into(),
+                        reason: tr!("Serwer przysłał nieprawidłową szczelinę wysyłania"),
                     }),
                 }
             }
@@ -328,15 +329,15 @@ impl Session {
             Pending::AvatarVCard(jid) | Pending::AvatarPep(jid) => self.emit_avatar(jid, None),
             // PEP niedostępny – zostaje wizytówka (wzór: „AQQ spróbuje ustawić awatar w wizytówce”).
             Pending::AvatarPublish(Publish::PepData(_) | Publish::PepMeta) => {}
-            Pending::AvatarPublish(Publish::VCard) => self.emit(Event::Error(
-                "Nie udało się zmienić poprawnie awatara dla tego konta. Spróbuj później.".into(),
-            )),
+            Pending::AvatarPublish(Publish::VCard) => self.emit(Event::Error(tr!(
+                "Nie udało się zmienić poprawnie awatara dla tego konta. Spróbuj później."
+            ))),
             Pending::UploadSlot(id) => self.emit(Event::UploadFailed {
                 id,
                 reason: if text.is_empty() {
-                    "Serwer odmówił miejsca na plik".into()
+                    tr!("Serwer odmówił miejsca na plik")
                 } else {
-                    format!("Serwer odmówił miejsca na plik: {text}")
+                    tr!("Serwer odmówił miejsca na plik: {reason}", reason = text)
                 },
             }),
             _ => {}
@@ -420,9 +421,9 @@ impl Session {
             Some(i) => match media::check_avatar(&i.data) {
                 Some(kind) => Some((i, kind)),
                 None => {
-                    return self.emit(Event::Error(
-                        "Wybrany plik nie jest obrazkiem lub jest uszkodzony.".into(),
-                    ));
+                    return self.emit(Event::Error(tr!(
+                        "Wybrany plik nie jest obrazkiem lub jest uszkodzony."
+                    )));
                 }
             },
             None => None,
@@ -503,12 +504,12 @@ impl Session {
             reason: reason.into(),
         };
         let Some(svc) = self.upload.clone() else {
-            return self.emit(fail("Serwer konta nie udostępnia wysyłania plików"));
+            return self.emit(fail(&tr!("Serwer konta nie udostępnia wysyłania plików")));
         };
         if svc.max_size.is_some_and(|m| size > m) {
-            return self.emit(fail(&format!(
-                "Plik jest za duży – serwer przyjmuje do {}",
-                media::human_size(svc.max_size.unwrap_or_default())
+            return self.emit(fail(&tr!(
+                "Plik jest za duży – serwer przyjmuje do {limit}",
+                limit = media::human_size(svc.max_size.unwrap_or_default())
             )));
         }
         let name = media::safe_file_name(name);
@@ -535,15 +536,15 @@ impl Session {
     /// tak robią inne programy, więc rozmówca zobaczy obrazek albo odnośnik).
     pub(crate) async fn send_attachment(&mut self, to: &str, url: &str, room: bool) {
         if crate::http::Url::parse(url).is_err() {
-            return self.emit(Event::Error("Nieprawidłowy adres pliku".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres pliku")));
         }
         let Ok(to) = to.trim().parse::<Jid>() else {
-            return self.emit(Event::Error("Nieprawidłowy adres odbiorcy".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres odbiorcy")));
         };
         if !self.online {
-            return self.emit(Event::Error(
-                "Brak połączenia – wiadomość nie została wysłana".into(),
-            ));
+            return self.emit(Event::Error(tr!(
+                "Brak połączenia – wiadomość nie została wysłana"
+            )));
         }
         let oob = Element::builder("x", NS_OOB)
             .append(Element::builder("url", NS_OOB).append(url))

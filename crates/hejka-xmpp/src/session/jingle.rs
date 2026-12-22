@@ -10,6 +10,7 @@
 //! rozmiaru), kolejność porcji (`seq`), skrót pliku (SHA-256 / SHA-1 – sprawdzany), kandydaci
 //! SOCKS5 (do 8, nazwa do 255 znaków, port różny od 0), najwięcej [`MAX_TRANSFERS`] transferów naraz.
 
+use hejka_core::tr;
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
@@ -371,7 +372,7 @@ pub async fn socks5_connect(host: &str, port: u16, dst: &str) -> std::io::Result
         let mut r = [0u8; 2];
         s.read_exact(&mut r).await?;
         if r != [5, 0] {
-            return Err(std::io::Error::other("SOCKS5: odmowa"));
+            return Err(std::io::Error::other(tr!("SOCKS5: odmowa")));
         }
         let mut req = vec![5, 1, 0, 3, dst.len() as u8];
         req.extend_from_slice(dst.as_bytes());
@@ -380,14 +381,14 @@ pub async fn socks5_connect(host: &str, port: u16, dst: &str) -> std::io::Result
         let mut head = [0u8; 5];
         s.read_exact(&mut head).await?;
         if head[0] != 5 || head[1] != 0 {
-            return Err(std::io::Error::other("SOCKS5: brak połączenia"));
+            return Err(std::io::Error::other(tr!("SOCKS5: brak połączenia")));
         }
         // Reszta odpowiedzi: adres (rodzaj w head[3]) i port.
         let rest = match head[3] {
             1 => 4 + 2 - 1,
             4 => 16 + 2 - 1,
             3 => head[4] as usize + 2,
-            _ => return Err(std::io::Error::other("SOCKS5: zła odpowiedź")),
+            _ => return Err(std::io::Error::other(tr!("SOCKS5: zła odpowiedź"))),
         };
         let mut skip = vec![0u8; rest];
         s.read_exact(&mut skip).await?;
@@ -819,16 +820,16 @@ impl Session {
             return self.file_end(transfer, Ok(()));
         }
         let text = match (t.outgoing, reason.as_str()) {
-            (true, "decline") => "Rozmówca odrzucił plik".to_owned(),
-            (true, "busy") => "Rozmówca jest zajęty".to_owned(),
+            (true, "decline") => tr!("Rozmówca odrzucił plik"),
+            (true, "busy") => tr!("Rozmówca jest zajęty"),
             (_, "cancel") => "przerwany".to_owned(),
             (_, "unsupported-transports" | "failed-transport" | "connectivity-error") => {
-                "Nie udało się zestawić połączenia z rozmówcą".to_owned()
+                tr!("Nie udało się zestawić połączenia z rozmówcą")
             }
             (_, "unsupported-applications" | "failed-application") => {
-                "Rozmówca nie przyjmuje plików w ten sposób".to_owned()
+                tr!("Rozmówca nie przyjmuje plików w ten sposób")
             }
-            _ => "Rozmówca przerwał przesyłanie".to_owned(),
+            _ => tr!("Rozmówca przerwał przesyłanie"),
         };
         self.file_end(transfer, Err(text));
     }
@@ -919,8 +920,11 @@ impl Session {
             }
             Io::Data { transfer, data } => {
                 if self.received(transfer, &data).is_err() {
-                    self.fail_in(transfer, "Rozmówca wysłał więcej danych niż zapowiedział")
-                        .await;
+                    self.fail_in(
+                        transfer,
+                        &tr!("Rozmówca wysłał więcej danych niż zapowiedział"),
+                    )
+                    .await;
                 } else if self
                     .jingle
                     .map
@@ -937,7 +941,7 @@ impl Session {
                 if t.size == 0 && t.done > 0 {
                     self.complete_in(transfer).await;
                 } else if t.stage == Stage::Open {
-                    self.fail_in(transfer, "Połączenie z rozmówcą zostało przerwane")
+                    self.fail_in(transfer, &tr!("Połączenie z rozmówcą zostało przerwane"))
                         .await;
                 }
             }
@@ -976,7 +980,7 @@ impl Session {
         let result = if ok {
             Ok(())
         } else {
-            Err("Plik dotarł uszkodzony (niezgodny skrót)".into())
+            Err(tr!("Plik dotarł uszkodzony (niezgodny skrót)"))
         };
         self.file_end(transfer, result);
     }
@@ -1061,7 +1065,7 @@ impl Session {
                     self.iq_error(from, id, DefinedCondition::NotAcceptable)
                         .await;
                     return self
-                        .fail_in(n, "Rozmówca wysłał więcej danych niż zapowiedział")
+                        .fail_in(n, &tr!("Rozmówca wysłał więcej danych niż zapowiedział"))
                         .await;
                 }
                 self.ack(from, id).await;
@@ -1070,7 +1074,8 @@ impl Session {
             _ => {
                 self.iq_error(from, id, DefinedCondition::UnexpectedRequest)
                     .await;
-                self.fail_in(n, "Rozmówca wysłał uszkodzone dane").await;
+                self.fail_in(n, &tr!("Rozmówca wysłał uszkodzone dane"))
+                    .await;
             }
         }
     }
@@ -1087,7 +1092,7 @@ impl Session {
         if complete {
             self.complete_in(n).await;
         } else {
-            self.fail_in(n, "Rozmówca przerwał przesyłanie").await;
+            self.fail_in(n, &tr!("Rozmówca przerwał przesyłanie")).await;
         }
     }
 
@@ -1109,10 +1114,10 @@ impl Session {
             })
         };
         if !self.online {
-            return fail(self, "Brak połączenia z serwerem");
+            return fail(self, &tr!("Brak połączenia z serwerem"));
         }
         if self.jingle.map.contains_key(&transfer) || self.jingle.map.len() >= MAX_TRANSFERS {
-            return fail(self, "Zbyt wiele transferów naraz");
+            return fail(self, &tr!("Zbyt wiele transferów naraz"));
         }
         let Some(peer) = to
             .trim()
@@ -1122,7 +1127,9 @@ impl Session {
         else {
             return fail(
                 self,
-                "Rozmówca jest niedostępny – bezpośrednie przesyłanie wymaga, żeby był połączony",
+                &tr!(
+                    "Rozmówca jest niedostępny – bezpośrednie przesyłanie wymaga, żeby był połączony"
+                ),
             );
         };
         let sid = random_id();
@@ -1191,7 +1198,7 @@ impl Session {
                 .await;
             return self.file_end(
                 transfer,
-                Err("Rozmówca nie przyjął przesyłania przez serwer (IBB)".into()),
+                Err(tr!("Rozmówca nie przyjął przesyłania przez serwer (IBB)")),
             );
         };
         if let Some(b) = ibb.attr("block-size").and_then(|b| b.parse::<u16>().ok()) {
@@ -1243,7 +1250,9 @@ impl Session {
             return;
         }
         if data.is_empty() || data.len() > t.block as usize {
-            return self.file_cancel_with(transfer, "Błąd odczytu pliku").await;
+            return self
+                .file_cancel_with(transfer, &tr!("Błąd odczytu pliku"))
+                .await;
         }
         let seq = t.seq;
         t.seq = t.seq.wrapping_add(1);
@@ -1337,14 +1346,14 @@ impl Session {
         };
         let text = match error.defined_condition {
             DefinedCondition::ServiceUnavailable | DefinedCondition::FeatureNotImplemented => {
-                "Rozmówca nie obsługuje bezpośredniego przesyłania plików"
+                tr!("Rozmówca nie obsługuje bezpośredniego przesyłania plików")
             }
             DefinedCondition::RecipientUnavailable | DefinedCondition::ItemNotFound => {
-                "Rozmówca jest niedostępny"
+                tr!("Rozmówca jest niedostępny")
             }
-            _ => "Rozmówca przerwał przesyłanie",
+            _ => tr!("Rozmówca przerwał przesyłanie"),
         };
-        self.file_end(n, Err(text.into()));
+        self.file_end(n, Err(text));
     }
 }
 

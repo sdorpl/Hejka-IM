@@ -1,6 +1,7 @@
 //! Pętla sesji: polecenia aplikacji, stanzy z serwera i wyniki prób połączenia.
 //! Każda stanza z sieci jest sprawdzana tutaj, zanim trafi do aplikacji jako [`Event`].
 
+use hejka_core::tr;
 use std::collections::{HashMap, HashSet};
 
 use futures::StreamExt;
@@ -212,7 +213,7 @@ pub(crate) async fn run(
         .map(|j| j.to_string())
         .unwrap_or_default();
     let Ok(me) = cfg.jid.parse::<BareJid>() else {
-        let _ = ev.send(Event::Error("Nieprawidłowy identyfikator konta".into()));
+        let _ = ev.send(Event::Error(tr!("Nieprawidłowy identyfikator konta")));
         let _ = ev.send(Event::Closed);
         stream.close().await;
         return;
@@ -305,8 +306,8 @@ pub(crate) async fn run(
                         // Sesji nie wznowiono – stan kontaktów i pokojów od nowa.
                         s.emit(Event::Connecting);
                     }
-                    s.jingle_fail_all("Połączenie z serwerem zostało zerwane");
-                    s.calls_fail_all("Utracono połączenie z serwerem.");
+                    s.jingle_fail_all(&tr!("Połączenie z serwerem zostało zerwane"));
+                    s.calls_fail_all(&tr!("Utracono połączenie z serwerem."));
                     let resend = s.unacked();
                     s.suspended = false;
                     s.sm = features.stream_management.is_some();
@@ -365,7 +366,7 @@ pub(crate) async fn run(
                 | Some(Command::DirectedPresence { availability: Availability::Invisible, .. }) => {
                     // Program nie proponuje tego stanu kontom Jabber; obca prośba nie może
                     // zdradzić obecności stanem „Połączony”.
-                    s.emit(Event::Error("Konto Jabber nie ma stanu „Niewidoczny”".into()));
+                    s.emit(Event::Error(tr!("Konto Jabber nie ma stanu „Niewidoczny”")));
                 }
                 Some(Command::Plugin { .. }) => {}
                 Some(Command::SetPresence { availability, status }) => {
@@ -465,7 +466,7 @@ pub(crate) async fn run(
                 }
                 Some(Command::RequestUploadSlot { id, .. }) => s.emit(Event::UploadFailed {
                     id,
-                    reason: "Brak połączenia z serwerem".into(),
+                    reason: tr!("Brak połączenia z serwerem"),
                 }),
                 Some(Command::SendAttachment { to, url, room }) => s.send_attachment(&to, &url, room).await,
                 Some(Command::FileSend { transfer, to, name, size, media_type }) => {
@@ -499,11 +500,11 @@ pub(crate) async fn run(
                     | Command::AdHoc { .. }
                     | Command::Submit { .. },
                 ) => {
-                    s.emit(Event::Error("Brak połączenia z serwerem".into()));
+                    s.emit(Event::Error(tr!("Brak połączenia z serwerem")));
                 }
                 Some(Command::SendRaw(xml)) => match console::parse_raw(&xml) {
                     Ok(stanza) if s.online => s.send(stanza).await,
-                    Ok(_) => s.emit(Event::Error("Brak połączenia z serwerem".into())),
+                    Ok(_) => s.emit(Event::Error(tr!("Brak połączenia z serwerem"))),
                     Err(e) => s.emit(Event::Error(e)),
                 },
                 Some(Command::Authorize { jid, grant }) => {
@@ -542,8 +543,8 @@ impl Session {
     }
 
     async fn close(mut self) {
-        self.jingle_fail_all("Połączenie zakończone");
-        self.calls_fail_all("Połączenie zakończone");
+        self.jingle_fail_all(&tr!("Połączenie zakończone"));
+        self.calls_fail_all(&tr!("Połączenie zakończone"));
         self.emit(Event::Closed);
         self.stream.close().await;
     }
@@ -653,7 +654,7 @@ impl Session {
     /// Stan kierowany do jednego adresu (bez priorytetu – nie zmienia rozsyłania wiadomości).
     async fn send_directed_presence(&self, to: &str, availability: Availability, status: &str) {
         let Ok(to) = to.trim().parse::<Jid>() else {
-            return self.emit(Event::Error("Nieprawidłowy adres odbiorcy stanu".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres odbiorcy stanu")));
         };
         if !self.online {
             return;
@@ -674,19 +675,19 @@ impl Session {
 
     async fn send_message(&mut self, to: &str, body: &str, id: Option<String>) {
         let Ok(to) = to.trim().parse::<Jid>() else {
-            return self.emit(Event::Error("Nieprawidłowy adres odbiorcy".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres odbiorcy")));
         };
         let (body, truncated) = contact::clean_message(body);
         if body.trim().is_empty() {
-            return self.emit(Event::Error("Pusta wiadomość".into()));
+            return self.emit(Event::Error(tr!("Pusta wiadomość")));
         }
         if truncated {
-            return self.emit(Event::Error("Wiadomość jest za długa".into()));
+            return self.emit(Event::Error(tr!("Wiadomość jest za długa")));
         }
         if !self.online && !self.suspended {
-            return self.emit(Event::Error(
-                "Brak połączenia – wiadomość nie została wysłana".into(),
-            ));
+            return self.emit(Event::Error(tr!(
+                "Brak połączenia – wiadomość nie została wysłana"
+            )));
         }
         let mut msg = Message::chat(to)
             .with_body(Lang(String::new()), body)
@@ -762,13 +763,13 @@ impl Session {
     /// Sprawdza adres kontaktu z polecenia (bez zasobu) i stan połączenia.
     fn contact_jid(&self, jid: &str) -> Option<BareJid> {
         let Ok(jid) = jid.trim().parse::<BareJid>() else {
-            self.emit(Event::Error("Nieprawidłowy identyfikator kontaktu".into()));
+            self.emit(Event::Error(tr!("Nieprawidłowy identyfikator kontaktu")));
             return None;
         };
         // Własny JID wolno mieć na liście (RFC 6121 nie zabrania) – widać wtedy własne połączenia;
         // autoryzację od samego siebie sesja przyjmuje sama (`handle_presence`).
         if !self.online {
-            self.emit(Event::Error("Brak połączenia z serwerem".into()));
+            self.emit(Event::Error(tr!("Brak połączenia z serwerem")));
             return None;
         }
         Some(jid)
@@ -794,10 +795,10 @@ impl Session {
     /// Prośba o uwagę (XEP-0224). Jak wzór: wiadomość `chat` z samym `<attention/>`.
     async fn send_attention(&self, to: &str) {
         let Ok(to) = to.trim().parse::<Jid>() else {
-            return self.emit(Event::Error("Nieprawidłowy adres odbiorcy".into()));
+            return self.emit(Event::Error(tr!("Nieprawidłowy adres odbiorcy")));
         };
         if !self.online {
-            return self.emit(Event::Error("Brak połączenia z serwerem".into()));
+            return self.emit(Event::Error(tr!("Brak połączenia z serwerem")));
         }
         self.send(Message::chat(to).with_payload(Attention)).await;
     }
@@ -974,9 +975,9 @@ impl Session {
                     };
                     match list {
                         Ok(list) => self.emit(Event::Roster(list)),
-                        Err(()) => self.emit(Event::Error(
-                            "Serwer przysłał błędną listę kontaktów".into(),
-                        )),
+                        Err(()) => {
+                            self.emit(Event::Error(tr!("Serwer przysłał błędną listę kontaktów")))
+                        }
                     }
                     // Obecność dopiero po liście: serwer odsyła wtedy stany kontaktów.
                     self.send_presence().await;
@@ -1006,15 +1007,13 @@ impl Session {
                 id, from, error, ..
             } => match self.take_pending(&id, from.as_ref()) {
                 Some(Pending::Roster) => {
-                    self.emit(Event::Error(
-                        "Serwer odmówił wysłania listy kontaktów".into(),
-                    ));
+                    self.emit(Event::Error(tr!("Serwer odmówił wysłania listy kontaktów")));
                     self.send_presence().await;
                 }
                 // Brak wizytówki to zwykle „item-not-found” – pusta wizytówka, nie błąd.
                 Some(Pending::VCard(jid)) => {
                     if error.defined_condition != DefinedCondition::ItemNotFound {
-                        self.emit(Event::Error("Nie udało się pobrać wizytówki".into()));
+                        self.emit(Event::Error(tr!("Nie udało się pobrać wizytówki")));
                     }
                     self.emit(Event::VCard {
                         jid: jid.map(|j| j.to_string()),
@@ -1022,15 +1021,15 @@ impl Session {
                     });
                 }
                 Some(Pending::VCardSet) => {
-                    self.emit(Event::Error("Serwer nie zapisał wizytówki".into()))
+                    self.emit(Event::Error(tr!("Serwer nie zapisał wizytówki")))
                 }
                 Some(Pending::Blocklist(true)) => {}
-                Some(Pending::Blocklist(false)) => self.emit(Event::Error(
-                    "Serwer nie obsługuje listy zablokowanych".into(),
-                )),
-                Some(Pending::BlockSet) => self.emit(Event::Error(
-                    "Serwer nie zmienił listy zablokowanych".into(),
-                )),
+                Some(Pending::Blocklist(false)) => self.emit(Event::Error(tr!(
+                    "Serwer nie obsługuje listy zablokowanych"
+                ))),
+                Some(Pending::BlockSet) => {
+                    self.emit(Event::Error(tr!("Serwer nie zmienił listy zablokowanych")))
+                }
                 Some(
                     kind @ (Pending::RoomConfig(_)
                     | Pending::RoomConfigSet(_)

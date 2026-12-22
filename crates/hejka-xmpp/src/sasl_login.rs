@@ -7,6 +7,7 @@
 //! PLAIN. Mechanizmy SCRAM i PLAIN – ze skrzynki `sasl` (ta sama co w `tokio-xmpp`); tu tylko
 //! kolejność i wymiana elementów.
 
+use hejka_core::tr;
 use std::collections::BTreeSet;
 use std::io;
 use std::str::FromStr;
@@ -142,7 +143,10 @@ pub(crate) async fn authenticate<S: AsyncBufRead + AsyncWrite + Unpin>(
             Some(Ok(el)) => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
-                    format!("nieoczekiwany element w czasie logowania: {el:?}"),
+                    tr!(
+                        "nieoczekiwany element w czasie logowania: {element}",
+                        element = format!("{:?}", el)
+                    ),
                 )
                 .into());
             }

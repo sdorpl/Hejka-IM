@@ -7,6 +7,7 @@
 //! Lista dozwolonych hostów i portów jest sprawdzana wyżej (wykonawca wtyczek) – ta funkcja
 //! łączy się tam, gdzie każe wołający.
 
+use hejka_core::tr;
 use std::collections::HashSet;
 use std::io;
 use std::sync::{Arc, Mutex};
@@ -41,7 +42,11 @@ impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             OpenError::Failed(e) => f.write_str(e),
-            OpenError::Untrusted(c) => write!(f, "certyfikat serwera {}: {}", c.host, c.reason),
+            OpenError::Untrusted(c) => f.write_str(&tr!(
+                "certyfikat serwera {host}: {reason}",
+                host = c.host,
+                reason = c.reason
+            )),
         }
     }
 }
@@ -97,7 +102,7 @@ pub async fn open(
     };
     tokio::time::timeout(OPEN_TIMEOUT, work)
         .await
-        .unwrap_or_else(|_| Err(OpenError::Failed("serwer nie odpowiada".into())))
+        .unwrap_or_else(|_| Err(OpenError::Failed(tr!("serwer nie odpowiada"))))
 }
 
 #[cfg(test)]
