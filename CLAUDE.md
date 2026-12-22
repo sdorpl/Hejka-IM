@@ -26,21 +26,26 @@ Licencja: **GPL-3.0** (`LICENSE`). Język rozmowy, dokumentacji i UI: **polski**
 - **Dokumentacja razem z kodem:** zmiana zachowania = aktualizacja `docs/PLAN.md` (✅/◐/☐/✖) i `docs/ANALIZA.md`.
 
 <!-- tylko-claude -->
-## Skille
+## Skille – zasady używania
 
-Skille projektu są w `.claude/skills/` i ładują się same po opisie (nie trzeba ich tu wymieniać).
-Przebieg etapu planu: `stage-workflow`; wydanie: `build-release` + `release-hosting`; telefon: `phone-testing`.
-Szukanie w kodzie: `graphify` – gdy istnieje `graphify-out/`, pytania o strukturę i powiązania kieruj najpierw do grafu (`graphify query`), dopiero potem `rg`; graf odświeża się sam po commicie, checkoutcie i merge (hooki `graphify hook install` w `.git/hooks/`, lokalne); ręcznie: `graphify update`.
-Zadania masowe i mechaniczne: `gemini-delegate` (`agy-delegate`, Claude weryfikuje wynik).
+Skille są w `.claude/skills/`, subagenci w `.claude/agents/`. Użytkownik zgodził się na ich używanie bez pytania.
+**Zanim zaczniesz krok z tabeli, uruchom jego skill** – nie rób tego z pamięci ani „ręcznie”.
 
-## Podział pracy między modele
+| Kiedy | Skill / agent | Nie używaj, gdy |
+|---|---|---|
+| Początek zadania z `docs/PLAN.md` | `stage-workflow` | drobna poprawka spoza planu |
+| Szukanie wymagające przejrzenia więcej niż 3–4 plików (też `../AQQ-RS/`) | `zwiad` (Haiku) | jeden symbol lub znany plik – `rg` |
+| Po zmianie w `app/ui/`, komendzie Tauri lub `hejka-theme`, przed bramką | `sprawdz-okno` (Sonnet) | zmiana nie wpływa na wygląd ani działanie okna |
+| Po większej zmianie zachowania, przed bramką | `dokumentuj` (Sonnet) | jeden status lub zdanie – popraw sam |
+| Budowanie paczek z podbitą i zacommitowaną wersją | agent `wydawca` (Sonnet) | publikacja, tag, push – główna sesja za zgodą użytkownika |
+| Commit, wydanie | `build-release`; dodatki: `addon-release` | – |
+| Wysyłka na gofile | `release-hosting` | bez wyraźnej prośby użytkownika |
+| Zadania masowe i mechaniczne | `gemini-delegate` | dokumentacja, szukanie w kodzie, małe zadania |
 
-Użytkownik zgodził się na używanie tych subagentów (`.claude/agents/`) bez pytania; mają własny, mały kontekst:
+Pozostałe skille (`tauri-ipc`, `theme-skin-dev`, `wasm-plugins`, `xmpp-testing`, `mobile-shared-ui`, `phone-testing`, `aqq-analysis`) uruchom przed pierwszą zmianą w obszarze z ich opisu.
 
-- **Szukanie w wielu plikach** (kod, `../AQQ-RS/`): skill `zwiad` (Haiku). Pojedynczy symbol – samodzielnie przez `rg`.
-- **Oglądanie zrzutów i emulatora:** skill `sprawdz-okno` (Sonnet) – podaj scenariusz i oczekiwania.
-- **Dokumentacja po większej zmianie:** skill `dokumentuj` (Sonnet) – podaj zakres, decyzje i co sprawdzono. Drobne statusy – samodzielnie.
-- **Budowanie paczek:** agent `wydawca` (Sonnet); publikacja, tagi i push zostają w głównej sesji.
-- **Główna sesja:** projekt, kod, protokoły, bezpieczeństwo i ocena wyników. Wnioski, od których zależy zmiana w kodzie, sprawdź w pliku.
-- Subagent nie widzi rozmowy – zlecenie musi być kompletne. Nie używaj `fork` do takich zadań (kopiuje cały kontekst).
+- **Kompletne zlecenie:** `zwiad`, `sprawdz-okno`, `dokumentuj` i `wydawca` nie widzą rozmowy – podaj zakres, decyzje, oczekiwania i co sprawdzono.
+- **Wynik sprawdza główna sesja:** wniosek, od którego zależy zmiana w kodzie, potwierdź w pliku; dokumentację przejrzyj w `git diff`. Obrazów nie oglądaj ponownie, chyba że wynik jest niejasny.
+- **W głównej sesji zostają:** projekt, kod, protokoły, bezpieczeństwo i ocena wyników. Do zadań z tabeli nie używaj `fork` (kopiuje cały kontekst).
+- **Graf kodu:** gdy istnieje `graphify-out/`, pytania o strukturę i powiązania kieruj najpierw do `graphify query`, potem `rg`. Graf odświeżają lokalne hooki git (`graphify hook install`); ręcznie: `graphify update`.
 <!-- /tylko-claude -->
