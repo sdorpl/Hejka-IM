@@ -3,7 +3,7 @@ resolver = "3"
 members = ["app", "crates/hejka-core", "crates/hejka-net-demo", "crates/hejka-omemo", "crates/hejka-theme", "crates/hejka-view-check", "crates/hejka-wasm", "crates/hejka-xmpp"]
 
 [workspace.package]
-version = "0.9.21"
+version = "0.9.22"
 edition = "2024"
 license = "GPL-3.0-or-later"
 rust-version = "1.88"
