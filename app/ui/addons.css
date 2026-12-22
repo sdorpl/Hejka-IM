@@ -60,6 +60,11 @@ body.install-window { gap: 8px; }
 #details details.more[open] summary { margin-bottom: 4px; }
 #details .error { color: var(--hk-error); white-space: pre-wrap; }
 #details .meta { color: var(--hk-muted); }
+#details .log { margin: 0; padding: 4px 6px; list-style: none; max-height: 220px; overflow: auto; overscroll-behavior: contain;
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); color: var(--hk-fg); font-size: 11px;
+  overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#details .log li + li { margin-top: 2px; }
+#details #plugin-log .buttons { margin-top: 6px; justify-content: flex-start; }
 #details .perms { margin: 0; padding: 0; list-style: none; }
 #details label.check { display: flex; gap: 6px; align-items: center; color: var(--hk-fg); }
 /* Przełącznik zamiast pola wyboru (wtyczki). */

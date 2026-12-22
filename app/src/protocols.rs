@@ -411,6 +411,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         .ok_or("To konto nie jest kontem sieci z wtyczki")?;
     let plugins = app.state::<Plugins>();
     let start = plugins.protocol_start(&id)?;
+    let version = start.version.clone();
     let Protocol {
         name,
         domain,
@@ -492,10 +493,12 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
     match hejka_wasm::session::spawn(cfg) {
         Ok(x) => {
             plugins.set_runtime(&id, RunState::Running, "");
+            hejka_core::plugin_log::push(&id, &format!("sesja uruchomiona, wersja {version}"));
             Ok(x)
         }
         Err(e) => {
             plugins.set_runtime(&id, RunState::Error, &e.to_string());
+            hejka_core::plugin_log::push(&id, &format!("sesja nie ruszyła: {e}"));
             Err(format!("Wtyczka „{name}”: {e}"))
         }
     }
@@ -1006,7 +1009,7 @@ pub fn refresh_view_icon(app: &AppHandle, window: &str) -> bool {
 #[cfg(desktop)]
 fn set_view_icon(app: &AppHandle, window: &str, addon: &str, name: &str) {
     let Some(png) = crate::plugins::own_icon_png(app, addon, name) else {
-        eprintln!("wtyczka {addon}: okno widoku – brak ikony PNG „{name}”");
+        hejka_core::plugin_log::push(addon, &format!("okno widoku – brak ikony PNG „{name}”"));
         return;
     };
     match tauri::image::Image::from_bytes(&png) {
@@ -1017,7 +1020,7 @@ fn set_view_icon(app: &AppHandle, window: &str, addon: &str, name: &str) {
                     .insert(window.to_owned(), (addon.to_owned(), name.to_owned()));
             }
         }
-        Err(e) => eprintln!("wtyczka {addon}: ikona „{name}”: {e}"),
+        Err(e) => hejka_core::plugin_log::push(addon, &format!("ikona „{name}”: {e}")),
     }
 }
 
