@@ -22,6 +22,7 @@ server_bin="$(dirname "$bin")/hejka-xmpp-testserver"
 [ -x "$server_bin" ] || { echo "Brak $server_bin – cargo build -p hejka-xmpp --features testserver" >&2; exit 1; }
 
 if [ -z "${HEJKA_PREVIEWS_INNER:-}" ]; then
+    tools/heavy-lock.sh --held || exec tools/heavy-lock.sh "$root/tools/skin-previews.sh" -b "$bin" "$@"
     if [ "$#" -eq 0 ]; then
         set --
         for d in "$root"/docs/przyklady/*/; do

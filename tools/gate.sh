@@ -3,6 +3,9 @@
 # Pełny log nieudanego kroku zostaje w pliku; każdy przebieg ma własny (równoległe sesje się nie mieszają).
 set -euo pipefail
 
+cd "$(dirname "$0")/.."
+tools/heavy-lock.sh --held || exec tools/heavy-lock.sh "$PWD/tools/gate.sh" "$@"
+
 LOG_FILE="$(mktemp "${TMPDIR:-/tmp}/hejka-gate.XXXXXX")"
 
 # Od pierwszej linii błędu (rustc, clippy, rustfmt, testy); gdy jej nie ma – koniec logu.

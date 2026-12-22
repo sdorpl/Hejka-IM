@@ -22,6 +22,7 @@ cd "$(dirname "$0")/.."
 root="$(pwd)"
 mode="release" format="apk" init_only=0 reinit=0 targets=""
 
+case " $* " in *" --help "* | *" -h "*) ;; *) tools/heavy-lock.sh --held || exec tools/heavy-lock.sh "$root/tools/build-android.sh" "$@" ;; esac
 while [ $# -gt 0 ]; do
     case "$1" in
         --debug) mode="debug" ;;

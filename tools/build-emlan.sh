@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$(pwd)
+tools/heavy-lock.sh --held || exec tools/heavy-lock.sh "$PWD/tools/build-emlan.sh" "$@"
 emlan=${HEJKA_EMLAN_DIR:-$root/../Hejka-EmLan}
 [ -f "$emlan/Cargo.toml" ] || { echo "Brak repozytorium dodatku EmLan w $emlan (HEJKA_EMLAN_DIR)" >&2; exit 1; }
 out=${1:-$root/target/release/emlan.hjk}

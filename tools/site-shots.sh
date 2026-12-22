@@ -7,6 +7,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 bin="$(realpath "$1")"; out="$(realpath -m "$2")"; settings="${3:-{\}}"
 if [ -z "${HEJKA_SITE_INNER:-}" ]; then
+    "$root/tools/heavy-lock.sh" --held || exec "$root/tools/heavy-lock.sh" "$root/tools/site-shots.sh" "$@"
     mkdir -p "$out"
     HEJKA_SITE_INNER=1 exec xvfb-run -a -s "-screen 0 3000x2000x24" "$0" "$bin" "$out" "$settings"
 fi

@@ -5,6 +5,14 @@ Komunikator w Ruście (Linux, Windows, macOS, Android) wzorowany na **AQQ 3.0.2.
 UI: Tauri 2 (`app/`). Rdzeń (`crates/`): `hejka-core`, `hejka-xmpp`, `hejka-theme`, `hejka-wasm`, `hejka-net-demo`.
 Licencja: **GPL-3.0** (`LICENSE`). Język rozmowy, dokumentacji i UI: **polski**; commity: **angielski**.
 
+## Kilka sesji naraz
+
+- **Stan:** `tools/heavy-lock.sh --status` (kto pracuje, kto czeka, osierocone programy testowe). Cudzych procesów nie zamykaj.
+- **Ciężkie zadania pojedynczo:** `gate.sh`, `build-*.sh`, `screenshots.sh` czekają na blokadę same; `cargo build`/`cargo test` całego
+  repozytorium, skrypty dodatków i emulator uruchamiaj przez `tools/heavy-lock.sh <polecenie>`. Osobno na każdy krok, nie na całą serię.
+- **Własny katalog:** gdy w głównym drzewie są cudze zmiany – osobny worktree, gałąź, `CARGO_TARGET_DIR` w `/srv/build` i
+  `HEJKA_SCREENSHOTS_OUT`. Na koniec usuń swój katalog budowania i procesy w tle.
+
 ## Niepodważalne zasady
 
 - **Bez nazw z AQQ:** w kodzie, UI, identyfikatorach, kluczach i formatach nie używamy nazw z oryginalnego AQQ (`AQQ_*`, `frmMain` itd.). W dokumentacji tylko jako odwołanie do wzoru.
