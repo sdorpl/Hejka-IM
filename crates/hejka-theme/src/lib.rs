@@ -234,6 +234,11 @@ pub fn data_uri(mime: &str, data: &[u8]) -> String {
 /// dla ścieżki niedozwolonej, brakującego pliku albo pliku ponad `max` bajtów.
 pub(crate) trait Files {
     fn read(&self, path: &str, max: usize) -> Option<Vec<u8>>;
+
+    /// Czy plik (do `max` bajtów) zaczyna się od `head` – bez wczytywania całego, gdy się da.
+    fn starts_with(&self, path: &str, max: usize, head: &[u8]) -> bool {
+        self.read(path, max).is_some_and(|b| b.starts_with(head))
+    }
 }
 
 #[cfg(test)]

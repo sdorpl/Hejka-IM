@@ -73,7 +73,7 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
   jest najstarsza bez nieprzeczytanych). Archiwum – etap 2.
 - Pasek narzędzi na razie: Gumka (czyści okno). Pozostałe przyciski wzoru przychodzą z funkcjami (etapy 2–6).
 - Potwierdzenia doręczenia (XEP-0184; 2026-12-08): wysłana wiadomość z potwierdzeniem dostaje znacznik „✓” przy
-  czasie (klasa `.delivered`, skórka może go zmienić). Potwierdzamy tylko kontaktom, które i tak widzą naszą
+  czasie (klasa `.delivered`, skórka może go zmienić; dokładana do gotowego wiersza). Potwierdzamy tylko kontaktom, które i tak widzą naszą
   obecność; wiadomość od obcego zostaje bez potwierdzenia.
 - Wiadomości doręczone z opóźnieniem (XEP-0203; 2026-12-08) mają w rozmowie czas wysłania, nie odbioru –
   jak wiadomości z historii pokoju. Czas spoza rozsądnego zakresu (przyszłość, ponad rok wstecz) zastępuje
@@ -225,6 +225,10 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
 - Dni i godziny w czasie lokalnym (lista dni i podgląd tak samo).
 - Wyszukiwarka szuka w całym archiwum (treść i nadawca), najwyżej 1000 wyników od najnowszych; F2/F3 i Enter
   przechodzą między wynikami. „Usuń” usuwa wybrany dzień, a przy jednym dniu – całą rozmowę.
+- Pliki archiwum czytane są poza wątkiem okien (2026-12-22), więc odpowiedzi mogą przyjść nie po kolei: okno
+  pokazuje tylko odpowiedź na ostatni wybór (rozmówca, dzień, szukany tekst). Po wyborze innego rozmówcy dni
+  i wiadomości poprzedniego znikają od razu, a „Usuń” czeka na wczytanie dni. Dzień wczytany w czasie szukania
+  nie przykrywa wyników.
 - Rozmowa otwarta po raz pierwszy w sesji pokazuje ostatnie wiadomości z archiwum przygaszone (opcja w Rozmowie).
 
 ## Konsola XML (wzór: `frmConsole`)
@@ -871,6 +875,11 @@ Razem ok. 65 ikon 16 px i 10 w 32 px.
 - **Ikony skórek SVG** – od razu z PNG, bo walidacja (`icons::check_svg`) powstała dla zestawu wbudowanego.
 
 ## Wtyczki (wzór: host wtyczek, menedżer, `frmInstallAddon`, `frmFix`)
+
+Opisy sieci wtyczek protokołowych program pamięta do zmiany zestawu wtyczek (instalacja, aktualizacja, usunięcie,
+włączenie, uprawnienia). `addon.json` podmieniony ręcznie w katalogu danych widać w nazwach sieci po ponownym
+uruchomieniu; połączenie konta zawsze wczytuje i sprawdza wtyczkę z dysku. Wyniku z wtyczką, której nie dało się
+wczytać, program nie zapamiętuje.
 
 Wzór (ANALIZA AQQ-RS, „Wtyczki: zachowanie hosta”) ładował biblioteki DLL z dostępem do całego programu: zaczepy
 na powiadomienia (`HookEvent`), ok. 270 usług wołanych po nazwie (`CallService`), pozycje menu i przyciski paska

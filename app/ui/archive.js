@@ -4,7 +4,11 @@
 const { invoke, listen, $, h, notice, confirm, time } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
-const view = { peers: [], peer: null, days: [], day: null, entries: [], hits: [], hit: -1 };
+// `ready` – dni wybranego rozmówcy już wczytane; `searching` – w podglądzie wyniki szukania, nie dzień.
+const view = { peers: [], peer: null, days: [], day: null, entries: [], hits: [], hit: -1, ready: true, searching: false };
+// Rdzeń czyta archiwum poza swoim wątkiem okien, więc odpowiedzi mogą przyjść w innej kolejności niż prośby:
+// numer ostatniej prośby każdego rodzaju, odpowiedź na starszą jest pomijana.
+const asked = { peers: 0, days: 0, day: 0, search: 0, target: 0 };
 const same = (a, b) => a && b && a.account === b.account && a.jid === b.jid;
 let phone = null;
 
@@ -13,13 +17,20 @@ function fmtDate(secs) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+/** Wczytuje rozmówców; zwraca listę z tej prośby (widok dostaje tylko najnowszą). */
 async function loadPeers() {
+  const n = ++asked.peers;
+  let peers = null;
   try {
-    view.peers = await invoke("archive_peers");
+    peers = await invoke("archive_peers");
   } catch (e) {
     notice(e);
   }
-  renderPeers();
+  if (n === asked.peers) {
+    if (peers) view.peers = peers;
+    renderPeers();
+  }
+  return peers || view.peers;
 }
 
 function renderPeers() {
@@ -35,19 +46,35 @@ function renderPeers() {
 }
 
 async function pickPeer(p) {
-  view.peer = p;
-  view.day = null;
+  const n = ++asked.days;
+  asked.day += 1; // dzień poprzedniego rozmówcy już niepotrzebny
+  leaveSearch();
   view.hits = [];
-  renderPeers();
-  try {
-    view.days = await invoke("archive_days", { account: p.account, jid: p.jid });
-  } catch (e) {
-    notice(e);
+  view.day = null;
+  view.ready = false;
+  if (!same(p, view.peer)) {
+    // Dni i wiadomości poprzedniego nie mogą zostać pod nową nazwą (dzień dałoby się kliknąć).
+    view.peer = p;
     view.days = [];
+    view.entries = [];
+    renderDays();
+    renderEntries();
   }
+  view.peer = p;
+  renderPeers();
+  let days = [];
+  try {
+    days = await invoke("archive_days", { account: p.account, jid: p.jid });
+  } catch (e) {
+    if (n === asked.days) notice(e);
+  }
+  if (n !== asked.days) return;
+  view.days = days;
+  view.ready = true;
+  if (days.length) return loadDay(days[0]);
+  view.entries = [];
   renderDays();
-  if (view.days.length) pickDay(view.days[0]);
-  else renderEntries();
+  showEntries();
 }
 
 function renderDays() {
@@ -56,16 +83,35 @@ function renderDays() {
     @click=${() => pickDay(d)}>${d}</li>`), $("#days"));
 }
 
-async function pickDay(d) {
+function pickDay(d) {
+  leaveSearch();
+  return loadDay(d);
+}
+
+async function loadDay(d) {
+  const n = ++asked.day;
   view.day = d;
   renderDays();
+  let entries = [];
   try {
-    view.entries = await invoke("archive_day", { account: view.peer.account, jid: view.peer.jid, day: d });
+    entries = await invoke("archive_day", { account: view.peer.account, jid: view.peer.jid, day: d });
   } catch (e) {
-    notice(e);
-    view.entries = [];
+    if (n === asked.day) notice(e);
   }
-  renderEntries();
+  if (n !== asked.day) return;
+  view.entries = entries;
+  showEntries();
+}
+
+/** Wczytany dzień – chyba że w międzyczasie zaczęto szukać (wyniki zostają na wierzchu). */
+function showEntries() {
+  if (!view.searching) renderEntries();
+}
+
+/** Wybór rozmówcy albo dnia: podgląd wraca do rozmowy, a szukanie w toku nie może jej przykryć. */
+function leaveSearch() {
+  view.searching = false;
+  asked.search += 1;
 }
 
 // Wiadomość ze szablonu skórki (te same co w oknie rozmów – wzór: AQQ-RS Archive/body.htm i Message/*.htm).
@@ -101,21 +147,27 @@ $("#seek").addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.pr
 async function search() {
   const query = $("#seek").value.trim();
   if (!query) {
+    leaveSearch();
     view.hits = [];
     view.hit = -1;
     return renderEntries();
   }
+  const n = ++asked.search;
+  view.searching = true;
+  let hits = [];
   try {
-    view.hits = await invoke("archive_search", { query, account: null, jid: null });
+    hits = await invoke("archive_search", { query, account: null, jid: null });
   } catch (e) {
-    notice(e);
-    view.hits = [];
+    if (n === asked.search) notice(e);
   }
+  if (n !== asked.search) return;
+  view.hits = hits;
   view.hit = view.hits.length ? 0 : -1;
   renderHits();
 }
 
 function renderHits() {
+  view.searching = true;
   $("#view-head").textContent = view.hits.length
     ? `Znaleziono: ${view.hits.length}${view.hits.length >= 1000 ? " (pierwsze 1000)" : ""}`
     : "Nie znaleziono";
@@ -141,26 +193,34 @@ $("#seek-next").addEventListener("click", () => step(1));
 // ------------------------------------------------------------------ pasek
 
 $("#refresh").addEventListener("click", async () => {
-  await loadPeers();
+  const peers = await loadPeers();
   if (view.peer) {
-    const p = view.peers.find((x) => same(x, view.peer));
+    const p = peers.find((x) => same(x, view.peer));
     if (p) pickPeer(p);
   }
 });
 
 $("#delete").addEventListener("click", async () => {
   const p = view.peer;
-  if (!p) return;
-  const whole = !view.day || view.days.length === 1;
+  // Dni jeszcze niewczytane – nie wiadomo, czy chodzi o dzień, czy o całą rozmowę.
+  if (!p || !view.ready) return;
+  const day = view.day; // w czasie pytania okno może przejść do innego rozmówcy
+  const whole = !day || view.days.length === 1;
   const text = whole ? `Czy na pewno usunąć całe archiwum rozmów z ${p.name}?`
-    : `Czy na pewno usunąć archiwum rozmów z ${p.name} z dnia ${view.day}?`;
+    : `Czy na pewno usunąć archiwum rozmów z ${p.name} z dnia ${day}?`;
   if (!await confirm("Usuń", text)) return;
   try {
-    await invoke("archive_delete", { account: p.account, jid: p.jid, day: whole ? null : view.day });
+    await invoke("archive_delete", { account: p.account, jid: p.jid, day: whole ? null : day });
   } catch (e) {
     notice(e);
   }
-  if (whole) view.peer = null;
+  if (whole && same(p, view.peer)) {
+    view.peer = null;
+    view.day = null;
+    asked.days += 1;
+    asked.day += 1;
+    leaveSearch();
+  }
   await loadPeers();
   if (view.peer) pickPeer(view.peer);
   else { view.days = []; view.entries = []; renderDays(); renderEntries(); }
@@ -170,8 +230,10 @@ $("#close").addEventListener("click", () => appWindow.close());
 
 async function selectTarget(t) {
   if (!t) return;
-  await loadPeers();
-  const p = view.peers.find((x) => x.account === t.account && x.jid === t.jid);
+  const n = ++asked.target;
+  const peers = await loadPeers();
+  if (n !== asked.target) return;
+  const p = peers.find((x) => x.account === t.account && x.jid === t.jid);
   if (p) (phone ? phone.open(p) : pickPeer(p));
   else notice("Brak archiwum rozmów z tym kontaktem.");
 }

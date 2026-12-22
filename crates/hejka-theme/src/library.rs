@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -220,6 +220,12 @@ impl Files for Package {
         let path = clean_path(path)?;
         self.files.get(&path).filter(|d| d.len() <= max).cloned()
     }
+
+    fn starts_with(&self, path: &str, max: usize, head: &[u8]) -> bool {
+        clean_path(path)
+            .and_then(|p| self.files.get(&p))
+            .is_some_and(|d| d.len() <= max && d.starts_with(head))
+    }
 }
 
 impl Package {
@@ -293,6 +299,17 @@ impl Files for DirFiles {
         }
         let data = fs::read(&path).ok()?;
         (data.len() <= max).then_some(data)
+    }
+
+    fn starts_with(&self, path: &str, max: usize, head: &[u8]) -> bool {
+        let Some(path) = clean_path(path).map(|p| self.0.join(p)) else {
+            return false;
+        };
+        if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= max as u64) {
+            return false;
+        }
+        let mut start = vec![0; head.len()];
+        fs::File::open(&path).is_ok_and(|mut f| f.read_exact(&mut start).is_ok()) && start == head
     }
 }
 
@@ -653,6 +670,33 @@ impl Library {
         Ok((m, p, source))
     }
 
+    /// Opisy sieci sprawnych wtyczek protokołowych (identyfikator, opis), w kolejności [`Library::list`]; każda
+    /// wtyczka wczytana raz. Drugi wynik – `false`, gdy którejś wtyczki nie dało się wczytać (wynik nie nadaje
+    /// się do zapamiętania: błąd odczytu mógł być chwilowy).
+    pub fn protocols(&self) -> (Vec<(String, plugin::Protocol)>, bool) {
+        let mut found = Vec::new();
+        let mut complete = true;
+        let ids = fs::read_dir(self.kind_dir(Kind::Plugin))
+            .into_iter()
+            .flat_map(|dir| dir.flatten().take(1000))
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|id| crate::is_valid_id(id));
+        for id in ids {
+            match self.plugin(&id) {
+                Ok((m, p, _)) => {
+                    if let Some(proto) = p.protocol {
+                        found.push((m.name.to_lowercase(), id, proto));
+                    }
+                }
+                Err(Error::NotFound) => {}
+                Err(_) => complete = false,
+            }
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        let list = found.into_iter().map(|(_, id, p)| (id, p)).collect();
+        (list, complete)
+    }
+
     /// Wtyczka protokołowa: ikony stanów sieci, stan → (typ MIME, bajty); sprawdzone jak przy
     /// instalacji.
     pub fn plugin_icons(
@@ -900,6 +944,62 @@ mod tests {
         assert!(lib.plugin("licznik").is_err());
         // Bez skryptu paczka nie jest przyjmowana.
         assert!(Package::read(&zip::write(&[("addon.json", manifest)], false)).is_err());
+        let _ = fs::remove_dir_all(lib.root());
+    }
+
+    /// Nagłówek modułu czytany bez całego pliku: te same odmowy co przy pełnym odczycie.
+    #[test]
+    fn module_header_is_checked_on_disk() {
+        let lib = Library::new(temp("module"));
+        let manifest = br#"{"format":1,"kind":"plugin","id":"siec","name":"Siec",
+            "plugin":{"api":1,"module":"m.wasm","permissions":["network"],
+            "protocol":{"name":"Siec","domain":"siec","login":{"label":"Numer"},
+            "network":[{"host":"siec.example","port":443}]}}}"#;
+        let pack = |module: &[u8]| {
+            Package::read(&zip::write(
+                &[("addon.json", manifest), ("m.wasm", module)],
+                false,
+            ))
+        };
+        assert!(pack(b"(module)").is_err());
+        assert!(pack(b"\0as").is_err());
+        lib.install(&pack(b"\0asm\x01\0\0\0").unwrap()).unwrap();
+        let ids = |lib: &Library| {
+            let (list, complete) = lib.protocols();
+            (
+                list.into_iter().map(|(id, _)| id).collect::<Vec<_>>(),
+                complete,
+            )
+        };
+        assert_eq!(ids(&lib), (vec!["siec".to_owned()], true));
+
+        let path = lib.root().join("plugins/siec/m.wasm");
+        let rejected = |lib: &Library| {
+            assert!(lib.plugin("siec").is_err());
+            assert!(lib.plugin_module("siec").is_err());
+            assert!(lib.list(Kind::Plugin)[0].error.is_some());
+            assert_eq!(ids(lib), (vec![], false));
+        };
+        for bad in [b"(module)".as_slice(), b"\0as", b""] {
+            fs::write(&path, bad).unwrap();
+            rejected(&lib);
+        }
+        // Dobry nagłówek, rozmiar dokładnie na granicy i o bajt ponad nią (plik rzadki – bez zapisu 8 MiB).
+        fs::write(&path, b"\0asm\x01\0\0\0").unwrap();
+        let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_len(plugin::MAX_MODULE as u64).unwrap();
+        assert!(lib.plugin("siec").is_ok());
+        file.set_len(plugin::MAX_MODULE as u64 + 1).unwrap();
+        rejected(&lib);
+        // Dowiązanie do dobrego modułu to nie zwykły plik.
+        #[cfg(unix)]
+        {
+            let real = lib.root().join("prawdziwy.wasm");
+            fs::write(&real, b"\0asm\x01\0\0\0").unwrap();
+            fs::remove_file(&path).unwrap();
+            std::os::unix::fs::symlink(&real, &path).unwrap();
+            rejected(&lib);
+        }
         let _ = fs::remove_dir_all(lib.root());
     }
 

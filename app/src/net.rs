@@ -2566,24 +2566,34 @@ pub fn chat_typing(
 /// „Wczytaj ostatnią rozmowę” (wzór: menu podglądu rozmowy): poprzednia rozmowa z archiwum –
 /// wiadomości bez przerwy ≥ 30 minut – nad najstarszym wierszem zakładki. Wynik – liczba wierszy
 /// (0 – w archiwum nie ma wcześniejszej rozmowy). Pokój – bez polecenia (jak wzór).
-#[tauri::command]
+/// `async` – jak [`chat_archive_older`]; gdy w czasie odczytu doszły inne starsze wiersze – odczyt od nowa.
+#[tauri::command(async)]
 pub fn chat_load_previous(app: AppHandle, account: u32, jid: String) -> Result<usize, String> {
     let state = app.state::<AppState>();
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
     let net = app.state::<Net>();
-    let before = net
-        .model()
-        .oldest_line_time(account, &jid)
-        .ok_or("Ta zakładka nie ma archiwum rozmów.")?;
-    let entries = net
-        .archive(&state, |ar| {
-            ar.conversation_before(account, &jid, before, crate::model::MAX_LINES)
-        })
-        .map_err(|e| e.to_string())?;
-    let lines = entries.into_iter().map(old_line).collect();
-    Ok(net.model().prepend_history(account, &jid, lines))
+    for _ in 0..PREVIOUS_TRIES {
+        let before = net
+            .model()
+            .oldest_line_time(account, &jid)
+            .ok_or("Ta zakładka nie ma archiwum rozmów.")?;
+        let entries = net
+            .archive(&state, |ar| {
+                ar.conversation_before(account, &jid, before, crate::model::MAX_LINES)
+            })
+            .map_err(|e| e.to_string())?;
+        let lines = entries.into_iter().map(old_line).collect();
+        let added = net.model().prepend_before(account, &jid, before, lines);
+        if let Some(added) = added {
+            return Ok(added);
+        }
+    }
+    Err("Rozmowa zmieniła się w czasie wczytywania – spróbuj ponownie.".into())
 }
+
+/// Najwięcej odczytów w [`chat_load_previous`], gdy w ich czasie dochodzą inne starsze wiersze.
+const PREVIOUS_TRIES: usize = 5;
 
 /// Wiersze strony archiwum ([`chat_archive_older`]).
 const ARCHIVE_PAGE: usize = 50;
@@ -2621,6 +2631,7 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
     let merge = room
         || crate::protocols::features_of(&app, account.0)
             .is_some_and(|f| f.iter().any(|x| x == "history"));
+    let shown = edge.clone();
     let edge = edge.map(|mut e| {
         if merge {
             e.same_time = 0;
@@ -2634,8 +2645,7 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
         .map_err(|e| e.to_string())?;
     let mut model = net.model();
     // W czasie odczytu mogła dojść inna strona („Wczytaj ostatnią rozmowę”) – ta byłaby nie na miejscu.
-    let now = model.archive_edge(account, &jid).flatten();
-    if now.map(|e| (e.time, e.mid)) != edge.map(|e| (e.time, e.mid)) {
+    if model.archive_edge(account, &jid).flatten() != shown {
         return Ok(OlderLines {
             added: 0,
             more: true,

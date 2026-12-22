@@ -3245,6 +3245,18 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   odpowiedzi zamyka rozmowę (pasek nie jest warstwą); po otwarciu arkusza menu zostaje podświetlona pozycja pod
   palcem; rozmowa otwarta gestem ma fokus w polu, ale klawiatura się nie pokazuje (fokus po wczytaniu ramki, nie
   z dotyku). ☐ Telefon ARM – nie był podłączony.
+- ✅ Mniej pracy wątku okien, część 1 (2026-12-22, raport o wydajności; zysku nie mierzono):
+  - **Opisy sieci wtyczek w pamięci** (`Plugins::protocols`): dotąd każde odświeżenie list czytało z dysku każdą
+    wtyczkę dwa razy, z całym modułem WASM. Pamięć unieważnia każda zmiana zestawu wtyczek; „włączona” zawsze
+    z bieżącego stanu. Próbne wczytanie sprawdza rozmiar i nagłówek modułu bez czytania całego pliku. Testy
+    `protocol_descriptions_follow_the_plugin_set`, `module_header_is_checked_on_disk`.
+  - **`accounts-changed`** (też każda zmiana stanu połączenia) nie buduje wierszy listy od nowa.
+  - **Archiwum poza wątkiem głównym:** okno „Historia” i „Wczytaj ostatnią rozmowę”; spóźnione odpowiedzi
+    odrzucane, dwa wczytania naraz nie powtarzają wierszy (test
+    `concurrent_previous_conversation_is_not_repeated`).
+  - **Potwierdzenie doręczenia** dokłada klasę do jednego wiersza zamiast przerysować rozmowę.
+  - ☐ Dalej: `chat_list` bez wierszy rozmów, `room-changed`, format i blokada archiwum (długie szukanie nadal
+    wstrzymuje inne odczyty archiwum, w tym listę ostatnich rozmów), indeks listy, profil kompilacji.
 - ✅ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
   w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`). Przed: przewijanie
   60 fps i szukajka < 0,2 s, ale wszystko, co dotyka całego DOM listy, trwało 0,3–0,5 s (powrót do Kontaktów,
