@@ -340,6 +340,8 @@ pub fn run() {
             net::group_message,
             net::chat_open,
             net::chat_list,
+            net::chat_heads,
+            net::room_state,
             net::contacts_message,
             batch::contacts_batch,
             share::share_pending,

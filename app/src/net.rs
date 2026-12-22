@@ -965,6 +965,20 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 "chat-delivered",
                 DeliveredPayload { account, jid, line },
             ),
+            Ui::Displayed {
+                account,
+                jid,
+                lines,
+            } => crate::platform::emit_to(
+                app,
+                "chat",
+                "chat-displayed",
+                DisplayedPayload {
+                    account,
+                    jid,
+                    lines,
+                },
+            ),
             Ui::LineChanged { account, jid, line } => crate::platform::emit_to(
                 app,
                 "chat",
@@ -1117,6 +1131,14 @@ struct DeliveredPayload {
     account: u32,
     jid: String,
     line: u64,
+}
+
+/// Wiersze przeczytane przez rozmówcę (jeden znacznik potwierdza też wcześniejsze).
+#[derive(Clone, Serialize)]
+struct DisplayedPayload {
+    account: u32,
+    jid: String,
+    lines: Vec<u64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -2072,26 +2094,53 @@ pub fn peer_name(model: &Model, account: AccountId, own_bare: Option<&str>, jid:
     }
 }
 
-/// `net` – domena sieci z wtyczki, gdy rozmowa należy do konta tej sieci.
-fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
-    let account = AccountId(c.account);
-    // Konferencja sieci z wtyczki: pokój `…@rooms.<sieć>` konta tej sieci.
-    let room_net = net.filter(|n| {
+/// Rozmowa bez wierszy i uczestników (`chat_heads`): to, co zmienia lista kontaktów.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct ChatHead {
+    account: u32,
+    jid: String,
+    name: String,
+    availability: Availability,
+    status: String,
+}
+
+/// Nazwa i stan jednego pokoju (`room_state`), bez wierszy rozmowy.
+#[derive(Debug, Serialize)]
+pub struct RoomView {
+    name: String,
+    room: RoomState,
+}
+
+/// Domena sieci z wtyczki, gdy rozmowa jest konferencją tej sieci (`…@rooms.<sieć>`).
+fn room_net<'a>(c: &Conversation, net: Option<&'a str>) -> Option<&'a str> {
+    net.filter(|n| {
         c.room.is_some()
             && c.jid
                 .rsplit_once('@')
                 .is_some_and(|(_, d)| d.strip_prefix("rooms.") == Some(*n))
-    });
-    let names = match (&c.room, room_net) {
-        (Some(r), Some(n)) => room_names(model, account, n, r),
-        _ => BTreeMap::new(),
-    };
-    let (mut availability, mut status) = model.roster.presence(account, &c.jid);
-    // Inne połączenie własnego konta („konto/zasób”): stan i opis tego połączenia.
-    let own_bare = match model.conn.get(&account) {
+    })
+}
+
+/// Własny JID konta bez zasobu (konto połączone).
+fn own_bare(model: &Model, account: AccountId) -> Option<&str> {
+    match model.conn.get(&account) {
         Some(ConnState::Online { jid }) => jid.split('/').next(),
         _ => None,
-    };
+    }
+}
+
+/// Nazwa, stan i opis rozmowy; `net` jak w [`chat_view`], `names` – nazwy uczestników konferencji.
+fn chat_head(
+    model: &Model,
+    c: &Conversation,
+    net: Option<&str>,
+    names: &BTreeMap<String, String>,
+) -> ChatHead {
+    let account = AccountId(c.account);
+    let room_net = room_net(c, net);
+    let own_bare = own_bare(model, account);
+    let (mut availability, mut status) = model.roster.presence(account, &c.jid);
+    // Inne połączenie własnego konta („konto/zasób”): stan i opis tego połączenia.
     let own_resource = c
         .jid
         .split_once('/')
@@ -2117,9 +2166,38 @@ fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
             )
         }
         (Some(r), _) => room_net
-            .and_then(|_| room_people(r, &names))
+            .and_then(|_| room_people(r, names))
             .unwrap_or_else(|| c.jid.split('@').next().unwrap_or(&c.jid).to_owned()),
     };
+    ChatHead {
+        account: c.account,
+        jid: c.jid.clone(),
+        name,
+        availability,
+        status,
+    }
+}
+
+/// Nazwy uczestników konferencji sieci z wtyczki (inna rozmowa – pusto).
+fn chat_names(model: &Model, c: &Conversation, net: Option<&str>) -> BTreeMap<String, String> {
+    match (&c.room, room_net(c, net)) {
+        (Some(r), Some(n)) => room_names(model, AccountId(c.account), n, r),
+        _ => BTreeMap::new(),
+    }
+}
+
+/// `net` – domena sieci z wtyczki, gdy rozmowa należy do konta tej sieci.
+fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
+    let account = AccountId(c.account);
+    let names = chat_names(model, c, net);
+    let ChatHead {
+        name,
+        availability,
+        status,
+        ..
+    } = chat_head(model, c, net, &names);
+    let room_net = room_net(c, net);
+    let own_bare = own_bare(model, account);
     ChatView {
         account: c.account,
         jid: c.jid.clone(),
@@ -2250,15 +2328,67 @@ pub fn channels_get(net: State<'_, Net>, account: u32) -> Vec<hejka_core::channe
         .unwrap_or_default()
 }
 
-#[tauri::command]
-pub fn chat_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<ChatView> {
-    // Domeny sieci kont z wtyczek (`numer@gg` → `gg`) – konferencje tych sieci.
-    let nets: BTreeMap<u32, String> = state
+/// Domeny sieci kont z wtyczek (`numer@gg` → `gg`) – konferencje tych sieci.
+fn net_domains(state: &AppState) -> BTreeMap<u32, String> {
+    state
         .accounts()
         .into_iter()
         .filter(|a| a.protocol.is_some())
         .filter_map(|a| Some((a.id, a.jid.rsplit_once('@')?.1.to_owned())))
-        .collect();
+        .collect()
+}
+
+/// Nazwy, stany i opisy otwartych rozmów – po zmianie listy kontaktów, bez wierszy i uczestników
+/// (pełne `chat_list` przy wielu kartach to megabajty).
+#[tauri::command]
+pub fn chat_heads(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<ChatHead> {
+    let nets = net_domains(&state);
+    let model = net.model();
+    model
+        .chats
+        .iter()
+        .map(|c| {
+            let net = nets.get(&c.account).map(String::as_str);
+            chat_head(&model, c, net, &chat_names(&model, c, net))
+        })
+        .collect()
+}
+
+/// Stan jednego otwartego pokoju (zdarzenie `room-changed`); bez karty pokoju – `None`.
+#[tauri::command]
+pub fn room_state(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+) -> Result<Option<RoomView>, String> {
+    let account = account_id(&state, account)?;
+    let room = bare_jid(&room)?;
+    let nets = net_domains(&state);
+    let model = net.model();
+    Ok(room_view(
+        &model,
+        account,
+        &room,
+        nets.get(&account.0).map(String::as_str),
+    ))
+}
+
+fn room_view(model: &Model, account: AccountId, room: &str, net: Option<&str>) -> Option<RoomView> {
+    let c = model
+        .chats
+        .iter()
+        .find(|c| c.account == account.0 && c.jid == room)?;
+    let state = c.room.clone()?;
+    Some(RoomView {
+        name: chat_head(model, c, net, &chat_names(model, c, net)).name,
+        room: state,
+    })
+}
+
+#[tauri::command]
+pub fn chat_list(state: State<'_, AppState>, net: State<'_, Net>) -> Vec<ChatView> {
+    let nets = net_domains(&state);
     let model = net.model();
     model
         .chats
@@ -3238,6 +3368,36 @@ mod tests {
             "{names:?}"
         );
         assert!(!names.iter().any(|(n, _)| *n == "Znajomi"));
+    }
+
+    #[test]
+    fn light_commands_match_the_full_list() {
+        let account = AccountId(1);
+        let mut model = Model::default();
+        model.open_chat(account, "ola@x");
+        model.open_chat(account, "pokoj@muc.x");
+        model.chats[1].room = Some(RoomState {
+            subject: "Temat".into(),
+            joined: true,
+            ..RoomState::default()
+        });
+        for c in &model.chats {
+            let full = chat_view(&model, c, None);
+            let head = chat_head(&model, c, None, &chat_names(&model, c, None));
+            assert_eq!(
+                (head.name, head.availability, head.status),
+                (full.name, full.availability, full.status)
+            );
+        }
+        // Pokój – nazwa i stan; rozmowa z kontaktem, inne konto i nieznany adres – nic.
+        let v = room_view(&model, account, "pokoj@muc.x", None).unwrap();
+        assert_eq!(v.name, "pokoj (Temat)");
+        assert!(v.room.joined);
+        assert!(room_view(&model, account, "ola@x", None).is_none());
+        assert!(room_view(&model, AccountId(2), "pokoj@muc.x", None).is_none());
+        assert!(room_view(&model, account, "inny@muc.x", None).is_none());
+        // Adres z okna sprawdzany jak w pozostałych komendach.
+        assert!(bare_jid("").is_err() && bare_jid("pokój z odstępem@x").is_err());
     }
 
     #[test]

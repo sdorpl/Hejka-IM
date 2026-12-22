@@ -2251,6 +2251,24 @@ serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConfli
   w przeglądarce systemu; rdzeń przepuszcza tylko `http`/`https` do 2048 znaków bez odstępów i znaków sterujących.
   `xmpp:` – zwykły tekst (powiązania – etap 7).
 
+## Okno rozmowy – odświeżanie (2026-12-22)
+
+Pomiary i liczby – `docs/PLAN.md`, „Pomiar przed częścią 2 i po niej”. Zasady w `app/ui/chat.js`:
+
+- **`chat_list` tylko przy wczytaniu okna i zmianie zestawu kart.** Zmiana listy kontaktów (`roster-changed`) pobiera
+  `chat_heads` – nazwę, stan i opis rozmów; zmiana pokoju (`room-changed`) – `room_state` tego pokoju (nazwa, temat,
+  uczestnicy). Częste zdarzenia łączy `coalesce`: pierwsze działa od razu, następne razem po 200 / 150 ms.
+- **Zmieniony wiersz** (`chat-line-changed`: poprawka, wycofanie, reakcje) – podmiana jednego elementu
+  (`replaceLine`). Pełne przerysowanie zostaje, gdy zmiana może sięgać dalej (`ownRow`): wiersz należy albo zaczyna
+  należeć do pary plik–odnośnik lub galerii, jest schowany, przechodzi na „/me” lub z powrotem. Rdzeń przysyła cały
+  wiersz bez pustych pól, więc zastępuje on stary, a nie łączy się z nim.
+- **Doręczenie i przeczytanie** (`chat-delivered`, `chat-displayed`) – tylko klasa wierszy. Znacznik „przeczytane”
+  obejmuje wcześniejsze wiadomości i jest jednym zdarzeniem z listą wierszy.
+- **Obrazki** (`imageItem`) – adresy `data:` i miniatury w pamięci okna, do 200 pozycji i 32 MB; wypadają najdawniej
+  używane, nieudane pobranie nie zostaje.
+- **Pasek kart i kolumna / szuflada rozmów** – szablony Lit z trwałym kluczem; drzewo kanałów na komputerze jest
+  liczone od nowa tylko po zmianie drzewa, bieżącej rozmowy, wybranej przestrzeni albo zwinięcia.
+
 ## Nieprzeczytane i ostatnio zamknięte zakładki (etap 11, części A–B, 2026-12-09)
 
 Wzór AQQ 3.0 ma tylko panel zasobnika „Ostatnio zamknięte zakładki” (`frmTray`); licznik nieprzeczytanych żyje

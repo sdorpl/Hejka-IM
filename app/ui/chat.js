@@ -69,25 +69,33 @@ function tabName(c) {
   return (c.room && !c.net && roomTitles.get(c.jid.toLowerCase())) || c.name;
 }
 
+/** Napis na karcie: nazwa i liczba nieprzeczytanych. */
+const tabLabel = (c) => (c.unread ? `${tabName(c)} (${c.unread})` : tabName(c));
+
+/** Kropka stanu w szablonie Lit – ten sam element co `Hejka.stateDot`. */
+const dotView = (status, jid) => Lit.html`<span class="status-dot" data-status=${status}
+  data-net=${Lit.ifDefined(Hejka.netOf(jid) || undefined)}></span>`;
+
+const tabView = (c) => Lit.html`<div role="tab" title=${c.jid}
+  class=${`tab${key(c) === view.active ? " active" : ""}${c.unread || c.fresh ? " unread" : ""}`}
+  @click=${() => activate(key(c))} @auxclick=${(ev) => { if (ev.button === 1) closeTab(c); }}
+  >${dotView(tabStatus(c), c.jid)}<span class="tab-name">${tabLabel(c)}</span>${tabBadges(c)}<button type="button"
+  class="tab-close" title="Zamknij" @click=${(ev) => { ev.stopPropagation(); closeTab(c); }}>×</button></div>`;
+
+/** Aktywna karta i napisy przy ostatnim rysowaniu paska – bez zmian pasek się nie przewija. */
+var stripShown = ""; // var – renderTabs może zadziałać przed tym wierszem
+
 function renderTabs() {
   // Jedna rozmowa: nowy interfejs telefonu chowa pasek zakładek (chat.css; etap 12d M3.5).
   document.body.classList.toggle("single-chat", view.chats.length < 2);
-  $("#tab-strip").replaceChildren(...view.chats.map((c) => {
-    const k = key(c);
-    return h("div", {
-      class: `tab${k === view.active ? " active" : ""}${c.unread || c.fresh ? " unread" : ""}`, role: "tab", title: c.jid,
-      onclick: () => activate(k),
-      onauxclick: (ev) => { if (ev.button === 1) closeTab(c); },
-    },
-    Hejka.stateDot(tabStatus(c), c.jid),
-    h("span", { class: "tab-name" }, c.unread ? `${tabName(c)} (${c.unread})` : tabName(c)),
-    ...tabBadges(c),
-    h("button", { type: "button", class: "tab-close", title: "Zamknij",
-      onclick: (ev) => { ev.stopPropagation(); closeTab(c); } }, "×"));
-  }));
+  // Lit zmienia tylko karty, które się różnią.
+  Lit.render(Lit.repeat(view.chats, key, tabView), $("#tab-strip"));
   // Przy wielu kartach (zwężonych do najmniejszej szerokości) aktywna ma być widoczna.
-  const active = $("#tab-strip .tab.active");
-  if (active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const strip = [view.active, ...view.chats.map(tabLabel)].join("\n");
+  if (strip !== stripShown) {
+    stripShown = strip;
+    $("#tab-strip .tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   renderContext();
 }
 
@@ -532,13 +540,62 @@ function refreshMessages() {
   else box.scrollTop = top;
 }
 
-/** Zmieniony wiersz (przeczytany, poprawiony, wycofany, reakcje) – bez przewijania okna. */
+/** Wiersz może należeć do pary plik–odnośnik (`mediaPairs`) albo galerii (`imageGroups`). */
+const groupable = (c, line) => Boolean(mediaOf(line) || linkOf(line) || lineImages(c, line));
+
+/** Element wiersza `i` do podmiany albo `null`, gdy zmiana może sięgać poza ten wiersz: schowany albo pokazany
+ *  razem z innym (para, galeria), zmiana na „/me” i z powrotem (inny szablon), zmiana tego, co decyduje
+ *  o szablonie „-next” następnego. */
+function ownRow(c, old, line) {
+  if (line.system || old.system || groupable(c, old) || groupable(c, line)) return null;
+  if (old.incoming !== line.incoming || old.time !== line.time || old.resource !== line.resource) return null;
+  if ((meAction(old.body) === null) !== (meAction(line.body) === null)) return null;
+  return $(`#messages [data-line="${line.id}"]`);
+}
+
+/** Poprzedni pokazany wiersz (bez schowanych w parze albo galerii – nie mają elementu). */
+function shownBefore(c, i) {
+  for (let j = i - 1; j >= 0; j -= 1) {
+    const l = c.lines[j];
+    if (l.system || $(`#messages [data-line="${l.id}"]`)) return l;
+  }
+  return null;
+}
+
+/** Zmieniony wiersz (poprawiony, wycofany, reakcje) – bez przewijania okna. Wiersz z rdzenia jest pełny: puste
+ *  pola są w nim pominięte, więc zastępuje stary (złączenie zostawiałoby np. wycofaną reakcję). */
 function replaceLine(c, line) {
   const i = c.lines.findIndex((l) => l.id === line.id);
   if (i < 0) return;
-  c.lines[i] = { ...c.lines[i], ...line };
+  const old = c.lines[i];
+  c.lines[i] = line;
   if (key(c) !== view.active) return;
-  refreshMessages();
+  const el = ownRow(c, old, line);
+  if (!el) return refreshMessages();
+  const box = $("#messages");
+  const top = box.scrollTop;
+  el.replaceWith(lineNode(c, line, shownBefore(c, i)));
+  if (stickToEnd) scrollToEnd();
+  else box.scrollTop = top;
+}
+
+/** Znacznik (`delivered`, `displayed`) wierszy `ids` – sama klasa, bez rysowania. Wiersz bez elementu (schowany
+ *  w parze albo galerii) – znacznik zostaje w danych; działanie („/me”) znacznika nie ma, jak w `lineNode`. */
+function markLines(account, jid, ids, mark) {
+  const c = view.chats.find((x) => x.account === account && x.jid === jid);
+  if (!c) return;
+  const want = new Set(ids);
+  const active = key(c) === view.active;
+  let drawn = false;
+  for (const l of c.lines) {
+    if (!want.has(l.id)) continue;
+    l[mark] = true;
+    const el = active && $(`#messages [data-line="${l.id}"]`);
+    if (!el || el.classList.contains("action")) continue;
+    el.classList.add(mark);
+    drawn = true;
+  }
+  if (drawn && stickToEnd) scrollToEnd(); // znacznik mógł dołożyć wiersz tekstu
 }
 
 // ------------------------------------------------------------------ pliki: odnośnik jako załącznik
@@ -581,7 +638,7 @@ function mediaNode(name, ext, link) {
   const audio = !/^(png|jpg|gif|webp)$/.test(ext);
   if (audio) return h("div", { class: "attachment attachment-voice" }, voicePlayer(name, link));
   const save = link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true);
-  return h("div", { class: "attachment" }, chatImage(imageItem(() => invoke("chat_media", { name }), save)));
+  return h("div", { class: "attachment" }, chatImage(imageItem("media", name, null, save)));
 }
 
 // ------------------------------------------------------------------ obrazki: powiększenie, pobieranie, galeria
@@ -608,13 +665,50 @@ function saveIcon(save, cls) {
     } }, "⤓");
 }
 
-/** Obrazek dymku albo galerii: `load()` daje adres `data:` (wołane raz, wynik zapamiętany), `save` – pobieranie;
- *  `thumb()` – mała miniatura do paska galerii (liczona w programie; bez niej – pełny obrazek). */
-function imageItem(load, save, alt = "Obrazek", thumb = null) {
-  let pending = null;
-  let small = null;
-  const src = () => (pending ||= load());
-  return { alt, save, src, thumb: thumb ? () => (small ||= thumb().catch(() => src())) : src };
+// Pamięć obrazków okna: przerysowanie rozmowy i powrót do karty nie pobierają ich od nowa. Klucz to rodzaj i nazwa
+// (nazwa pliku programu to skrót treści), najdawniej używane wypadają po przekroczeniu limitu.
+const IMAGES_MAX = 200;
+const IMAGES_BYTES = 32 * 1024 * 1024;
+const images = new Map();
+let imagesBytes = 0;
+function forgetImage(k) {
+  imagesBytes -= images.get(k)?.size || 0;
+  images.delete(k);
+}
+/** Adres `data:` obrazka `k`: z pamięci albo z `load()`; nieudane pobranie nie zostaje w pamięci. */
+function keptImage(k, load) {
+  const old = images.get(k);
+  if (old) {
+    images.delete(k);
+    images.set(k, old);
+    return old.src;
+  }
+  const it = { size: 0, src: null };
+  images.set(k, it);
+  it.src = load().then((src) => {
+    if (images.get(k) !== it) return src;
+    it.size = src.length;
+    imagesBytes += it.size;
+    for (const o of images.keys()) {
+      if (images.size <= IMAGES_MAX && imagesBytes <= IMAGES_BYTES) break;
+      forgetImage(o);
+    }
+    return src;
+  }, (e) => {
+    if (images.get(k) === it) forgetImage(k);
+    throw e;
+  });
+  return it.src;
+}
+
+/** Obrazek dymku albo galerii: `kind` – `media` / `image` (pamięć programu) albo `url` (odnośnik, z kontem),
+ *  `save` – pobieranie; `thumb()` – mała miniatura do paska galerii (liczona w programie, zapas – pełny obrazek). */
+function imageItem(kind, name, account, save, alt = "Obrazek") {
+  const k = `${kind}|${kind === "url" ? account : ""}|${name}`;
+  const load = { media: () => invoke("chat_media", { name }), image: () => invoke("chat_image", { name }),
+    url: () => invoke("image_preview", { account, url: name }) }[kind];
+  const src = () => keptImage(k, load);
+  return { alt, save, src, thumb: () => keptImage(`mini|${k}`, thumbOf(kind, name, account)).catch(src) };
 }
 
 /** Miniatura z programu: `kind` – `media` / `image` / `url` (z kontem). */
@@ -811,8 +905,7 @@ function lineImage(c, line, link) {
   if (m) {
     if (mediaKind(m[2]) !== "image") return null;
     const name = m[1];
-    return imageItem(() => invoke("chat_media", { name }), link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true),
-      "Obrazek", thumbOf("media", name));
+    return imageItem("media", name, null, link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true));
   }
   m = LONE_IMAGE.exec(body);
   if (m) return storedImage(m[1]);
@@ -822,13 +915,11 @@ function lineImage(c, line, link) {
   } catch {
     return null;
   }
-  return imageItem(() => invoke("image_preview", { account: c.account, url: body }), () => downloadFrom(c, body), urlFileName(body),
-    thumbOf("url", body, c.account));
+  return imageItem("url", body, c.account, () => downloadFrom(c, body), urlFileName(body));
 }
 
 /** Obrazek z pamięci obrazków programu (znacznik `{image:}`). */
-const storedImage = (name) => imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false), "Obrazek",
-  thumbOf("image", name));
+const storedImage = (name) => imageItem("image", name, null, () => saveStored(name, false));
 
 /** Wiersz z samymi znacznikami kilku obrazków (album sieci: `send-images` albo wiadomość odebrana z kilkoma
  *  obrazkami) – lista obrazków, inaczej `null`. */
@@ -1066,7 +1157,7 @@ function bodyNodes(c, body, link, line) {
     const name = m[1];
     if (name) {
       out.push(h("div", { class: "attachment" },
-        chatImage(imageItem(() => invoke("chat_image", { name }), () => saveStored(name, false)))));
+        chatImage(storedImage(name))));
     } else {
       out.push(waitNode((m[2].match(/\{image-wait:/g) || []).length, line));
     }
@@ -1175,7 +1266,7 @@ function fileCard(c, url, name, image = false) {
     h("button", { type: "button", class: "button attachment-get", title: "Pobierz do folderu odebranych",
       onclick: () => downloadFrom(c, url) }, "Pobierz"));
   // Podgląd obrazka – „Pobierz” już jest w karcie, więc ⤓ tylko w powiększeniu.
-  if (image) card.prepend(chatImage(imageItem(() => invoke("image_preview", { account: c.account, url }), () => downloadFrom(c, url), name),
+  if (image) card.prepend(chatImage(imageItem("url", url, c.account, () => downloadFrom(c, url), name),
     { icon: false, missing: "" }));
   return card;
 }
@@ -2161,43 +2252,50 @@ function renderContext() {
   const account = mobile ? contextAccount : current().account;
   const tree = trees[account] || [];
   if (tree.length) return renderTree(account, tree, mobile);
+  treeDrawn = null;
   const accounts = [...new Set(view.chats.map((c) => c.account))];
   if (!accounts.includes(contextAccount)) contextAccount = accounts[0] ?? null;
   box.classList.toggle("with-rail", accounts.length > 1);
-  $("#context-rail").replaceChildren(...(accounts.length > 1 ? accounts.map(accountRailItem) : []));
+  Lit.render(accounts.length > 1 ? Lit.repeat(accounts, (x) => `konto ${x}`, accountRailItem) : Lit.nothing, $("#context-rail"));
   const mine = view.chats.filter((c) => c.account === contextAccount);
-  const section = (label, list) => (list.length ? [
-    h("div", { class: "ctx-head" }, `${label} (${list.length})`),
-    ...list.map((c) => h("button", {
-      type: "button", class: `ctx-item${key(c) === view.active ? " active" : ""}${c.unread || c.fresh ? " unread" : ""}`,
-      title: c.jid, onclick: () => { showContext(false); activate(key(c)); },
-    }, c.room ? h("span", { class: "ctx-hash", "aria-hidden": "true" }, "#") : Hejka.stateDot(c.availability, c.jid),
-    h("span", { class: "ctx-name" }, c.name),
-    c.unread ? h("span", { class: "ctx-badge" }, String(c.unread)) : c.fresh ? h("span", { class: "ctx-badge fresh" }, "•") : null)),
-  ] : []);
-  const own = view.ownJids[contextAccount] || "";
-  $("#context-tree").replaceChildren(
-    h("div", { class: "ctx-title" }, own || "Rozmowy"),
-    ...section("Pokoje", mine.filter((c) => c.room)),
-    ...section("Rozmowy", mine.filter((c) => !c.room)),
-    h("button", { type: "button", class: "ctx-item ctx-join", onclick: () => {
-      showContext(false);
-      invoke("open_room_join", { target: null }).catch(notice);
-    } }, h("span", { class: "ctx-hash", "aria-hidden": "true" }, "＋"), h("span", { class: "ctx-name" }, "Dołącz do pokoju…")));
+  const { html } = Lit;
+  const item = (c) => html`<button type="button" title=${c.jid}
+    class=${`ctx-item${key(c) === view.active ? " active" : ""}${c.unread || c.fresh ? " unread" : ""}`}
+    @click=${() => { showContext(false); activate(key(c)); }}
+    >${c.room ? html`<span class="ctx-hash" aria-hidden="true">#</span>` : dotView(c.availability, c.jid)}<span
+    class="ctx-name">${c.name}</span>${c.unread ? html`<span class="ctx-badge">${c.unread}</span>`
+      : c.fresh ? html`<span class="ctx-badge fresh">•</span>` : null}</button>`;
+  const section = (label, list) => (list.length
+    ? html`<div class="ctx-head">${label} (${list.length})</div>${Lit.repeat(list, key, item)}` : null);
+  const join = () => {
+    showContext(false);
+    invoke("open_room_join", { target: null }).catch(notice);
+  };
+  Lit.render(html`<div class="ctx-title">${view.ownJids[contextAccount] || "Rozmowy"}</div>${section("Pokoje", mine.filter((c) => c.room))}${
+    section("Rozmowy", mine.filter((c) => !c.room))}<button type="button" class="ctx-item ctx-join" @click=${join}><span
+    class="ctx-hash" aria-hidden="true">＋</span><span class="ctx-name">Dołącz do pokoju…</span></button>`, $("#context-tree"));
 }
 
 /** Konto na szynie szuflady (rozmowy z kilku kont). */
 function accountRailItem(a) {
   const jid = view.ownJids[a] || "";
   const unread = view.chats.filter((c) => c.account === a && (c.unread || c.fresh)).length;
-  return h("button", { type: "button", class: `rail-item${a === contextAccount ? " active" : ""}`, title: jid,
-    onclick: () => { contextAccount = a; renderContext(); } },
-  h("span", { class: "rail-name" }, (jid.split("@")[0] || "?").slice(0, 2)),
-  unread ? h("span", { class: "rail-badge" }, String(unread)) : null);
+  return Lit.html`<button type="button" class=${`rail-item${a === contextAccount ? " active" : ""}`} title=${jid}
+    @click=${() => { contextAccount = a; renderContext(); }}><span class="rail-name">${(jid.split("@")[0] || "?").slice(0, 2)}</span>${
+    unread ? Lit.html`<span class="rail-badge">${unread}</span>` : null}</button>`;
 }
+
+/** Z czego powstało narysowane drzewo (`treeInputs`); to samo – bez ponownego rysowania. */
+var treeDrawn = null; // var – renderContext może zadziałać przed tym wierszem
+/** Zmiana zwiniętych kategorii i folderów (`foldedCats`, `railOpen`, `railShut`). */
+let treeFolds = 0;
+const treeInputs = (account, tree) => [account, tree, view.active, view.ownJids, spaceOf[account], treeFolds];
 
 /** Drzewo kanałów konta: szyna przestrzeni, kategorie (zwijane), kanały, wątki, głosowe. */
 function renderTree(account, tree, mobile) {
+  // Zmiana karty albo stanu rozmówcy nie zmienia drzewa (do 2000 węzłów). Telefon – szyna może mieć liczniki kont.
+  if (!mobile && treeDrawn && treeInputs(account, tree).every((x, i) => x === treeDrawn[i])) return;
+  const { html } = Lit;
   const byId = new Map(tree.map((n) => [n.id, n]));
   const kids = new Map();
   for (const n of tree) {
@@ -2216,14 +2314,15 @@ function renderTree(account, tree, mobile) {
   if (spaces.length && !spaces.some((x) => x.id === spaceOf[account])) spaceOf[account] = here ? here.id : spaces[0].id;
   const space = spaces.length ? byId.get(spaceOf[account]) : null;
   const sum = (n, f) => (kids.get(n.id) || []).reduce((t, x) => t + f(x) + sum(x, f), 0);
+  const badge = (n) => (n ? html`<span class="rail-badge">${Math.min(n, 99)}</span>` : null);
   const railItem = (sp) => {
     const mentions = sum(sp, (x) => x.mentions);
     const unread = sum(sp, (x) => (x.muted ? 0 : x.unread));
-    return h("button", { type: "button", class: `rail-item${sp === space ? " active" : ""}${unread ? " unread" : ""}`,
-      title: sp.name, onclick: () => { spaceOf[account] = sp.id; renderContext(); } },
-    h("span", { class: "rail-name" }, [...sp.name].slice(0, 2).join("")),
-    imageOver(spaceImage(account, sp), "rail-av"),
-    mentions ? h("span", { class: "rail-badge" }, String(Math.min(mentions, 99))) : null);
+    const av = spaceImage(account, sp);
+    return html`<button type="button" class=${`rail-item${sp === space ? " active" : ""}${unread ? " unread" : ""}`} title=${sp.name}
+      @click=${() => { spaceOf[account] = sp.id; renderContext(); }}><span class="rail-name">${[...sp.name].slice(0, 2).join("")}</span><span
+      class="rail-av image-over avatar-img empty" aria-hidden="true"
+      ${Lit.ref((el) => { if (el && el.dataset.avatarJid !== av) Hejka.fillAvatar(el, av); })}></span>${badge(mentions)}</button>`;
   };
   // Folder (od 0.9.14): zwinięty – jeden przycisk z sumą wzmianek; rozwinięty – ramka z przestrzeniami.
   // Folder z wybraną przestrzenią jest rozwinięty, dopóki użytkownik go nie zwinie.
@@ -2233,21 +2332,23 @@ function renderTree(account, tree, mobile) {
     const open = railOpen.has(fk) || (inner.includes(space) && !railShut.has(fk));
     const toggle = () => {
       if (open) { railOpen.delete(fk); railShut.add(fk); } else { railShut.delete(fk); railOpen.add(fk); }
+      treeFolds += 1;
       renderContext();
     };
     const mentions = inner.reduce((t, sp) => t + sum(sp, (x) => x.mentions), 0);
     const unread = inner.some((sp) => sum(sp, (x) => (x.muted ? 0 : x.unread)) > 0);
-    const head = h("button", { type: "button", class: `rail-item rail-folder-head${unread && !open ? " unread" : ""}`,
-      title: open ? `${f.name} – zwiń folder` : `${f.name} – folder (${inner.length})`, "aria-expanded": String(open), onclick: toggle },
-    h("span", { class: "rail-name" }, open ? "▾" : "📁"),
-    !open && mentions ? h("span", { class: "rail-badge" }, String(Math.min(mentions, 99))) : null);
-    return h("div", { class: `rail-folder${open ? " open" : ""}` }, head, ...(open ? inner.map(railItem) : []));
+    return html`<div class=${`rail-folder${open ? " open" : ""}`}><button type="button" aria-expanded=${String(open)}
+      class=${`rail-item rail-folder-head${unread && !open ? " unread" : ""}`}
+      title=${open ? `${f.name} – zwiń folder` : `${f.name} – folder (${inner.length})`} @click=${toggle}><span
+      class="rail-name">${open ? "▾" : "📁"}</span>${open ? null : badge(mentions)}</button>${
+      open ? Lit.repeat(inner, (x) => x.id, railItem) : null}</div>`;
   };
-  const rail = spaces.length ? roots.filter((n) => n.kind === "space" || n.kind === "folder")
-    .map((n) => (n.kind === "folder" ? railFolder(n) : railItem(n))) : mobile && new Set(view.chats.map((x) => x.account)).size > 1
-    ? [...new Set(view.chats.map((x) => x.account))].map(accountRailItem) : [];
-  $("#context").classList.toggle("with-rail", rail.length > 0);
-  $("#context-rail").replaceChildren(...rail);
+  const chatAccounts = [...new Set(view.chats.map((x) => x.account))];
+  const rail = spaces.length ? Lit.repeat(roots.filter((n) => n.kind === "space" || n.kind === "folder"), (n) => n.id,
+    (n) => (n.kind === "folder" ? railFolder(n) : railItem(n)))
+    : mobile && chatAccounts.length > 1 ? Lit.repeat(chatAccounts, (x) => `konto ${x}`, accountRailItem) : null;
+  $("#context").classList.toggle("with-rail", rail !== null);
+  Lit.render(rail, $("#context-rail"));
   const enter = (n) => {
     if (!n.kind || n.kind === "voice") return;
     if (mobile) showContext(false);
@@ -2259,29 +2360,36 @@ function renderTree(account, tree, mobile) {
   const ICON = { channel: "#", thread: "🧵", voice: "🔊" };
   const row = (n) => {
     const active = c && c.account === account && c.jid === nodeRoom(account, n);
-    return h("button", { type: "button", disabled: n.kind === "voice",
-      class: `ctx-item ${n.kind}${active ? " active" : ""}${n.unread && !n.muted ? " unread" : ""}${n.muted ? " muted" : ""}`,
-      title: n.kind === "voice" ? `${n.name} – kanał głosowy` : n.name, onclick: () => enter(n) },
-    h("span", { class: "ctx-hash", "aria-hidden": "true" }, ICON[n.kind] || "#"),
-    h("span", { class: "ctx-name" }, n.name),
-    n.muted ? h("span", { class: "ctx-muted", title: "Wyciszony" }, "🔕") : null,
-    n.mentions ? h("span", { class: "ctx-badge mention", title: "Wzmianki" }, `@${n.mentions}`)
-      : n.unread && !n.muted ? h("span", { class: "ctx-badge" }, String(n.unread)) : null);
+    return html`<button type="button" ?disabled=${n.kind === "voice"}
+      class=${`ctx-item ${n.kind}${active ? " active" : ""}${n.unread && !n.muted ? " unread" : ""}${n.muted ? " muted" : ""}`}
+      title=${n.kind === "voice" ? `${n.name} – kanał głosowy` : n.name} @click=${() => enter(n)}><span class="ctx-hash"
+      aria-hidden="true">${ICON[n.kind] || "#"}</span><span class="ctx-name">${n.name}</span>${
+      n.muted ? html`<span class="ctx-muted" title="Wyciszony">🔕</span>` : null}${
+      n.mentions ? html`<span class="ctx-badge mention" title="Wzmianki">@${n.mentions}</span>`
+        : n.unread && !n.muted ? html`<span class="ctx-badge">${n.unread}</span>` : null}</button>`;
   };
-  const withThreads = (n) => [row(n), ...(kids.get(n.id) || []).filter((t) => t.kind === "thread").map(row)];
+  const category = (n, folded, count) => html`<button type="button" class=${`ctx-head fold${folded ? " folded" : ""}`}
+    aria-expanded=${String(!folded)} @click=${() => {
+      const fk = `${account}|${n.id}`;
+      if (folded) foldedCats.delete(fk); else foldedCats.add(fk);
+      treeFolds += 1;
+      renderContext();
+    }}>${folded ? "+" : "−"} ${n.name} (${count})</button>`;
+  // Wiersze po kolei: klucz (identyfikator węzła) i szablon.
+  const out = [];
+  const withThreads = (n) => out.push(...[n, ...(kids.get(n.id) || []).filter((t) => t.kind === "thread")]
+    .map((x) => ({ id: x.id, node: row(x) })));
   const top = space ? kids.get(space.id) || [] : (kids.get("") || []).filter((n) => n.kind !== "space" && n.kind !== "folder");
-  const out = [h("div", { class: "ctx-title" }, space ? space.name : view.ownJids[account] || "Kanały")];
   for (const n of top) {
-    if (n.kind !== "category") { out.push(...withThreads(n)); continue; }
-    const fk = `${account}|${n.id}`;
-    const folded = foldedCats.has(fk);
+    if (n.kind !== "category") { withThreads(n); continue; }
+    const folded = foldedCats.has(`${account}|${n.id}`);
     const list = kids.get(n.id) || [];
-    out.push(h("button", { type: "button", class: `ctx-head fold${folded ? " folded" : ""}`, "aria-expanded": String(!folded),
-      onclick: () => { if (folded) foldedCats.delete(fk); else foldedCats.add(fk); renderContext(); } },
-    `${folded ? "+" : "−"} ${n.name} (${list.length})`));
-    if (!folded) for (const x of list) out.push(...withThreads(x));
+    out.push({ id: n.id, node: category(n, folded, list.length) });
+    if (!folded) list.forEach(withThreads);
   }
-  $("#context-tree").replaceChildren(...out);
+  Lit.render(html`<div class="ctx-title">${space ? space.name : view.ownJids[account] || "Kanały"}</div>${
+    Lit.repeat(out, (x) => x.id, (x) => x.node)}`, $("#context-tree"));
+  treeDrawn = treeInputs(account, tree);
 }
 
 $("#conv-context").addEventListener("click", (ev) => { ev.stopPropagation(); showContext(!contextOpen()); });
@@ -2788,26 +2896,16 @@ listen("chat-line", async ({ account, jid, line }) => {
   }
 });
 
-// Wiersz zmieniony: przeczytany (XEP-0333), poprawiony, wycofany, reakcje.
+// Wiersz zmieniony: poprawiony, wycofany, reakcje.
 listen("chat-line-changed", ({ account, jid, line }) => {
   const c = view.chats.find((x) => x.account === account && x.jid === jid);
   if (c) replaceLine(c, line);
 });
 
 // Rozmówca potwierdził doręczenie wysłanej wiadomości (XEP-0184) – klasa „delivered” wiersza.
-listen("chat-delivered", ({ account, jid, line }) => {
-  const c = view.chats.find((x) => x.account === account && x.jid === jid);
-  const l = c && c.lines.find((x) => x.id === line);
-  if (!l) return;
-  l.delivered = true;
-  if (key(c) !== view.active) return;
-  // Bez wiersza w drzewie (schowany w parze obrazka albo galerii) – znacznik zostaje w danych. Działanie („/me”)
-  // znacznika nie ma, jak w `lineNode`.
-  const el = $(`#messages [data-line="${line}"]`);
-  if (!el || el.classList.contains("action")) return;
-  el.classList.add("delivered");
-  if (stickToEnd) scrollToEnd(); // znacznik mógł dołożyć wiersz tekstu
-});
+listen("chat-delivered", ({ account, jid, line }) => markLines(account, jid, [line], "delivered"));
+// Rozmówca przeczytał (XEP-0333) – jedno zdarzenie dla wszystkich wierszy objętych znacznikiem.
+listen("chat-displayed", ({ account, jid, lines }) => markLines(account, jid, lines, "displayed"));
 
 listen("chat-state", ({ account, jid, state }) => {
   const c = view.chats.find((x) => x.account === account && x.jid === jid);
@@ -2845,34 +2943,60 @@ listen("chat-focus", async ({ account, jid }) => {
   activate(`${account}|${jid}`);
 });
 
-listen("roster-changed", async () => {
-  // Nazwy i stany rozmówców; wiersze zostają (lista z rdzenia jest ta sama).
-  try {
-    const fresh = await invoke("chat_list");
-    for (const c of view.chats) {
-      const f = fresh.find((x) => key(x) === key(c));
-      if (f) Object.assign(c, { name: f.name, availability: f.availability, status: f.status });
+/** Częste zdarzenia: pierwsze od razu, następne razem najwcześniej `ms` po poprzednim przebiegu (bez nakładania). */
+function coalesce(fn, ms) {
+  let busy = false;
+  let again = false;
+  return async function run() {
+    if (busy) {
+      again = true;
+      return;
     }
-    renderTabs();
-    renderStatus();
-  } catch (_) {
-    /* okno zamykane */
-  }
-});
+    busy = true;
+    try {
+      await fn();
+    } catch (_) {
+      /* okno zamykane */
+    }
+    setTimeout(() => {
+      busy = false;
+      if (!again) return;
+      again = false;
+      run();
+    }, ms);
+  };
+}
 
-listen("room-changed", async ({ account, room }) => {
-  try {
-    const fresh = await invoke("chat_list");
-    const f = fresh.find((x) => x.account === account && x.jid === room);
-    const c = view.chats.find((x) => x.account === account && x.jid === room);
-    if (!f) return;
-    if (!c) return load();
-    Object.assign(c, { name: f.name, room: f.room });
-    renderTabs();
-    if (key(c) === view.active) { renderRoom(); renderStatus(); }
-  } catch (_) {
-    /* okno zamykane */
+// Nazwy i stany rozmówców – bez wierszy (`chat_heads`).
+listen("roster-changed", coalesce(async () => {
+  const heads = new Map((await invoke("chat_heads")).map((x) => [key(x), x]));
+  for (const c of view.chats) {
+    const f = heads.get(key(c));
+    if (f) Object.assign(c, { name: f.name, availability: f.availability, status: f.status });
   }
+  renderTabs();
+  renderStatus();
+}, 200));
+
+/** Pokoje ze zmianą czekającą na pobranie (`konto|adres` → adres pokoju). */
+const roomsChanged = new Map();
+const updateRooms = coalesce(async () => {
+  const list = [...roomsChanged.values()];
+  roomsChanged.clear();
+  await Promise.all(list.map(updateRoom));
+}, 150);
+async function updateRoom({ account, room }) {
+  const f = await invoke("room_state", { account, room });
+  if (!f) return;
+  const c = view.chats.find((x) => x.account === account && x.jid === room);
+  if (!c) return load();
+  Object.assign(c, { name: f.name, room: f.room });
+  renderTabs();
+  if (key(c) === view.active) { renderRoom(); renderStatus(); }
+}
+listen("room-changed", ({ account, room }) => {
+  roomsChanged.set(`${account}|${room}`, { account, room });
+  updateRooms();
 });
 
 async function rerender() {
@@ -2999,9 +3123,8 @@ async function loadPluginTools() {
 // Znaczki wtyczek przy kartach (API 3, tab-badge): krótki tekst albo ikona z paczki wtyczki.
 let badges = [];
 function tabBadges(c) {
-  return badges.filter((b) => b.account === c.account && b.jid === c.jid).map((b) => h("span",
-    { class: "tab-badge", title: `Wtyczka „${b.plugin}”` },
-    b.icon ? h("img", { src: b.icon, alt: "" }) : b.text));
+  return badges.filter((b) => b.account === c.account && b.jid === c.jid).map((b) => Lit.html`<span class="tab-badge"
+    title=${`Wtyczka „${b.plugin}”`}>${b.icon ? Lit.html`<img src=${b.icon} alt="">` : b.text}</span>`);
 }
 async function loadBadges() {
   try {
