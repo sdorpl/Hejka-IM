@@ -38,7 +38,7 @@
     Lit.render(Lit.html`
       ${reacts ? Lit.html`${Lit.repeat(emoji, (r) => r, (r) => Lit.html`<button type="button"
           class=${mine.includes(r) ? "mine" : ""} aria-pressed=${mine.includes(r) ? "true" : "false"}
-          title=${mine.includes(r) ? tr("Wycofaj reakcję") : tr("Dodaj reakcję")} @click=${() => react(c, l, r)}>${r}</button>`)}
+          title=${mine.includes(r) ? tr("Wycofaj reakcję") : tr("Dodaj reakcję")} @click=${() => react(c, l, r)}>${reactionLabel(c, r)}</button>`)}
         <button type="button" title=${tr("Inna reakcja")} @click=${() => { hide(); pickReaction(c, l); }}>☺+</button>` : Lit.nothing}
       ${edit ? Lit.html`<button type="button" data-icon="edit" title=${tr("Popraw")} aria-label=${tr("Popraw")}
         @click=${() => { hide(); startCompose(c, l, "edit"); }}></button>` : Lit.nothing}
@@ -56,7 +56,10 @@
     if (!row) return hide();
     if (row.dataset.line === id) return;
     id = row.dataset.line;
-    emoji = HejkaReactions.frequent(3);
+    emoji = (() => {
+      const found = lineOf(row);
+      return found ? frequentReactions(found.c, 3) : [];
+    })();
     draw();
   });
   document.documentElement.addEventListener("mouseleave", hide);

@@ -191,6 +191,8 @@ body.chat-window { display: flex; flex-direction: column; }
 /* Emotki w treści i warstwa wyboru */
 .emoticon { vertical-align: middle; max-height: 1.6em; }
 img.emoticon { max-width: 48px; }
+img.net-emoji { width: 1.5em; height: 1.5em; object-fit: contain; }
+.net-emoji-name { font-size: 0.9em; color: var(--hk-dim); }
 #emots {
   position: fixed;
   z-index: 20;
@@ -560,4 +562,8 @@ html:not(.mobile) .ctx-badge { min-width: 16px; height: 16px; font-size: 10px; }
   font-size: 22px; line-height: 1; }
 .reaction-grid button:hover { background: var(--hk-hover); }
 .reaction-grid button.mine { border-color: var(--hk-accent); }
+.reaction-grid button img.net-emoji { width: 28px; height: 28px; max-height: none; }
+.reaction-grid .net-emoji-name { display: block; overflow: hidden; font-size: 9px; }
+.reaction-sections .reaction-set { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.suggest-emoji { flex: none; width: 1.6em; overflow: hidden; white-space: nowrap; }
 .reaction-empty { margin: 8px 2px; color: var(--hk-dim); }

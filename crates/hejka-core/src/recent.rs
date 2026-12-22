@@ -147,10 +147,11 @@ pub fn valid_peer(peer: &str) -> bool {
 
 /// Znaczniki obrazków sieci z wtyczki (`{image:<SHA-1>.<rozszerzenie>}`, API 3 `images`) jako
 /// „[obrazek]” – podgląd, powiadomienie i dymek nie pokazują nazwy pliku z katalogu danych. Tak samo
-/// znaczniki obrazków jeszcze w drodze (`{image-wait:<nazwa>}`, od 0.9.11).
+/// znaczniki obrazków jeszcze w drodze (`{image-wait:<nazwa>}`, od 0.9.11). Emoji sieci wtyczek
+/// (`{emoji:<id>:<nazwa>}`, od 0.9.23) – `:nazwa:`.
 pub fn image_marks_as_text(body: &str) -> String {
     const OPEN: &str = "{image:";
-    let mut waiting = body.to_owned();
+    let mut waiting = crate::emoji::as_text(body);
     for name in crate::media::waiting_names(body) {
         waiting = waiting.replace(
             &format!("{}{name}}}", crate::media::IMAGE_WAIT_MARK),
@@ -575,6 +576,7 @@ mod tests {
             image_marks_as_text(&format!("{{image:{{image:{hash}.gif}}")),
             "{image:[obrazek]"
         );
+        assert_eq!(image_marks_as_text("Hej {emoji:9:kot}"), "Hej :kot:");
         assert_eq!(
             image_marks_as_text("Patrz {image-wait:ab12}{image-wait:x/y}"),
             "Patrz [obrazek]{image-wait:x/y}"

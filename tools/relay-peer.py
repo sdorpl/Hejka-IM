@@ -173,6 +173,11 @@ def main():
                         send(conn, "room-message", {"room": room, "from": "bot", "nick": "Bot z serwera",
                                                     "body": "Witaj na kanale"})
                         if room == "c2":
+                            # Własne emoji sieci (API 3, od 0.9.23): dwa zestawy do okna wyboru.
+                            send(conn, "emoji-set", {"set": "srv2", "name": "Gry", "items": [
+                                {"id": "e3", "name": "pad"}]})
+                            send(conn, "emoji-set", {"set": "srv1", "name": "Serwer testowy", "items": [
+                                {"id": "e1", "name": "kot"}, {"id": "e2", "name": "pies"}]})
                             send(conn, "channels", {"items": [
                                 {"id": "srv1", "kind": "space", "name": "Serwer testowy"},
                                 {"id": "srv2", "kind": "space", "name": "Gry"},
@@ -190,6 +195,14 @@ def main():
                             for kind, oid, rgb in (("space", "srv1", (88, 101, 242)), ("room", "c2", (59, 165, 93))):
                                 send(conn, "avatar", {"kind": kind, "id": oid, "version": "v1",
                                                       "data": square(rgb)})
+                    if msg.get("event") == "emoji-get":
+                        rgb = {"e1": (237, 66, 69), "e2": (254, 231, 92)}.get(msg["data"]["id"], (59, 165, 93))
+                        send(conn, "emoji-image", {"id": msg["data"]["id"], "data": square(rgb, 48)})
+                    if msg.get("event") == "room-send" and msg["data"].get("room") == "c2":
+                        send(conn, "room-message", {
+                            "room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "em1", "emojis": ["e1", "e2"],
+                            "body": "Kot {emoji:e1:kot} i pies {emoji:e2:pies}, podrobiony {emoji:e3:pad}"})
+                        send(conn, "message-react", {"room": "c2", "id": "em1", "reactions": ["{emoji:e2:pies}", "👍"]})
                     # Po odpowiedzi okna – zaczepy (API 3): czeka na „przyklad/pong”, pyta „przyklad/ping”.
                     if msg.get("event") == "dialog-reply":
                         send(conn, "hook-register", {"name": "przyklad/pong"})

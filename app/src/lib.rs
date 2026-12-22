@@ -12,6 +12,7 @@ mod bookmarks;
 mod calls;
 mod commands;
 mod devices;
+mod emoji;
 mod files;
 mod i18n;
 mod impexp;
@@ -162,6 +163,7 @@ pub fn run() {
             push::init(app.handle());
             app.manage(impexp::Tasks::default());
             app.manage(files::Files::default());
+            app.manage(emoji::Emoji::default());
             files::clean_temp(app.handle());
 
             // Okno główne z konfiguracji (`create: false`) – tworzone tutaj, żeby w teście okna mogło
@@ -477,6 +479,8 @@ pub fn run() {
             protocols::chat_add_contact,
             protocols::protocol_room_answer,
             files::chat_image,
+            emoji::emoji_sets,
+            emoji::emoji_image,
             files::chat_media,
             files::chat_file_save,
             files::plugin_file_answer,

@@ -252,7 +252,13 @@ commit w programie, potem w `Hejka-GG`):
        rząd 5 najczęściej używanych emoji (liczone lokalnie, `localStorage`) nad menu wiadomości także na komputerze
        (zamiast podmenu „Reakcja”), „☺+” przy reakcjach pod wiadomością i w rzędzie – okno wyboru (Lit,
        `chat-reactions.js`): wyszukiwanie po polskich słowach, „Często używane”, grupy, Enter z `:nazwa:` – własne
-       emoji serwera. ☐ obrazki własnych emoji serwera w oknie wyboru – wymaga API programu (Discord etap 17).
+       emoji serwera. ✅ obrazki własnych emoji serwera – niżej, „Własne emoji sieci”.
+     - ◐ **Własne emoji sieci** (zlecenie użytkownika 2026-12-22, od 0.9.23; opis API – SDK, „Własne emoji sieci”): znacznik
+       `{emoji:<id>:<nazwa>}` w treści i reakcjach (tylko emoji z pola `emojis` wiadomości), akcja `emoji-set` (zestawy
+       w oknie wyboru, z wyszukiwaniem), `emoji-get` → `emoji-image` (pamięć `emoji/<wtyczka>/`, do 4000 plików), pole
+       `emoji` podpowiedzi. Kod: `hejka-core/src/emoji.rs`, `hejka-wasm/src/session/emoji.rs`, `app/src/emoji.rs`,
+       `app/ui/emoji.js`. Używa go dodatek Discord (etap 17). ☐ obrazki w archiwum rozmów (dziś `:nazwa:`),
+       ☐ emoji w oknie emotek pola pisania, ☐ prawdziwe konto i telefon.
      - ✅ **Szybkie akcje przy wiadomości** (zlecenie użytkownika 2026-12-22; komputer): po najechaniu pasek z trzema
        reakcjami, „☺+”, „Popraw” i „Wycofaj” (`chat-quick.js`, Lit; część `#msg-quick`). Przy okazji `#last-time` na
        pasku stanu to działający zegar (był czas ostatniej wiadomości).

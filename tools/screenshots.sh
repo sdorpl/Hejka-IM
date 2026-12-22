@@ -2492,6 +2492,15 @@ click 540 309                    # „Przypnij wiadomość” – zdarzenie `com
 sleep 1
 grep '"event": "command"' "$out/relay.log" | grep '"room": "c2"' | grep -q '"message": "h' \
     || fail "polecenie z menu wiadomości bez pokoju albo identyfikatora wiadomości"
+# Własne emoji sieci (API 3, od 0.9.23): obrazki w treści własnej (`:kot:`) i odebranej, w reakcjach i w oknie
+# wyboru; obrazek przychodzi na prośbę `emoji-get`.
+click 450 415                    # pole pisania
+$X type "Mam :kot:"
+$X key Return
+sleep 2
+grep '"event": "emoji-get"' "$out/relay.log" | grep -q '"id": "e1"' || fail "program nie poprosił o obrazek emoji"
+[ -f "$HEJKA_DATA_DIR/emoji/przekaznik/e1" ] || fail "obrazek emoji nie zapisany"
+shot 85d8-kanal-emoji
 $X move $((WX + 300)) $((WY + 150))   # wskaźnik w oknie także po zmniejszeniu – fokus zostaje
 $X resize "$WID" 460 336
 sleep 0.5

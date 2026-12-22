@@ -35,6 +35,7 @@ mod changes;
 mod cookies;
 mod dialog;
 mod directory;
+mod emoji;
 mod files;
 mod history;
 mod httpreq;
@@ -517,6 +518,8 @@ struct Session {
     /// Prośba o podpowiedzi pola pisania, na którą czeka okno (`suggest`, od 0.9.8) – tylko na
     /// nią przyjmowana jest akcja `suggestions`.
     suggest_pending: Option<u32>,
+    /// Emoji, o których obrazki program poprosił (`emoji-get`, od 0.9.23).
+    emoji_pending: std::collections::HashSet<String>,
     /// Otwarte widoki wtyczki (`view-open`, od 0.9.8) – identyfikator → sprawdzona treść.
     views: views::ViewSet,
     /// Okno pliku czeka na użytkownika.
@@ -600,6 +603,7 @@ async fn run(
         transfers: HashMap::new(),
         file_grant: None,
         suggest_pending: None,
+        emoji_pending: Default::default(),
         views,
         user_file: None,
         gesture: None,
@@ -1284,6 +1288,13 @@ impl Session {
                 }
                 self.event("news-read", json!({ "source": source, "key": key }))
             }
+            // Obrazek emoji sieci (od 0.9.23), którego program nie ma w pamięci.
+            Command::Plugin { name, data } if self.v3() && name == "emoji-get" => {
+                match self.emoji_get(&data) {
+                    Some(ev) => ev,
+                    None => return,
+                }
+            }
             Command::Plugin { name, data } if self.v3() && name == "suggest" => {
                 match self.suggest_request(&data) {
                     Some(ev) => ev,
@@ -1762,7 +1773,7 @@ impl Session {
                 // obrazki doładowywane (`images_wait`, potem akcja `message-images`).
                 let clean = body;
                 let own = self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true);
-                let body = self.with_images_wait(args, &clean, !own)?;
+                let body = self.with_images_wait(args, &emoji::listed(args, &clean)?, !own)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }
@@ -2164,6 +2175,8 @@ impl Session {
             // Przeczytane w innym programie na tym koncie: rozmowa (`from`) albo konferencja
             // (`room`, w której jesteśmy). Nieznaną konferencję pomijamy po cichu.
             "suggestions" => self.suggestions(args)?,
+            "emoji-set" if self.v3() => self.emoji_set(args)?,
+            "emoji-image" if self.v3() => self.emoji_image(args)?,
             "view-open" | "view-patch" | "view-close" => self.view_action(name, args)?,
             "read-elsewhere" => {
                 let peer = match (args.get("from"), args.get("room")) {

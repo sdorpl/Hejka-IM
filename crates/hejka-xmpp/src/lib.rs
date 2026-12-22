@@ -647,6 +647,16 @@ pub struct Suggestion {
     pub insert: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// Emoji sieci pokazywane przed etykietą (identyfikator, od 0.9.23); puste – bez obrazka.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub emoji: String,
+}
+
+/// Własne emoji sieci wtyczki (akcja `emoji-set`, od 0.9.23).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct EmojiItem {
+    pub id: String,
+    pub name: String,
 }
 
 /// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
@@ -967,6 +977,14 @@ pub enum Event {
         request: u32,
         items: Vec<Suggestion>,
     },
+    /// Zestaw emoji sieci wtyczki do okna wyboru (od 0.9.23); bez pozycji – zestaw usunięty.
+    EmojiSet {
+        set: String,
+        name: String,
+        items: Vec<EmojiItem>,
+    },
+    /// Obrazek emoji na prośbę programu (`emoji-get`, od 0.9.23); `None` – sieć go nie ma.
+    EmojiImage { id: String, data: Option<Vec<u8>> },
     /// Konferencja sieci wtyczki tylko do odczytu (`Some` – powód, może być pusty) albo znów
     /// z pisaniem (`None`); akcja `room-joined` z polem `readonly` (od 0.9.8).
     RoomReadOnly {

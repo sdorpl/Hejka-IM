@@ -4314,7 +4314,8 @@ async fn api3_suggestions() {
             items: vec![hejka_xmpp::Suggestion {
                 label: "Ala".into(),
                 insert: "@ala".into(),
-                description: "Ala Nowak".into()
+                description: "Ala Nowak".into(),
+                emoji: String::new(),
             }]
         }
     );
@@ -4642,4 +4643,73 @@ async fn api3_http_max_response() {
     assert_eq!((&r["ok"], &r["status"]), (&json!(true), &json!(200)));
     assert_eq!(B64.decode(r["data"].as_str().unwrap()).unwrap().len(), SIZE);
     handle.send(Command::Disconnect);
+}
+
+/// API 3 (0.9.23): emoji sieci – znaczniki tylko dla emoji wymienionych przy wiadomości, zestaw do
+/// okna wyboru i obrazek tylko na prośbę programu.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_emoji() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "Hej {emoji:9:kot} {emoji:7:obcy}", "emojis": ["9"] }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::Message { .. })).await;
+    assert!(matches!(ev, Event::Message { body, .. } if body == "Hej {emoji:9:kot} :obcy:"));
+    // Zła lista – wiadomość odrzucona.
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "zła", "emojis": ["../9"] }),
+    );
+    peer.act("message", json!({ "from": "bob", "body": "{emoji:9:kot}" }));
+    let ev = until(&mut rx, |e| matches!(e, Event::Message { .. })).await;
+    assert!(matches!(ev, Event::Message { body, .. } if body == ":kot:"));
+
+    peer.act(
+        "emoji-set",
+        json!({ "set": "s1", "name": "Serwer", "items": [
+            { "id": "9", "name": "kot" }, { "id": "9", "name": "kot" }, { "id": "X/", "name": "a" } ] }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::EmojiSet { .. })).await;
+    assert_eq!(
+        ev,
+        Event::EmojiSet {
+            set: "s1".into(),
+            name: "Serwer".into(),
+            items: vec![hejka_xmpp::EmojiItem {
+                id: "9".into(),
+                name: "kot".into()
+            }]
+        }
+    );
+
+    let get = |id: &str| Command::Plugin {
+        name: "emoji-get".into(),
+        data: json!({ "id": id }),
+    };
+    handle.send(get("../9"));
+    handle.send(get("9"));
+    handle.send(get("8"));
+    assert_eq!(peer.event("emoji-get").await, json!({ "id": "9" }));
+    assert_eq!(peer.event("emoji-get").await, json!({ "id": "8" }));
+    let png = B64.encode(b"\x89PNG\r\n\x1a\nx");
+    // Bez prośby i zły rodzaj – pomijane (zły obrazek liczy się jak brak).
+    peer.act("emoji-image", json!({ "id": "5", "data": png }));
+    peer.act("emoji-image", json!({ "id": "9", "data": png }));
+    let ev = until(&mut rx, |e| matches!(e, Event::EmojiImage { .. })).await;
+    assert!(
+        matches!(ev, Event::EmojiImage { id, data: Some(d) } if id == "9" && d.ends_with(b"x"))
+    );
+    peer.act(
+        "emoji-image",
+        json!({ "id": "8", "data": B64.encode(b"<svg/>") }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::EmojiImage { .. })).await;
+    assert_eq!(
+        ev,
+        Event::EmojiImage {
+            id: "8".into(),
+            data: None
+        }
+    );
 }
