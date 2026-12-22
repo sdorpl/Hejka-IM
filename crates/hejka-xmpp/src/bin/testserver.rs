@@ -1,6 +1,6 @@
 //! Serwer XMPP do testów i pokazów (bez TLS, tylko 127.0.0.1).
 //!
-//! Użycie: hejka-xmpp-testserver [--port N] [--domain D] [--user nazwa:hasło]... [--contact nazwa:jid[:Grupa]]... [--captcha]
+//! Użycie: hejka-xmpp-testserver [--port N] [--domain D] [--user nazwa:hasło]... [--contact nazwa:jid[:Grupa[:Nazwa]]]... [--captcha]
 //!        [--room nazwa:Tytuł]... [--roster N]
 //! Bez `--user`: konta `jan`/`jan` i `ola`/`ola` (domena `hejka.test`), wzajemnie na listach.
 //! Bez `--room`: stały pokój `ogolny@muc.<domena>` („Ogólny”).
@@ -37,7 +37,7 @@ async fn run() -> Result<(), String> {
     let mut port: u16 = 15222;
     let mut domain = "hejka.test".to_owned();
     let mut users: Vec<(String, String)> = Vec::new();
-    let mut contacts: Vec<(String, String, Option<String>)> = Vec::new();
+    let mut contacts: Vec<(String, String, Option<String>, Option<String>)> = Vec::new();
     let mut rooms: Vec<(String, String)> = Vec::new();
     let mut captcha = false;
     let mut roster = 0usize;
@@ -56,11 +56,17 @@ async fn run() -> Result<(), String> {
             }
             "--contact" => {
                 let v = value()?;
-                let mut it = v.splitn(3, ':');
+                let mut it = v.splitn(4, ':');
                 let (Some(u), Some(j)) = (it.next(), it.next()) else {
-                    return Err("--contact nazwa:jid[:Grupa]".into());
+                    return Err("--contact nazwa:jid[:Grupa[:Nazwa]]".into());
                 };
-                contacts.push((u.to_owned(), j.to_owned(), it.next().map(str::to_owned)));
+                let (group, name) = (it.next(), it.next());
+                contacts.push((
+                    u.to_owned(),
+                    j.to_owned(),
+                    group.map(str::to_owned),
+                    name.map(str::to_owned),
+                ));
             }
             "--room" => {
                 let v = value()?;
@@ -85,11 +91,13 @@ async fn run() -> Result<(), String> {
                 "jan".into(),
                 format!("ola@{domain}"),
                 Some("Znajomi".into()),
+                None,
             ),
             (
                 "ola".into(),
                 format!("jan@{domain}"),
                 Some("Znajomi".into()),
+                None,
             ),
         ];
     }
@@ -102,9 +110,9 @@ async fn run() -> Result<(), String> {
     for (u, p) in &users {
         server.add_user(u, p);
     }
-    for (u, j, g) in &contacts {
+    for (u, j, g, n) in &contacts {
         let groups: Vec<&str> = g.iter().map(String::as_str).collect();
-        server.add_contact(u, j, None, &groups);
+        server.add_contact(u, j, n.as_deref(), &groups);
     }
     for (n, t) in &rooms {
         server.add_room(n, t);

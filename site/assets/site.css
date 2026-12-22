@@ -130,7 +130,7 @@ p.titlebar { padding-inline: 1.75rem; }
 .group[open] > summary::before { content: "−"; }
 .gallery { display: grid; gap: 1.25rem; align-items: start; }
 .gallery.two { grid-template-columns: 1fr 1fr; }
-.gallery.list-chat { grid-template-columns: 312px minmax(0, 462px); }
+.gallery.list-chat { grid-template-columns: minmax(0, 312px) minmax(0, 760px); }
 .gallery.phones { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .shot { display: block; color: var(--muted); text-decoration: none; font-size: .9rem; }
 .shot img { border: 1px solid var(--line); border-radius: 3px; }
