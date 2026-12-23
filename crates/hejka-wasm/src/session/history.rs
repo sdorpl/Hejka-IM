@@ -160,6 +160,7 @@ impl Session {
             media,
             their_reactions,
             my_reactions,
+            ..Default::default()
         })
     }
 }

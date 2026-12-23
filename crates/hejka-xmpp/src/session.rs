@@ -64,6 +64,8 @@ enum Pending {
     RoomConfigSet(BareJid),
     Affiliations(BareJid, hejka_core::room::Affiliation),
     AffiliationSet(BareJid),
+    /// Usunięcie cudzej wiadomości przez moderatora (XEP-0425).
+    Moderate(BareJid),
     Destroy(BareJid),
     /// Zmiana hasła konta (XEP-0077).
     PasswordChange,
@@ -470,6 +472,9 @@ pub(crate) async fn run(
                 Some(Command::RequestAffiliations { room }) => s.request_affiliations(&room).await,
                 Some(Command::SetAffiliation { room, jid, affiliation }) => {
                     s.set_affiliation(&room, &jid, affiliation).await;
+                }
+                Some(Command::ModerateMessage { room, id, reason }) => {
+                    s.room_moderate(&room, &id, &reason).await;
                 }
                 Some(Command::DestroyRoom { room, reason }) => s.destroy_room(&room, &reason).await,
                 Some(Command::InviteToRoom { room, jid, reason }) => s.invite(&room, &jid, &reason).await,
@@ -942,6 +947,7 @@ impl Session {
                     | Pending::RoomConfigSet(_)
                     | Pending::Affiliations(..)
                     | Pending::AffiliationSet(_)
+                    | Pending::Moderate(_)
                     | Pending::Destroy(_)),
                 ) => self.room_iq_result(kind, payload),
                 Some(
@@ -1065,6 +1071,7 @@ impl Session {
                     | Pending::RoomConfigSet(_)
                     | Pending::Affiliations(..)
                     | Pending::AffiliationSet(_)
+                    | Pending::Moderate(_)
                     | Pending::Destroy(_)),
                 ) => self.room_iq_error(kind, &error),
                 Some(

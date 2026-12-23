@@ -39,6 +39,7 @@ pliki|Pliki i awatary
 pliki-zbiorczo|Zbiorcze przyjmowanie plików: kilka propozycji naraz – pytanie w oknie głównym, dymek w rozmowie, pasek w „Transferach plików”
 omemo|Szyfrowanie OMEMO: zaszyfrowana wiadomość od drugiego klienta, włączenie szyfrowania, odpowiedź, okno „Klucze OMEMO”
 omemo-pokoj|Pokój dla członków: reakcje „☺+”, kłódka, zaszyfrowana wiadomość w obie strony, „Klucze OMEMO” z członkami
+moderacja|Pokój Jabbera, w którym jesteśmy moderatorem: usunięcie cudzej wiadomości z powodem
 rozmowy-zrodla|Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
 rozmowa-wideo|Rozmowa wideo z drugim klientem (Linux – GStreamer): obraz rozmówcy, podgląd, wyłączenie kamery
 rozmowa-przychodzaca|Przychodząca rozmowa: okienko „Odbierz”/„Odrzuć” (dzwoni drugi klient), odrzucenie, rozłączenie przez dzwoniącego
@@ -1445,6 +1446,43 @@ wait_window "Klucze OMEMO"
 sleep 2
 shot 64d-omemo-pokoj-klucze
 wait "$peer_pid" 2>/dev/null || true
+}
+
+# Moderator pokoju Jabbera (`redakcja`) usuwa wiadomość drugiego klienta (XEP-0425).
+sc_moderacja() {
+echo "Usuwanie wiadomości przez moderatora"
+wait_window "Hejka IM"
+click 104 12                     # menu Kontakty
+click 130 111                    # „Pokoje rozmów”
+click 200 137                    # „Dołącz do pokoju…”
+wait_window "Dołącz do pokoju"
+click 130 50
+$X type "redakcja@muc.hejka.test"
+$X key Return
+wait_window "Pokój redakcja"
+say() {
+    printf '%s' "<message type='groupchat' to='redakcja@muc.hejka.test' id='$1'><body>$2</body></message>"
+}
+python3 -I tools/xmpp-peer.py "$port" ola ola hejka.test --stay 40 \
+    --stanza 1 "<presence to='redakcja@muc.hejka.test/Ola'><x xmlns='http://jabber.org/protocol/muc'/></presence>" \
+    --stanza 2 "$(say m1 'Tekst numeru jest gotowy')" --stanza 2.5 "$(say m2 'Tania reklama, kliknij')" &
+peer_pid=$!
+sleep 6
+locate "Pokój redakcja"
+shot 65a-moderacja
+$X rclick $((WX + 100)) $((WY + 110))             # menu wiadomości z reklamą
+sleep 0.5
+shot 65b-moderacja-menu
+click 190 186                    # „Usuń wiadomość…”
+sleep 1
+$X type "Nie na temat"
+shot 65c-moderacja-pytanie
+$X key Return
+sleep 2
+shot 65d-moderacja-usunieta
+grep -rq '"moderated":"Nie na temat"' "$HEJKA_DATA_DIR/archive/1/" || fail "usunięcie nie trafiło do archiwum"
+grep -rq "Tekst numeru jest gotowy" "$HEJKA_DATA_DIR/archive/1/" && fail "treść usuniętej wiadomości została w archiwum"
+stop_peer
 }
 
 sc_pliki_zbiorczo() {

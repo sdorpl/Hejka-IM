@@ -431,6 +431,7 @@ pub fn run() {
             rooms::room_config_request,
             rooms::room_config_submit,
             rooms::room_affiliation_set,
+            rooms::room_moderate,
             rooms::room_destroy,
             rooms::room_invite,
             net::vcard_target,

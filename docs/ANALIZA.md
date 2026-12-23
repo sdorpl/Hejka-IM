@@ -2239,6 +2239,11 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   sterujących.
 - **Wycofanie (XEP-0424):** „Wycofaj…” w menu własnej wiadomości, z pytaniem; zamiast treści „Wiadomość wycofana”,
   w archiwum wpis bez treści. Programy bez XEP-0424 dostają treść zastępczą.
+- **Usunięcie przez moderatora (XEP-0425, pokoje Jabbera; ponad wzór):** moderator ma w menu cudzej wiadomości „Usuń
+  wiadomość…” z opcjonalnym powodem, gdy pokój to obsługuje. U wszystkich zamiast treści jest „Wiadomość usunięta przez
+  moderatora: powód”, w archiwum programu wpis bez treści, z powodem. Usunięcie przyjmujemy tylko od samego pokoju, nie od
+  uczestnika. Usunięte w czasie przerwy w połączeniu widać jako ślad bez treści, bez licznika i powiadomienia. Ta sama
+  opcja co wycofywanie; programy bez XEP-0425 mogą wiadomość nadal pokazywać (mówi o tym pytanie).
 - **Szybkie akcje (2026-12-22, przebudowa 2026-12-23 – decyzja użytkownika):** pasek przy treści wiadomości pod
   kursorem – pięć najczęstszych reakcji, „☺+” (okno wyboru), „Popraw” (ostatnia własna) i „Wycofaj” (własne; z pytaniem,
   Shift+klik – bez). Te same reguły i opcje co menu wiadomości. Miejsce liczone z samej treści (tekst, obrazki), nie

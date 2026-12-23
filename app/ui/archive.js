@@ -137,13 +137,18 @@ document.addEventListener("hejka-emoji", () => {
   }
 });
 
+/** Wiadomość bez treści: wycofana przez nadawcę albo usunięta przez moderatora pokoju (`moderated` – powód). */
+const goneText = (e) => (typeof e.moderated !== "string" ? tr("(wiadomość wycofana)")
+  : e.moderated ? tr("(wiadomość usunięta przez moderatora: {reason})", { reason: e.moderated })
+  : tr("(wiadomość usunięta przez moderatora)"));
+
 function entryNode(e, at, name, peerLabel, found) {
   const who = e.incoming ? (e.kind === "room" && e.sender ? e.sender : name) : tr("Ja");
   const dir = e.incoming ? "in" : "out";
   return Hejka.fragment(`message-${dir}`, {
     values: { name: who, jid: "", time: peerLabel ? `${fmtDate(e.time)} ${time(e.time)}` : time(e.time),
       date: Hejka.smartDate(e.time) },
-    slots: { text: e.retracted ? tr("(wiadomość wycofana)") : entryText(e, at), peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
+    slots: { text: e.retracted ? goneText(e) : entryText(e, at), peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
     cls: `msg ${dir}${found ? " found" : ""}${e.encrypted ? " encrypted" : ""}`,
   });
 }

@@ -39,7 +39,7 @@ pub use custom::{XmlElement, XmlNode};
 pub use hejka_core::roster_cache::RosterCache;
 pub use register::{Registered, Registration, RegistrationFailure, RegistrationForm};
 pub use session::calls::has_stun;
-pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
+pub use session::extras::{MAX_MODERATION_REASON, MAX_REACTIONS, clean_reaction, clean_reactions};
 pub use session::files::sha1_hex;
 pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD, MAX_TUNE_URI, clean_tune, clean_tune_uri};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
@@ -334,6 +334,13 @@ pub enum Command {
         room: String,
         jid: String,
         affiliation: Affiliation,
+    },
+    /// Usunięcie cudzej wiadomości `id` przez moderatora (XEP-0425), gdy pokój to umie
+    /// ([`Event::RoomFeatures`]); `reason` może być pusty. Skutek – [`Event::RoomMessageRemoved`].
+    ModerateMessage {
+        room: String,
+        id: String,
+        reason: String,
     },
     /// Zniszczenie pokoju (właściciel).
     DestroyRoom { room: String, reason: String },
@@ -649,6 +656,10 @@ pub struct HistoryLine {
     /// Reakcje innych i własne (pole `reactions` pozycji `history-page`, od 0.9.15).
     pub their_reactions: Vec<String>,
     pub my_reactions: Vec<String>,
+    /// Wiadomość wycofana albo usunięta (ślad w archiwum pokoju XMPP) – bez treści.
+    pub retracted: bool,
+    /// Usunął ją moderator – z powodem (może być pusty).
+    pub moderated: Option<String>,
 }
 
 /// Podpowiedź pola pisania od wtyczki sieci (akcja `suggestions`, od 0.9.8): `label` – co widać
@@ -996,6 +1007,17 @@ pub enum Event {
         history: bool,
         /// Nadaje stałe identyfikatory: odpowiedzi, poprawki, wycofania i reakcje.
         changes: bool,
+        /// Moderator może usuwać cudze wiadomości ([`Command::ModerateMessage`]).
+        moderation: bool,
+    },
+    /// Pokój XMPP usunął wiadomość `id`: moderator (`moderated` – powód, może być pusty; XEP-0425) albo
+    /// ślad w archiwum pokoju po wycofanej przez nadawcę (`None`). Kierunku nie podaje: wiadomości
+    /// sesja może nie znać. `line` – wiersz do pokazania, gdy okno jej nie ma (uzupełnianie po przerwie).
+    RoomMessageRemoved {
+        room: String,
+        id: String,
+        moderated: Option<String>,
+        line: Option<Box<HistoryLine>>,
     },
     /// Wiadomość w pokoju; `nick` pusty – od samego pokoju; `time` – z serwera (historia).
     RoomMessage {

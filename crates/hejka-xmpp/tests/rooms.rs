@@ -149,7 +149,8 @@ async fn replies_corrections_reactions_and_retraction() {
             room: ROOM.into(),
             omemo: false,
             history: true,
-            changes: true
+            changes: true,
+            moderation: true
         }
     );
     let (ola, mut ola_rx, _) = enter(&server, "ola", ROOM).await;
@@ -505,4 +506,151 @@ async fn reading_on_one_device_clears_the_other() {
         matches!(ev, Event::ArchivedMessage { read: true, .. }),
         "{ev:?}"
     );
+}
+
+#[tokio::test]
+async fn moderator_removes_message_and_room_refuses_others() {
+    let server = server().await;
+    server.add_moderator("ogolny", "jan");
+    let (jan, mut jan_rx, _) = enter(&server, "jan", ROOM).await;
+    let (ola, mut ola_rx, _) = enter(&server, "ola", ROOM).await;
+    let (_ewa, mut ewa_rx, _) = enter(&server, "ewa", ROOM).await;
+    say(&ola, ROOM, "tania reklama", "");
+    let ad = message(&mut ola_rx).await.mid;
+    say(&jan, ROOM, "zostaje", "");
+    let stays = message(&mut ola_rx).await.mid;
+    for rx in [&mut jan_rx, &mut ewa_rx] {
+        message(rx).await;
+        message(rx).await;
+    }
+    let moderate = |id: &str, reason: &str| Command::ModerateMessage {
+        room: ROOM.into(),
+        id: id.into(),
+        reason: reason.into(),
+    };
+    let removed = |e: &Event| matches!(e, Event::RoomMessageRemoved { .. });
+    let refused = |e: &Event| {
+        assert!(!removed(e), "{e:?}");
+        matches!(e, Event::RoomError { .. })
+    };
+
+    // Zwykły uczestnik i nieznany identyfikator: odmowa, wiadomość zostaje.
+    ola.send(moderate(&stays, ""));
+    wait_for(&mut ola_rx, "odmowa", refused).await;
+    jan.send(moderate("nie-ma", ""));
+    wait_for(&mut jan_rx, "brak wiadomości", refused).await;
+
+    // Uczestnik podszywa się pod pokój: jego strofa dociera do wszystkich, ale nic nie usuwa. Tak samo
+    // pseudonim, który po oczyszczeniu jest pusty.
+    for (n, nick) in ["ola", " "].into_iter().enumerate() {
+        let xml = format!(
+            "<message xmlns='jabber:client' type='groupchat' id='f{n}' from='{ROOM}/{nick}'>\
+             <retract xmlns='urn:xmpp:message-retract:1' id='{stays}'>\
+             <moderated xmlns='urn:xmpp:message-moderate:1' by='{ROOM}/jan'/></retract></message>"
+        );
+        assert!(server.inject("ewa", xml.parse::<Element>().unwrap()) > 0);
+    }
+
+    jan.send(moderate(&ad, " reklama\n"));
+    for rx in [&mut jan_rx, &mut ola_rx, &mut ewa_rx] {
+        let ev = wait_for(rx, "usunięcie", removed).await;
+        assert_eq!(
+            ev,
+            Event::RoomMessageRemoved {
+                room: ROOM.into(),
+                id: ad.clone(),
+                moderated: Some("reklama".into()),
+                line: None,
+            }
+        );
+    }
+
+    // Autor nie przywróci treści poprawką.
+    change(
+        &ola,
+        Outgoing::Correction {
+            body: "znowu reklama".into(),
+            replaces: ad.clone(),
+        },
+    );
+    say(&ola, ROOM, "koniec", "");
+    let ev = wait_for(&mut ewa_rx, "koniec", |e| {
+        assert!(!is_change(e), "{e:?}");
+        matches!(e, Event::RoomMessage { .. })
+    })
+    .await;
+    assert!(
+        matches!(&ev, Event::RoomMessage { body, .. } if body == "koniec"),
+        "{ev:?}"
+    );
+}
+
+#[tokio::test]
+async fn tombstones_from_room_archive() {
+    let server = server().await;
+    server.add_moderator("ogolny", "jan");
+    let (jan, mut jan_rx, _) = enter(&server, "jan", ROOM).await;
+    let (_ola, mut ola_rx, _) = enter(&server, "ola", ROOM).await;
+    say(&jan, ROOM, "znana", "");
+    message(&mut jan_rx).await;
+    message(&mut ola_rx).await;
+    // Ola bez połączenia: druga wiadomość pojawia się i znika, zanim ją zobaczy.
+    server.cut("ola", false);
+    say(&jan, ROOM, "zniknie", "");
+    let gone = message(&mut jan_rx).await.mid;
+    jan.send(Command::ModerateMessage {
+        room: ROOM.into(),
+        id: gone.clone(),
+        reason: String::new(),
+    });
+    wait_for(&mut jan_rx, "usunięcie", |e| {
+        matches!(e, Event::RoomMessageRemoved { .. })
+    })
+    .await;
+    let trace = |e: Event| match e {
+        Event::RoomMessageRemoved {
+            id,
+            moderated,
+            line,
+            ..
+        } => (id, moderated, line),
+        e => panic!("{e:?}"),
+    };
+    let ev = wait_for(&mut ola_rx, "ślad po przerwie", |e| {
+        matches!(e, Event::RoomMessageRemoved { .. })
+    })
+    .await;
+    let (id, moderated, line) = trace(ev);
+    let line = line.expect("wiersz śladu");
+    assert_eq!((&id, moderated.as_deref()), (&gone, Some("")));
+    assert!(line.retracted && line.body.is_empty() && line.nick == "jan" && line.incoming);
+
+    // Strona historii: zdarzenie (treść mogła być już zapisana), potem strona z pustym wierszem.
+    let (ewa, mut ewa_rx, _) = enter(&server, "ewa", ROOM).await;
+    ewa.send(Command::RequestHistory {
+        request: 1,
+        jid: ROOM.into(),
+        before: None,
+    });
+    let ev = wait_for(&mut ewa_rx, "ślad ze strony", |e| {
+        matches!(e, Event::RoomMessageRemoved { .. })
+    })
+    .await;
+    assert_eq!(trace(ev), (gone.clone(), Some(String::new()), None));
+    let ev = wait_for(&mut ewa_rx, "strona", |e| {
+        matches!(e, Event::HistoryPage { .. })
+    })
+    .await;
+    let Event::HistoryPage {
+        result: Ok((lines, _)),
+        ..
+    } = ev
+    else {
+        panic!("{ev:?}")
+    };
+    let got: Vec<_> = lines
+        .iter()
+        .map(|l| (l.body.as_str(), l.retracted, l.moderated.as_deref()))
+        .collect();
+    assert_eq!(got, [("znana", false, None), ("", true, Some(""))]);
 }

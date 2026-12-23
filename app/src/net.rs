@@ -362,6 +362,19 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::Retracted { peer, incoming, id } => {
                     archive_amend(&app, account, peer, *incoming, id, Amend::Retract)
                 }
+                hejka_xmpp::Event::RoomMessageRemoved {
+                    room,
+                    id,
+                    moderated,
+                    ..
+                } => archive_amend(
+                    &app,
+                    account,
+                    room,
+                    true,
+                    id,
+                    Amend::Remove(moderated.as_deref()),
+                ),
                 hejka_xmpp::Event::ImagesFilled { peer, id, images } => {
                     archive_amend(&app, account, peer, true, id, Amend::Fill(images))
                 }
@@ -652,6 +665,7 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
 enum OwnedAmend {
     Edit(String),
     Retract,
+    Remove(Option<String>),
     Fill(Vec<(String, Option<String>)>),
 }
 
@@ -672,12 +686,14 @@ fn archive_amend(
     let change = match change {
         Amend::Edit(body) => OwnedAmend::Edit(body.to_owned()),
         Amend::Retract => OwnedAmend::Retract,
+        Amend::Remove(reason) => OwnedAmend::Remove(reason.map(str::to_owned)),
         Amend::Fill(images) => OwnedAmend::Fill(images.to_vec()),
     };
     archive_write(app, move |app, _, ar| {
         let change = match &change {
             OwnedAmend::Edit(body) => Amend::Edit(body),
             OwnedAmend::Retract => Amend::Retract,
+            OwnedAmend::Remove(reason) => Amend::Remove(reason.as_deref()),
             OwnedAmend::Fill(images) => Amend::Fill(images),
         };
         if let Err(e) = ar.amend(account, &peer, incoming, &mid, change) {
@@ -953,7 +969,16 @@ fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
         incoming: e.incoming,
         encrypted: e.encrypted && !e.retracted,
         body: if e.retracted {
-            hejka_core::i18n::tr(RETRACTED)
+            match e.moderated.as_deref() {
+                Some("") => tr!("(wiadomość usunięta przez moderatora)"),
+                Some(reason) => {
+                    tr!(
+                        "(wiadomość usunięta przez moderatora: {reason})",
+                        reason = reason
+                    )
+                }
+                None => hejka_core::i18n::tr(RETRACTED),
+            }
         } else {
             e.body
         },

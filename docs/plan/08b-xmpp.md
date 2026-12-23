@@ -193,16 +193,18 @@ zasobów (przeniesiony), reszta – własna.
 Porównanie kodu z zestawem zgodności XEP-0479 (2023, nowszego nie znaleziono). Kolejność: F1, F2, F3, każdy punkt
 osobnym commitem. Gałąź `xep-uzupelnienie`.
 
-- ☐ **F1 – moderacja w pokojach (XEP-0425, `urn:xmpp:message-moderate:1`).** Dziś wycofanie przyjmujemy tylko od
-  nadawcy wiadomości, więc usunięcie przez moderatora jest pomijane i wiadomość zostaje widoczna.
+- ✅ **F1 – moderacja w pokojach (XEP-0425, `urn:xmpp:message-moderate:1`)** (2026-12-23).
   - Odbiór: `<retract>` z `<moderated>` wyłącznie od samego pokoju (adres bez pseudonimu); od uczestnika – odrzucone.
-    `id` to `stanza-id` nadany przez pokój; nieznany – pominięty. Zmienia okno i archiwum programu, z informacją, że
-    usunął moderator, i z powodem (oczyszczonym, z limitem długości).
-  - Historia: nagrobek `<retracted>` z archiwum pokoju (MAM) pokazany jako wiadomość usunięta, także gdy treść mamy już
-    zapisaną.
-  - Akcja „Usuń wiadomość” w menu wiadomości z opcjonalnym powodem: tylko dla moderatora i tylko, gdy pokój ogłasza tę
-    możliwość w `disco#info`. Odmowa pokoju – komunikat, wiadomość zostaje.
-  - Testy na serwerze testowym: usunięcie, podszycie się uczestnika, brak uprawnień, nagrobek w archiwum.
+    `id` to `stanza-id` nadany przez pokój. Zdarzenie `RoomMessageRemoved` zmienia okno i archiwum programu (także
+    wiadomość starszą niż dziennik sesji): treść znika, zostaje „Wiadomość usunięta przez moderatora” z powodem (jeden
+    wiersz, do 300 znaków). Późniejsza poprawka autora nie przywraca treści. Działa z opcją „Wycofywanie wiadomości”.
+  - Historia: ślad `<retracted>` z archiwum pokoju (MAM) – przy uzupełnianiu po przerwie i na stronie historii – jako
+    wiadomość usunięta, także gdy treść mamy już zapisaną. Ślad po poprawce (`<replace/>` w śladzie, XEP-0425 0.3.1)
+    liczy się do pierwotnej wiadomości, bez osobnego wiersza.
+  - „Usuń wiadomość…” w menu wiadomości, z opcjonalnym powodem: tylko dla moderatora i tylko, gdy pokój ogłasza tę
+    możliwość. Bieżącą własną wiadomość nadal się wycofuje. Odmowa pokoju – komunikat, wiadomość zostaje.
+  - Testy na serwerze testowym: usunięcie, podszycie się uczestnika, brak uprawnień, nieznana wiadomość, poprawka po
+    usunięciu, ślad po przerwie i na stronie historii; okno – scenariusz `moderacja`.
 - ☐ **F2 – TLS od początku połączenia wybierany sam (XEP-0368).** Dziś działa tylko po wybraniu w ustawieniach konta;
   domyślnie szukane są rekordy `_xmpp-client` (STARTTLS).
   - Serwer z DNS: rekordy `_xmpps-client` i `_xmpp-client` razem, według wspólnych priorytetów i wag; pierwszy, który

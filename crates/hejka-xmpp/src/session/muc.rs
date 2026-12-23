@@ -433,7 +433,7 @@ impl Session {
     }
 
     /// Pokój z polecenia, w którym jesteśmy; komunikat, gdy nie.
-    fn joined_room(&self, room: &str) -> Option<BareJid> {
+    pub(super) fn joined_room(&self, room: &str) -> Option<BareJid> {
         let room = self.room_jid(room)?;
         if !self.rooms.get(&room).is_some_and(|r| r.joined) {
             self.emit(Event::Error(tr!("Nie jesteś w tym pokoju")));
@@ -626,7 +626,7 @@ impl Session {
                     jids,
                 });
             }
-            Pending::AffiliationSet(_) => {}
+            Pending::AffiliationSet(_) | Pending::Moderate(_) => {}
             Pending::Destroy(room) if self.rooms.remove(&room).is_some() => {
                 self.emit(Event::RoomLeft {
                     room: room.to_string(),
@@ -651,6 +651,16 @@ impl Session {
                 });
             }
             Pending::AffiliationSet(r) => (r, tr!("Nie udało się zmienić przynależności")),
+            Pending::Moderate(r) => {
+                let what = tr!("Nie udało się usunąć wiadomości");
+                if error.defined_condition == DefinedCondition::ItemNotFound {
+                    return self.emit(Event::RoomError {
+                        room: r.to_string(),
+                        text: tr!("{what} (pokój już jej nie ma)", what = what),
+                    });
+                }
+                (r, what)
+            }
             Pending::Destroy(r) => (r, tr!("Nie udało się zniszczyć pokoju")),
             _ => return,
         };
