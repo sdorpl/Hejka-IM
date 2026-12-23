@@ -263,6 +263,16 @@ pub fn unread_mark_read(app: AppHandle, account: u32, jid: String) -> Result<(),
     Ok(())
 }
 
+/// „Oznacz jako nieprzeczytane”: znak tylko w tym programie, rozmówca i inne urządzenia o nim nie wiedzą.
+#[tauri::command]
+pub fn unread_mark_unread(app: AppHandle, account: u32, jid: String) -> Result<(), String> {
+    let account = account_id(&app.state::<AppState>(), account)?;
+    let jid = peer_jid(&jid)?;
+    app.state::<Net>().model().mark_unread(account, &jid);
+    touch(&app);
+    Ok(())
+}
+
 /// „Oznacz wszystkie jako przeczytane” (`account` – tylko jednego konta).
 #[tauri::command]
 pub fn unread_mark_all_read(app: AppHandle, account: Option<u32>) -> Result<(), String> {

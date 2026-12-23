@@ -2958,15 +2958,31 @@ async function toggleEmoticonPicker() {
   const old = $("#emots");
   if (old) return old.remove();
   const e = await Hejka.emoticons();
-  if (!e.sets.length) return notice(tr("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony)."));
-  pickerSet = Math.min(pickerSet, e.sets.length - 1);
+  if ($("#emots")) return; // drugie kliknięcie w czasie wczytywania
+  // Własne emoji sieci wtyczki (serwer otwartego kanału pierwszy) – zakładki za zestawami; wstawiają `:nazwa:`.
+  const c = current();
+  const netSets = () => (c && netDomain(c) ? HejkaEmoji.setsOf(c.account, spaceOf[c.account]).filter((s) => s.items.length) : []);
+  const count = () => e.sets.length + netSets().length;
+  if (!count()) return notice(tr("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony)."));
   const asChar = e.insert === "char" || (e.insert !== "code" && document.documentElement.classList.contains("mobile"));
   const layer = node(html`<div id="emots" role="dialog" aria-label=${tr("Wybierz emotkę")} @click=${(ev) => ev.stopPropagation()}></div>`);
-  const fill = () => draw(html`<div class="emots-tabs"><span>${tr("Zestawy:")}</span>${e.sets.map((set, i) => html`<button type="button"
-      class=${i === pickerSet ? "active" : nothing} @click=${() => { pickerSet = i; fill(); }}>${set.name}</button>`)}</div>
-    ${Lit.keyed(pickerSet, html`<div class="emots-grid">${e.sets[pickerSet].items.map((item) => html`<button type="button"
+  const ownGrid = (set) => set.items.map((item) => html`<button type="button"
       title=${item.codes.join("  ")} @click=${() => insertCode(asChar && item.text ? item.text : item.codes[0])}>${
-      emoticonNode(item.codes[0], item)}</button>`)}</div>`)}`, layer);
+      emoticonNode(item.codes[0], item)}</button>`);
+  const netGrid = (set) => set.items.map((item) => html`<button type="button" class="emots-net"
+      title=${`:${item.name}:`} @click=${() => insertCode(`:${item.name}:`)}>${HejkaEmoji.node(c.account, item, true)}</button>`);
+  const fill = () => {
+    const net = netSets();
+    pickerSet = Math.min(pickerSet, count() - 1);
+    const own = e.sets[pickerSet];
+    const set = own || net[pickerSet - e.sets.length];
+    draw(html`<div class="emots-tabs"><span>${tr("Zestawy:")}</span>${[...e.sets, ...net].map((s, i) => html`<button type="button"
+      class=${i === pickerSet ? "active" : nothing} @click=${() => { pickerSet = i; fill(); }}>${s.name || tr("Emoji sieci")}</button>`)}</div>
+    ${Lit.keyed(own ? pickerSet : `net ${set.set}`, html`<div class="emots-grid">${own ? ownGrid(own) : netGrid(set)}</div>`)}`, layer);
+  };
+  // Zestawy sieci wczytały się (albo zmieniły) przy otwartej warstwie.
+  const refill = () => (layer.isConnected ? fill() : document.removeEventListener("hejka-emoji", refill));
+  document.addEventListener("hejka-emoji", refill);
   fill();
   const r = $("#input").getBoundingClientRect();
   layer.style.left = "0px";

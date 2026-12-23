@@ -119,8 +119,8 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ Bez dźwięku, dymka i licznika dla zaległych.
 - ✅ Testy: `api3_room_message_media`, `api3_history_media_is_lazy`, `api3_room_and_history_media_need_files`,
   `media_lines_belong_to_their_message`, `linked_media_points_to_an_existing_copy`; okno w Chrome bez okna (komputer i telefon).
-- ☐ Telefon i prawdziwe konto. ☐ Wycofanie wiadomości z kilkoma obrazkami usuwa z archiwum tylko jej własny wiersz –
-  pozostałe obrazki nie mają w nim identyfikatora.
+- ☐ Telefon i prawdziwe konto. ✅ Wycofanie wiadomości z kilkoma obrazkami usuwa z archiwum także
+  wiersze pozostałych obrazków (2026-12-23; wiersze plików tuż pod nią, ten sam nadawca i czas – `Archive::amend`, test).
 - ✅ API (za osobną zgodą użytkownika): `media` w `message` także przy pustej treści i z `sent: true`; wtyczka rozpoznaje to
   po `host.message_media`. Sam obrazek jest wierszem wiadomości: identyfikator, czas, licznik, powiadomienie „[obrazek]”;
   zaległy i własny cicho, ten sam `id` drugi raz się nie pokazuje. Wiadomość z treścią i `media` od rozmówcy (GG) bez zmian.

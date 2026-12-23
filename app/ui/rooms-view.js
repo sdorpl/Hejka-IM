@@ -704,11 +704,14 @@
       menu: () => [...pinItems(r, true), { label: tr("Opuść pokój"), icon: "delete", danger: true,
         action: () => { invoke("chat_close", { account: r.account, jid: r.jid, draft: null }); setTimeout(load, 300); } }] }) });
     const chatsHead = head(tr("Ostatnie rozmowy"));
-    const chats = M.list({ label: tr("Ostatnie rozmowy"), row: (c) => ({ title: c.unread ? `${c.name} (${c.unread})` : c.name,
+    const chats = M.list({ label: tr("Ostatnie rozmowy"), row: (c) => ({ title: c.unread ? `${c.name} (${c.unread})` : c.fresh ? `${c.name} •` : c.name,
       sub: c.preview || c.jid, avatar: c.kind === "room" ? null : c.jid, icon: "rooms",
-      cls: c.unread ? "m-row-unread" : "",
+      cls: c.unread || c.fresh ? "m-row-unread" : "",
       open: () => invoke("recent_open", { account: c.account, jid: c.jid, room: c.kind === "room" }).catch(notice),
-      menu: () => [...pinItems(c, c.kind === "room"), { label: tr("Usuń z ostatnich"), icon: "delete",
+      menu: () => [...pinItems(c, c.kind === "room"), c.unread || c.fresh
+        ? { label: tr("Oznacz jako przeczytane"), action: () => invoke("unread_mark_read", { account: c.account, jid: c.jid }).catch(notice) }
+        : { label: tr("Oznacz jako nieprzeczytane"), action: () => invoke("unread_mark_unread", { account: c.account, jid: c.jid }).catch(notice) },
+        { label: tr("Usuń z ostatnich"), icon: "delete",
         action: () => invoke("recent_remove", { account: c.account, jid: c.jid }).catch(notice) }] }) });
     const empty = M.list({ label: tr("Moje czaty"), row: (r) => r, empty: { text: tr("Nie jesteś w żadnym pokoju i nie masz ostatnich rozmów. Pokoje serwera i sieci dodatków znajdziesz w „Przeglądaj”."),
       action: { label: tr("Przeglądaj pokoje"), run: () => setMode("browse") } } });

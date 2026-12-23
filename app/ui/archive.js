@@ -71,6 +71,7 @@ async function pickPeer(p) {
   if (n !== asked.days) return;
   view.days = days;
   view.ready = true;
+  if (phone && phone.active()) return phone.showDays(0);
   if (days.length) return loadDay(days[0]);
   view.entries = [];
   renderDays();
@@ -115,24 +116,45 @@ function leaveSearch() {
 }
 
 // Wiadomość ze szablonu skórki (te same co w oknie rozmów – wzór: AQQ-RS Archive/body.htm i Message/*.htm).
-function entryNode(e, name, peerLabel, found) {
+// `at` – rozmowa wpisu ({account, jid}): w sieciach wtyczek z obrazkami własnych emoji, jak w oknie rozmów.
+const ownTexts = new Map(); // element → rysowanie od nowa po wczytaniu zestawów (własne `:nazwa:`)
+function entryText(e, at) {
+  const plain = Hejka.emojiText(e.body);
+  // Sieć po adresie konta: konferencje mają adresy z kropką (`c2@rooms.<sieć>`), wynik szukania nie ma `account_jid`.
+  const own = view.peers.find((p) => p.account === at.account);
+  if (!own || !Hejka.netOf(own.account_jid)) return plain;
+  const named = e.incoming ? null : (name) => HejkaEmoji.byName(at.account, name);
+  const nodes = () => HejkaEmoji.split(e.body, named)
+    .map((p) => (typeof p === "string" ? Hejka.emojiText(p) : HejkaEmoji.node(at.account, p, true)));
+  const el = h("span", {}, ...nodes());
+  if (named) ownTexts.set(el, () => el.replaceChildren(...nodes()));
+  return el;
+}
+document.addEventListener("hejka-emoji", () => {
+  for (const [el, redraw] of ownTexts) {
+    if (el.isConnected) redraw();
+    else ownTexts.delete(el);
+  }
+});
+
+function entryNode(e, at, name, peerLabel, found) {
   const who = e.incoming ? (e.kind === "room" && e.sender ? e.sender : name) : tr("Ja");
   const dir = e.incoming ? "in" : "out";
   return Hejka.fragment(`message-${dir}`, {
     values: { name: who, jid: "", time: peerLabel ? `${fmtDate(e.time)} ${time(e.time)}` : time(e.time),
       date: Hejka.smartDate(e.time) },
-    slots: { text: e.retracted ? tr("(wiadomość wycofana)") : Hejka.emojiText(e.body), peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
+    slots: { text: e.retracted ? tr("(wiadomość wycofana)") : entryText(e, at), peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
     cls: `msg ${dir}${found ? " found" : ""}${e.encrypted ? " encrypted" : ""}`,
   });
 }
 
 function renderEntries() {
+  if (phone && phone.active()) return phone.renderEntries();
   const p = view.peer;
   $("#view-head").textContent = p ? `${p.name}${view.day ? ` – ${view.day}` : ""}` : "";
-  $("#messages").replaceChildren(...(p ? view.entries.map((e) => entryNode(e, p.name)) : []));
+  $("#messages").replaceChildren(...(p ? view.entries.map((e) => entryNode(e, p, p.name)) : []));
   $("#messages").scrollTop = $("#messages").scrollHeight;
   appWindow.setTitle(p ? tr("Historia - {name}", { name: p.name }) : tr("Historia")).catch(() => {});
-  if (phone) phone.renderEntries();
 }
 
 // ------------------------------------------------------------------ wyszukiwarka
@@ -172,7 +194,7 @@ function renderHits() {
     ? view.hits.length >= 1000 ? tr("Znaleziono: {count} (pierwsze 1000)", { count: view.hits.length })
       : tr("Znaleziono: {count}", { count: view.hits.length })
     : tr("Nie znaleziono");
-  $("#messages").replaceChildren(...view.hits.map((x, i) => entryNode(x.entry, x.name, x.name, i === view.hit)));
+  $("#messages").replaceChildren(...view.hits.map((x, i) => entryNode(x.entry, x, x.name, x.name, i === view.hit)));
   const cur = $("#messages").children[view.hit];
   if (cur) cur.scrollIntoView({ block: "center" });
 }
@@ -201,11 +223,13 @@ $("#refresh").addEventListener("click", async () => {
   }
 });
 
-$("#delete").addEventListener("click", async () => {
-  const p = view.peer;
+$("#delete").addEventListener("click", () => removeHistory(view.day));
+
+/** Usuwa dzień rozmowy, a bez dnia (albo gdy jest jedynym) – całą rozmowę. */
+async function removeHistory(day) {
+  const p = view.peer; // w czasie pytania okno może przejść do innego rozmówcy
   // Dni jeszcze niewczytane – nie wiadomo, czy chodzi o dzień, czy o całą rozmowę.
   if (!p || !view.ready) return;
-  const day = view.day; // w czasie pytania okno może przejść do innego rozmówcy
   const whole = !day || view.days.length === 1;
   const text = whole ? tr("Czy na pewno usunąć całe archiwum rozmów z {name}?", { name: p.name })
     : tr("Czy na pewno usunąć archiwum rozmów z {name} z dnia {day}?", { name: p.name, day });
@@ -225,7 +249,7 @@ $("#delete").addEventListener("click", async () => {
   await loadPeers();
   if (view.peer) pickPeer(view.peer);
   else { view.days = []; view.entries = []; renderDays(); renderEntries(); }
-});
+}
 
 $("#close").addEventListener("click", () => appWindow.close());
 
@@ -245,8 +269,8 @@ Hejka.onTemplates(renderEntries);
 
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R3)
-// Poziom 1: rozmówcy (K2). Poziom 2: rozmowa wybranego dnia z datą w nagłówku – w pasku „Wybierz dzień” (arkusz z datami)
-// i „⋮” z Usuń; te same dane i polecenia co na komputerze.
+// Poziom 1: rozmówcy (K2). Poziom 2: cała rozmowa jako jedna przewijana historia z nagłówkami dat (decyzja P8) –
+// dni doczytują się przy końcach widoku, „Wybierz dzień” przenosi do dnia; „⋮” – usunięcie dnia albo całości.
 function mobileLayout() {
   const M = Hejka.m;
   const mv = M.view();
@@ -256,30 +280,109 @@ function mobileLayout() {
       avatar: p.kind === "room" ? null : p.jid, icon: "archive", open: () => openPeer(p) }),
     empty: { text: tr("Archiwum jest puste") },
   });
-  const dayHead = h("h2", { class: "m-section" });
-  const msgs = $("#messages"); // ta sama lista co na komputerze – renderEntries ją wypełnia
+  const msgs = $("#messages");
   let level = null;
 
+  // Wczytany ciąg dni: `days` od najstarszego; `from` i `to` – ich miejsca w `view.days` (od najnowszego).
+  const hist = { gen: 0, days: [], from: 0, to: -1, busy: false };
+
+  function dayNode(d) {
+    const first = d.entries[0];
+    return h("section", { class: "m-day", dataset: { day: d.day } },
+      h("h2", { class: "m-day-head" }, first ? Hejka.smartDate(first.time) : d.day),
+      ...d.entries.map((e) => entryNode(e, view.peer, view.peer.name)));
+  }
+  /** Dokłada starszy (`older`) albo nowszy dzień; `false` – nie ma czego albo odczyt się nie udał. */
+  async function add(older) {
+    const i = older ? hist.to + 1 : hist.from - 1;
+    const day = view.days[i];
+    if (!day || hist.busy || !view.peer) return false;
+    const gen = hist.gen;
+    hist.busy = true;
+    let entries;
+    try {
+      entries = await invoke("archive_day", { account: view.peer.account, jid: view.peer.jid, day });
+    } catch (e) {
+      if (gen === hist.gen) { hist.busy = false; notice(e); }
+      return false;
+    }
+    if (gen !== hist.gen) return false; // w międzyczasie inny rozmówca albo dzień
+    hist.busy = false;
+    const d = { day, entries };
+    if (older) {
+      // Widoczne wiadomości zostają na miejscu, choć nad nimi przybywa treści.
+      const below = msgs.scrollHeight - msgs.scrollTop;
+      hist.days.unshift(d);
+      hist.to = i;
+      msgs.prepend(dayNode(d));
+      msgs.scrollTop = msgs.scrollHeight - below;
+    } else {
+      hist.days.push(d);
+      hist.from = i;
+      msgs.append(dayNode(d));
+    }
+    return true;
+  }
+  /** Doczytuje, dopóki przy końcu widoku brakuje zapasu treści. */
+  async function fill() {
+    const gen = hist.gen;
+    const spare = () => msgs.clientHeight;
+    while (gen === hist.gen && msgs.scrollTop < spare() && await add(true));
+    while (gen === hist.gen && msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < spare() && await add(false));
+  }
+  async function showDays(i) {
+    const gen = ++hist.gen;
+    Object.assign(hist, { days: [], from: i, to: i - 1, busy: false });
+    view.day = view.days[i] || null;
+    msgs.replaceChildren();
+    if (!await add(true) || gen !== hist.gen) return;
+    // Najnowszy dzień – od końca, wybrany z listy – od początku.
+    msgs.scrollTop = i ? 0 : msgs.scrollHeight;
+    await fill();
+  }
+  /** Dzień na górze widoku – to jego dotyczy „Usuń dzień”. */
+  function visibleDay() {
+    const top = msgs.getBoundingClientRect().top + 1;
+    const el = [...msgs.children].find((x) => x.getBoundingClientRect().bottom > top);
+    return el ? el.dataset.day : view.day;
+  }
+  msgs.addEventListener("scroll", () => {
+    if (!phone.active() || !hist.days.length) return;
+    view.day = visibleDay();
+    fill();
+  }, { passive: true });
+
   function pickDaySheet() {
-    Hejka.popup(view.days.map((d) => ({ label: d, checked: d === view.day, action: () => pickDay(d) })),
+    Hejka.popup(view.days.map((d, i) => ({ label: d, checked: d === view.day, action: () => showDays(i) })),
       0, 0, { head: { name: tr("Wybierz dzień") } });
   }
   async function openPeer(p) {
-    level = mv.push({ title: p.name, body: [dayHead, msgs],
+    level = mv.push({ title: p.name, body: [msgs],
       actions: [{ icon: "history", label: tr("Wybierz dzień"), run: pickDaySheet }],
-      menu: () => [{ label: tr("Usuń historię…"), icon: "delete", danger: true, action: () => $("#delete").click() }],
+      menu: () => [
+        view.day && view.days.length > 1 ? { label: tr("Usuń dzień {day}…", { day: view.day }), icon: "delete", danger: true,
+          action: () => removeHistory(view.day) } : undefined,
+        { label: tr("Usuń historię…"), icon: "delete", danger: true, action: () => removeHistory(null) }],
       onLeave: () => { if (mv.top() !== level) level = null; } }); // po zdjęciu poziomu
     await pickPeer(p);
   }
   phone = {
+    active: M.active,
+    showDays,
     open(p) { mv.reset(); openPeer(p); },
     renderPeers() {
       peers.update(view.peers);
       if (level && !view.peers.some((p) => same(p, view.peer))) mv.reset();
     },
+    /** Szablony skórki albo rozmówca zmienione: te same dni od nowa, w tym samym miejscu. */
     renderEntries() {
-      dayHead.textContent = view.day || "";
-      msgs.scrollTop = msgs.scrollHeight;
+      if (!view.peer || !view.days.length) {
+        hist.gen += 1;
+        Object.assign(hist, { days: [], from: 0, to: -1, busy: false });
+      }
+      const at = msgs.scrollTop;
+      msgs.replaceChildren(...hist.days.map(dayNode));
+      msgs.scrollTop = at;
     },
   };
   mv.push({ title: tr("Historia"), body: [peers.el],

@@ -403,6 +403,23 @@ impl Recent {
             .is_some_and(RecentEntry::clear_unread)
     }
 
+    /// Rozmowa oznaczona jako nieprzeczytana na życzenie: sam znak „nowe”, bez zmyślonej liczby wiadomości.
+    /// Zwraca, czy coś się zmieniło (rozmowy spoza listy i już nieprzeczytane – bez zmian).
+    pub fn mark_unread(&mut self, account: AccountId, peer: &str) -> bool {
+        let Some(e) = self
+            .accounts
+            .get_mut(&account.0)
+            .and_then(|l| l.iter_mut().find(|e| e.jid == peer))
+            .filter(|e| !e.is_unread())
+        else {
+            return false;
+        };
+        e.fresh = true;
+        e.unread_first = e.time;
+        e.unread_last = e.time;
+        true
+    }
+
     /// Wszystkie rozmowy przeczytane (`account` – tylko jednego konta).
     pub fn mark_all_read(&mut self, account: Option<AccountId>) -> bool {
         let mut changed = false;
@@ -568,6 +585,13 @@ mod tests {
         assert_eq!(r.unread(A, "ola@x"), 3);
         assert!(r.mark_read(A, "ola@x"));
         assert!(!r.mark_read(A, "ola@x"));
+        // „Oznacz jako nieprzeczytane”: znak bez liczby, drugi raz i nieznana rozmowa – bez zmian.
+        assert!(r.mark_unread(A, "ola@x"));
+        assert!(!r.mark_unread(A, "ola@x"));
+        assert!(!r.mark_unread(A, "nikt@x"));
+        assert_eq!(r.unread(A, "ola@x"), 0);
+        assert_eq!(r.unread_conversations(), 1);
+        assert!(r.mark_read(A, "ola@x"));
         assert_eq!(r.total_unread(None), 0);
     }
 

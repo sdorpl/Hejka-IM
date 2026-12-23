@@ -854,6 +854,12 @@ impl Model {
         self.read_recent(account, jid);
     }
 
+    /// Rozmowa oznaczona jako nieprzeczytana (menu „Oznacz jako nieprzeczytane”).
+    pub fn mark_unread(&mut self, account: AccountId, jid: &str) {
+        let changed = self.recent.mark_unread(account, jid);
+        self.recent_changed(changed);
+    }
+
     /// Wszystkie rozmowy przeczytane (`account` – tylko jednego konta).
     /// Zwraca rozmowy, które miały nieprzeczytane (do zdarzeń `chat-read` sieci wtyczek).
     pub fn mark_all_read(&mut self, account: Option<AccountId>) -> Vec<(AccountId, String)> {

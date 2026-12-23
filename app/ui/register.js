@@ -147,5 +147,15 @@ async function start(t) {
   }
 }
 
+// Układ telefonu (etap 12d R5): pasek widoku nad dotychczasową treścią; Wstecz z formularza wraca do listy.
+Hejka.m.whenActive(() => {
+  Hejka.m.adopt({ title: tr("Transporty") });
+  Hejka.onBack(() => {
+    if (view.page !== "form" || view.direct || !Hejka.m.active()) return false;
+    show("list");
+    return true;
+  });
+});
+
 listen("service-target", start);
 invoke("service_target", { window: "register" }).then(start).catch(notice);

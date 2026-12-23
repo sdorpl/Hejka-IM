@@ -7,6 +7,7 @@ const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const SLIDERS = ["hue", "saturation", "brightness"];
 const view = { saved: null, draft: null };
+let phone = null;
 
 const clampInt = (v, min, max) => {
   const n = Math.round(Number(v));
@@ -100,6 +101,7 @@ function render() {
     $(`#${k}-val`).textContent = d.colors[k];
   }
   const changed = JSON.stringify(d) !== JSON.stringify(view.saved);
+  if (changed && phone) phone.save();
   $("#ok").disabled = !changed;
   $("#apply").disabled = !changed;
 }
@@ -166,20 +168,21 @@ document.querySelectorAll("#sheets [data-sheet]").forEach((b) => b.addEventListe
 
 async function apply() {
   if (!view.draft) return false;
+  const draft = structuredClone(view.draft); // w czasie zapisu szkic może się dalej zmieniać (telefon)
   try {
     // Reszta wyglądu (wygląd systemowy, Fluent) – świeża z rdzenia, nie z chwili otwarcia okna.
     const fresh = await invoke("settings_get");
     await invoke("settings_update", { patch: { appearance: { ...fresh.appearance,
-      main_style: view.draft.main_style, colors: view.draft.colors, options: view.draft.options,
-      system_frame: !view.draft.frame } } });
-    if (JSON.stringify(view.draft.skin) !== JSON.stringify(view.saved.skin)) {
-      await invoke("skin_options_set", { values: view.draft.skin });
+      main_style: draft.main_style, colors: draft.colors, options: draft.options,
+      system_frame: !draft.frame } } });
+    if (JSON.stringify(draft.skin) !== JSON.stringify(view.saved.skin)) {
+      await invoke("skin_options_set", { values: draft.skin });
     }
     // Zapis wyglądu zdejmuje podgląd w rdzeniu – okno nie musi go cofać.
     clearTimeout(live.timer);
     live.timer = 0;
     live.sent = null;
-    view.saved = structuredClone(view.draft);
+    view.saved = draft;
     render();
     return true;
   } catch (e) {
@@ -194,5 +197,23 @@ $("#ok").addEventListener("click", async () => { if (await apply()) appWindow.cl
 $("#cancel").addEventListener("click", async () => { await dropPreview(); appWindow.close(); });
 // Skórka zmieniona gdzie indziej (Ustawienia, instalator) – blokada kolorystyki mogła się zmienić.
 listen("skin-changed", () => { if (view.draft && JSON.stringify(view.draft) === JSON.stringify(view.saved)) load(); });
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R5)
+// Dotychczasowa treść pod paskiem widoku; zmiany zapisują się od razu, bez OK i Zastosuj (jak w Ustawieniach).
+Hejka.m.whenActive(() => {
+  let timer = 0;
+  let saving = Promise.resolve();
+  const dirty = () => view.draft && JSON.stringify(view.draft) !== JSON.stringify(view.saved);
+  const flush = () => {
+    clearTimeout(timer);
+    timer = 0;
+    // Zapis po zapisie: każdy bierze świeże ustawienia z rdzenia.
+    saving = saving.then(() => (dirty() ? apply() : true));
+    return saving;
+  };
+  phone = { save() { clearTimeout(timer); timer = setTimeout(flush, 300); } };
+  Hejka.m.adopt({ title: tr("Dostosuj wygląd"), onClose: async () => { await flush(); appWindow.close(); } });
+  window.addEventListener("pagehide", () => { if (timer && dirty()) apply(); });
+});
 
 load();

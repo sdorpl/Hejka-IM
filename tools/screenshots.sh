@@ -2626,6 +2626,22 @@ sleep 2
 grep '"event": "emoji-get"' "$out/relay.log" | grep -q '"id": "e1"' || fail "program nie poprosił o obrazek emoji"
 [ -f "$HEJKA_DATA_DIR/emoji/przekaznik/e1" ] || fail "obrazek emoji nie zapisany"
 shot 85d8-kanal-emoji
+click 20 431                     # „☺” – okno emotek: zakładki zestawów sieci za zestawami programu
+sleep 1
+shot 85d9-emotki-zestawy
+click 210 220                    # „Serwer testowy”
+sleep 1.5
+shot 85d9b-emotki-sieci
+$X key Escape
+click 412 19                     # „Historia” – emoji sieci jako obrazki także w archiwum
+wait_window "Historia"
+sleep 1.5
+shot 85d9c-archiwum-emoji
+$X key Escape
+locate "Konferencja Przekaźnik: #c2 – Serwer testowy"
+$X raise "$WID"
+sleep 0.5
+click 450 415                    # pole pisania (fokus)
 $X move $((WX + 300)) $((WY + 150))   # wskaźnik w oknie także po zmniejszeniu – fokus zostaje
 $X resize "$WID" 460 336
 sleep 0.5
@@ -3261,18 +3277,21 @@ echo "Telefon (nowy): Ustawienia → Dźwięki – „Graj” w jednej linii, �
 prog_item 210
 wait_window "Ustawienia"
 wheel 180 400 10                 # pulpit ustawień przewinięty do końca
-click 100 538                    # „Dźwięki”
+click 100 560                    # „Dźwięki”
 sleep 1
 shot w13-ustawienia-dzwieki
+$X key Escape                    # pulpit
+sleep 0.8
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Ustawienia → Proxy – pola ≥ 44 px na resztę wiersza"
 prog_item 210
 wait_window "Ustawienia"
-wheel 180 400 10
-click 100 294                    # „Proxy”
+click 100 423                    # „Proxy”
 sleep 1
 shot w14-ustawienia-proxy
+$X key Escape                    # pulpit
+sleep 0.8
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Dodatki – Wtyczki"
@@ -3569,6 +3588,22 @@ item() { nav menu; sleep 0.8; wheel 180 500 10; click 120 "$1"; }
 python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --message jan@hejka.test "Wpis do archiwum" 2 --stay 6 \
     >"$out/peer-archiwum.log" 2>&1 || true
 sleep 1
+# Starsze dni tej rozmowy (jedna przewijana historia) – dopisane przy wyłączonym programie.
+kill "$pid" 2>/dev/null || true
+wait "$pid" 2>/dev/null || true
+python3 -I - "$HEJKA_DATA_DIR/archive/1" <<'PY'
+import glob, json, sys
+for path in glob.glob(sys.argv[1] + "/*.jsonl"):
+    rows = [json.loads(x) for x in open(path) if x.strip()]
+    if not any(r["body"] == "Wpis do archiwum" for r in rows):
+        continue
+    now = rows[-1]["time"]
+    old = [{**rows[-1], "id": 1000 + d * 100 + i, "time": now - d * 86400 + i * 60, "incoming": i % 2 == 0,
+            "body": f"Dzień {d} temu, wiadomość {i + 1}", "sid": "", "mid": ""}
+           for d in (40, 9, 2, 1) for i in range(14)]
+    with open(path, "w") as f:
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in old + rows)
+PY
 phone_start true false true
 echo "Telefon (układ telefonu, R3): menu – pozycje okien (zrzut pomocniczy)"
 nav menu
@@ -3608,6 +3643,13 @@ shot x04a-ustawienia-skorka-zmieniona
 click 120 140                    # z powrotem „Standardowy”
 sleep 2
 [ "$(skin_now)" = "standard False" ] || fail "powrót skórki na telefonie nie zapisał się: $(skin_now)"
+echo "Telefon (układ telefonu, R5): Dostosuj wygląd – pasek widoku, zapis od razu"
+click 265 432                    # „Dostosuj…”
+wait_window "Dostosuj wygląd"
+sleep 1
+shot x04b-dostosuj-wyglad
+$X key Escape
+wait_window "Ustawienia"
 $X key Escape
 sleep 1
 $X key Escape
@@ -3658,6 +3700,45 @@ sleep 1.5
 shot x12-adhoc
 $X key Escape
 wait_window "Hejka IM"
+echo "Telefon (układ telefonu, R5): Transporty, Import/eksport, Ulubione pokoje"
+item 254                         # „Transporty”
+wait_window "Transport"
+sleep 1
+shot x15-transporty
+$X key Escape
+wait_window "Hejka IM"
+contacts_menu() { nav menu; sleep 0.8; click 180 381; wheel 180 500 10; }
+nav menu
+sleep 0.8
+click 180 381                    # sekcja „Kontakty”
+sleep 0.8
+click 120 587                    # „Pokoje rozmów” – rozwinięcie
+sleep 0.8
+wheel 180 500 2
+shot x16a-menu-pokoje
+click 120 630                    # „Ulubione pokoje…”
+wait_window "Ulubione"
+sleep 1
+shot x18-ulubione
+click 180 640                    # „Dodaj” (akcja główna)
+sleep 1
+shot x18a-ulubione-formularz
+$X type "narada@conference.hejka.test"
+click 320 28                     # „Zapisz” – od razu w ustawieniach
+sleep 1.5
+shot x18b-ulubione-lista
+python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1]))["favorite_rooms"]; sys.exit(0 if [x["room"] for x in r]==["narada@conference.hejka.test"] else 1)' \
+    "$HEJKA_DATA_DIR/settings.json" || fail "ulubiony pokój nie zapisał się od razu"
+$X key Escape
+wait_window "Hejka IM"
+contacts_menu
+shot x16-menu-kontakty
+click 120 546
+wait_window "Import"
+sleep 1
+shot x17-import-eksport
+$X key Escape
+wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R3): Archiwum z arkusza kontaktu – od razu rozmowa, Wstecz do rozmówców"
 nav kontakty
 sleep 0.8
@@ -3669,6 +3750,21 @@ click 180 230                    # szybkie polecenie „Archiwum”
 wait_window "Historia"
 sleep 1.5
 shot x21-archiwum
+wheel 180 400 -10                # w górę – starsze dni dochodzą nad czytanymi
+sleep 1
+wheel 180 400 -10
+sleep 1
+shot x21a-archiwum-starsze
+click 284 28                     # „Wybierz dzień”
+sleep 1
+shot x21b-archiwum-dni
+$X key Escape
+sleep 0.8
+click 332 28                     # „⋮”
+sleep 0.8
+shot x21c-archiwum-menu
+$X key Escape
+sleep 0.8
 $X key Escape                    # Wstecz – do listy rozmówców, okno zostaje
 sleep 1
 shot x22-archiwum-rozmowcy

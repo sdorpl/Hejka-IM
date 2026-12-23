@@ -79,7 +79,8 @@ pub struct Entry {
 pub enum Amend<'a> {
     /// Nowa treść (poprawka).
     Edit(&'a str),
-    /// Wycofanie – treść usunięta.
+    /// Wycofanie – treść usunięta, także z wierszy plików tej samej wiadomości (tuż pod nią, bez
+    /// identyfikatora).
     Retract,
     /// Obrazki doładowane przez sieć wtyczki (od 0.9.11): znaczniki `{image-wait:<nazwa>}` zamienione
     /// według [`crate::media::fill_waiting`]; to nie poprawka – bez znacznika `edited`.
@@ -724,7 +725,24 @@ impl Archive {
             }
             let mut out = Vec::with_capacity(raw.len() + 64);
             let mut found = false;
+            // Wycofana wiadomość, której wiersze plików właśnie mijamy: (czas, nadawca).
+            let mut files_of: Option<(i64, String)> = None;
             for line in raw.split_inclusive(|b| *b == b'\n') {
+                if let Some((time, sender)) = &files_of {
+                    let file = serde_json::from_slice::<Entry>(line).ok().filter(|e| {
+                        e.mid.is_empty()
+                            && (e.time, e.incoming) == (*time, incoming)
+                            && e.sender == *sender
+                            && (e.retracted || crate::media::MediaMark::parse(&e.body).is_some())
+                    });
+                    if let Some(mut e) = file {
+                        e.body.clear();
+                        e.retracted = true;
+                        out.extend(to_line(path, &e)?);
+                        continue;
+                    }
+                    files_of = None;
+                }
                 let entry = finder
                     .find(line)
                     .and_then(|_| serde_json::from_slice::<Entry>(line).ok())
@@ -743,6 +761,7 @@ impl Archive {
                     Amend::Retract => {
                         e.body.clear();
                         e.retracted = true;
+                        files_of = Some((e.time, e.sender.clone()));
                     }
                     Amend::Fill(filled) => {
                         e.body = crate::media::fill_waiting(&e.body, filled);
@@ -1534,6 +1553,30 @@ mod tests {
             .find(|e| e.mid == "o1")
             .unwrap();
         assert!(e.retracted && e.body.is_empty());
+        // Wycofanie wiadomości z kilkoma plikami: jej wiersze pod nią, nie sąsiednie wiadomości.
+        let mark = format!("{{media:{}.png}}", "a".repeat(40));
+        let mut m = msg(Kind::Chat, true, "", "zdjęcia", 700);
+        m.mid = "f1";
+        ar.append(A, "ola@x", m).unwrap();
+        for (incoming, body, time) in [
+            (true, mark.as_str(), 700),
+            (true, mark.as_str(), 700),
+            (true, "zwykła", 700),
+            (true, mark.as_str(), 700),
+        ] {
+            ar.append(A, "ola@x", msg(Kind::Chat, incoming, "", body, time))
+                .unwrap();
+        }
+        assert!(ar.amend(A, "ola@x", true, "f1", Amend::Retract).unwrap());
+        let gone: Vec<_> = ar
+            .messages(A, "ola@x")
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.time == 700)
+            .map(|e| (e.retracted, e.body.is_empty()))
+            .collect();
+        let (yes, no) = ((true, true), (false, false));
+        assert_eq!(gone, [yes, yes, yes, no, no]);
         // Stary wpis bez identyfikatorów: ta sama treść i kierunek w oknie czasu – dubel.
         ar.append(A, "ola@x", msg(Kind::Chat, true, "", "stara", 1000))
             .unwrap();

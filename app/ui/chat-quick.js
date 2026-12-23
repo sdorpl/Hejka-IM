@@ -165,6 +165,11 @@
     if (!phone() && id !== null) draw();
   };
   box.addEventListener("scroll", follow, { passive: true });
+  // Kółko nad paskiem przewija wiadomości pod nim (pasek leży poza `#messages`), także prosi o starsze.
+  host.addEventListener("wheel", (ev) => {
+    box.scrollTop += ev.deltaY;
+    box.dispatchEvent(new WheelEvent("wheel", { deltaY: ev.deltaY }));
+  }, { passive: true });
   window.addEventListener("resize", follow);
   new MutationObserver(follow).observe(box, { childList: true });
 }

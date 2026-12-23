@@ -247,6 +247,12 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   pokazuje tylko odpowiedź na ostatni wybór (rozmówca, dzień, szukany tekst). Po wyborze innego rozmówcy dni
   i wiadomości poprzedniego znikają od razu, a „Usuń” czeka na wczytanie dni. Dzień wczytany w czasie szukania
   nie przykrywa wyników.
+- Telefon (nowy interfejs): zamiast dni – jedna przewijana historia z nagłówkami dat; „Wybierz dzień” przenosi do dnia,
+  „⋮” usuwa dzień widoczny u góry albo całość.
+- Własne emoji sieci wtyczek są obrazkami także tutaj (sieć poznawana po adresie konta – konferencje mają inny adres).
+  Nieznane i niewczytane zostają jako `:nazwa:`.
+- Wycofanie wiadomości z kilkoma plikami czyści też wiersze jej pozostałych plików: nie mają identyfikatora, więc
+  poznaje się je po miejscu (tuż pod nią), nadawcy i czasie.
 - Rozmowa otwarta po raz pierwszy w sesji pokazuje ostatnie wiadomości z archiwum przygaszone (opcja w Rozmowie).
 - **Skorowidz** (`archive-index.json` konta, 2026-12-22): plik rozmowy podzielony na bloki pełnych wierszy (ok. 64 KiB),
   przy każdym liczba wpisów i zakres czasu – bez treści wiadomości. Ostatnie wiadomości, strona, dzień i lista rozmówców
@@ -2238,6 +2244,7 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   Shift+klik – bez). Te same reguły i opcje co menu wiadomości. Miejsce liczone z samej treści (tekst, obrazki), nie
   z wiersza: w skórkach z wierszem na całą szerokość pasek stał daleko od krótkiej wiadomości. Alt+R – pasek przy
   ostatniej odebranej wiadomości: ←/→ przyciski, ↑/↓ wiadomości, Esc wraca do pisania.
+  Kółko nad paskiem przewija wiadomości pod nim (wcześniej nic nie robiło).
 - **„☺+” w każdym dymku (2026-12-23, decyzja użytkownika):** komputer i telefon, wiadomości odebrane i własne, wszędzie,
   gdzie można zareagować (`reactable`). Otwiera okno wyboru. Bez reakcji stoi na końcu treści, z reakcjami – za nimi.
   Na telefonie przyciski reakcji mają 36 px, a pole dotyku „☺+” 44 px. Zastąpił widżet telefonu pod ostatnią odebraną
@@ -2432,6 +2439,8 @@ tam przy otwartej zakładce. Trwałe nieprzeczytane są **ponad AQQ** (z opcją 
   przy zerze); tytuł okna listy „Hejka IM (N)”; podpowiedź zasobnika z liczbą nieprzeczytanych (odmiana:
   1 / 2–4 / 5+) i czerwona kropka na ikonie. Kontrakt skórek: znacznik i slot `unread` (kontakt), znacznik `unread`
   (grupa), części `.unread-count`, `.unread-mark`, `.group-unread`, `.new-messages`.
+- **„Oznacz jako nieprzeczytane”** (menu wiersza w „Powiadomieniach” i „Czaty → Moje”): rozmowa wraca do nieprzeczytanych
+  bez licznika – program nie zna liczby, więc pokazuje „•”. Otwarcie rozmowy zdejmuje znak jak zwykle.
 - **Otwarcie rozmowy z nieprzeczytanymi:** okno dostaje z archiwum tyle wierszy, ile nieprzeczytanych (najwyżej
   500), nie mniej niż „ostatnie N”; przed pierwszą nieprzeczytaną kreska „Nowe wiadomości”, okno przewija się do
   niej. Kreska znika po przejściu do innej zakładki.

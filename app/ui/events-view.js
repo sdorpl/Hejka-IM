@@ -384,7 +384,9 @@
     popup([
       { label: tr("Otwórz"), icon: r.event ? undefined : r.kind === "room" ? "rooms" : "message", bold: true,
         action: () => open(r) },
-      { label: tr("Oznacz jako przeczytane"), disabled: !unread(r), action: () => markRead(r) },
+      unread(r) || r.event ? { label: tr("Oznacz jako przeczytane"), disabled: !unread(r), action: () => markRead(r) }
+        : { label: tr("Oznacz jako nieprzeczytane"),
+          action: () => invoke("unread_mark_unread", { account: r.account, jid: r.jid }).catch(notice) },
       r.event && !isContact(r) ? undefined : { label: tr("Historia"), icon: "history", action: () =>
         invoke("open_archive", { account: r.account, jid: r.jid }).catch(notice) },
       !isContact(r) ? undefined : { label: tr("Wizytówka"), icon: "vcard", action: () =>

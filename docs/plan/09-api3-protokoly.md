@@ -257,8 +257,9 @@ commit w programie, potem w `Hejka-GG`):
        `{emoji:<id>:<nazwa>}` w treści i reakcjach (tylko emoji z pola `emojis` wiadomości), akcja `emoji-set` (zestawy
        w oknie wyboru, z wyszukiwaniem), `emoji-get` → `emoji-image` (pamięć `emoji/<wtyczka>/`, do 4000 plików), pole
        `emoji` podpowiedzi. Kod: `hejka-core/src/emoji.rs`, `hejka-wasm/src/session/emoji.rs`, `app/src/emoji.rs`,
-       `app/ui/emoji.js`. Używa go dodatek Discord (etap 17). ☐ obrazki w archiwum rozmów (dziś `:nazwa:`),
-       ☐ emoji w oknie emotek pola pisania, ☐ prawdziwe konto i telefon.
+       `app/ui/emoji.js`. Używa go dodatek Discord (etap 17). ✅ obrazki w oknie „Historia” (2026-12-23),
+       ✅ zestawy sieci w oknie emotek pola pisania – zakładki za zestawami programu, wstawiają `:nazwa:` (2026-12-23; zrzuty
+       `85d9`–`85d9c`), ☐ prawdziwe konto i telefon.
      - ✅ **Szybkie akcje przy wiadomości** (zlecenie użytkownika 2026-12-22; komputer): po najechaniu pasek z trzema
        reakcjami, „☺+”, „Popraw” i „Wycofaj” (`chat-quick.js`, Lit; część `#msg-quick`). Przy okazji `#last-time` na
        pasku stanu to działający zegar (był czas ostatniej wiadomości).
@@ -275,7 +276,8 @@ commit w programie, potem w `Hejka-GG`):
        (Ctrl+B/I/U/S wstawiają je wokół zaznaczenia), program zamienia je na zakresy (`hejka_core::format`) – tylko
        w sieciach z `formatting`, gdzie indziej treść bez zmian. Okno pokazuje style; poprawka własnej wiadomości
        wraca do pola ze znacznikami. Obrazki zmieniające treść – wiadomość bez stylów (pozycje by się rozjechały).
-       ◐ Archiwum i podgląd poprawionej własnej wiadomości bez stylów; XMPP (XEP-0393/0394) – ☐. Testy
+       Archiwum trzyma sam tekst (bez zmiany formatu);
+       ✅ poprawiona własna wiadomość zachowuje w nim adresy odnośników z napisem (2026-12-23); XMPP (XEP-0393/0394) – ☐. Testy
        `markup_to_spans_and_back`, `styles_from_plugin_are_checked`, `api3_formatting_and_silent_rooms`.
      - ✅ **`silent` w `room-message`** – bez dźwięku, otwierania okna i licznika wzmianek (wyciszony kanał). Test jak wyżej.
      - ✅ **Miejsce poleceń `participant`** (tylko wtyczki sieci) – menu uczestnika na liście konferencji; zdarzenie

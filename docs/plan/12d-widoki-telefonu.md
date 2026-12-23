@@ -9,7 +9,9 @@ Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md`
 
 - ✅ (2026-12-21) Widok Powiadomień w nowym interfejsie według zaakceptowanego projektu: sekcje, filtry-pigułki,
   awatary według ustawień wyglądu, akcje w wierszu, grupa „dostępny”, pusty stan (Lit; zrzuty
-  `telefon-powiadomienia` t30–t34); ☐ telefon; ☐ „Oznacz jako nieprzeczytane” z projektu (potrzebuje rdzenia).
+  `telefon-powiadomienia` t30–t34); ☐ telefon; ✅ „Oznacz jako nieprzeczytane” (2026-12-23,
+  `unread_mark_unread`, `Unread::mark_unread` w `recent.rs` + test): rozmowa wraca do nieprzeczytanych bez zmyślonego
+  licznika („•” zamiast liczby); też w „Czaty → Moje”.
 
 **Decyzje użytkownika 2026-12-16:**
 - Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs
@@ -145,14 +147,18 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   Wstecz ze strony i z rozmowy nie zamyka okna). ✅ Poprawka 2026-12-19: zapis od razu obejmuje też zmiany spoza
   pól `data-setting` (lista skórek, wygląd systemowy, emotikony, dźwięki zdarzeń, urządzenia) – wybrana skórka
   na telefonie nie zmieniała się; po zapisie listy rysowane od nowa (wiersze pamiętały porzucony szkic, więc
-  dotknięcie innej skórki ginęło – także na komputerze po „Zastosuj”); sprawdzane zrzutem x04a. ☐ Archiwum jako jedna przewijana historia z nagłówkami dat
-  (decyzja P8 – teraz dzień po dniu); ☐ emulator.
+  dotknięcie innej skórki ginęło – także na komputerze po „Zastosuj”); sprawdzane zrzutem x04a. ✅ Archiwum jako jedna przewijana historia z nagłówkami dat
+  (decyzja P8, 2026-12-23): dni doczytują się przy końcach widoku bez przesuwania czytanych wierszy, nagłówek dnia zostaje
+  u góry, „Wybierz dzień” przenosi do dnia, „⋮” usuwa widoczny dzień albo całość (zrzuty x21–x21c). Przy okazji: arkusz
+  „Wybierz dzień” znikał zaraz po otwarciu (kliknięcie paska zamykało menu). ☐ emulator.
 - ◐ **R4 – profil:** wizytówka na cały ekran (zakładki jako sekcje, wybór konta przy własnej, „Zapisz” tylko
   przy własnej i „Pobierz dane z serwera” w K0); edytor awatara – pasek widoku z „Ustaw jako awatar” nad
-  dotychczasową treścią. Zrzut x05. ☐ kadrowanie gestem (szczypanie); ☐ emulator.
+  dotychczasową treścią. Zrzut x05. ✅ kadrowanie gestem (szczypanie – etap 12b H); ☐ emulator.
 - ◐ **R5 – narzędzia:** `Hejka.m.adopt` – pasek widoku nad dotychczasową treścią okna (kolumna, stopka zawijana,
   bez „Zamknij”): certyfikat („‹” = Anuluj), Zadania, Konsola XML („Wyczyść” w K0), Usługi („Odśwież” w K0),
-  Ad-Hoc. Zrzuty x10–x12. ☐ import/eksport, ulubione, wygląd, Transporty; ☐ emulator.
+  Ad-Hoc. Zrzuty x10–x12. ✅ 2026-12-23: Import/eksport – trzy sekcje K2, dotknięcie uruchamia; Ulubione pokoje – lista,
+  formularz, zapis od razu, usunięcie z „Cofnij”; Dostosuj wygląd – pod paskiem widoku, zapis od razu bez OK/Zastosuj;
+  Transporty – Wstecz z formularza wraca do listy (zrzuty x04b, x15, x17, x18). ☐ emulator.
 - ◐ **R6 – „Czaty”: Moje | Przeglądaj** (2026-12-17, tylko `touch-modern`): przełącznik nad widokiem „Czaty”.
   „Moje” – pokoje, w których jesteś (`room_list_info.rooms`: konto, adres, nazwa), i ostatnie rozmowy
   (`recent_list`, bez pokoi z pierwszej sekcji) jako listy K2: dotknięcie otwiera (`recent_open`), „⋮” – Opuść

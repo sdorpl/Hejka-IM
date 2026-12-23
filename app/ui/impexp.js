@@ -33,14 +33,15 @@ const TABS = {
   },
 };
 
+let phone = null;
 const view = { tab: "import", picked: 0, accounts: [], net: null };
 
 /** Możliwości zakładki: wbudowane i – dla konta sieci z dodatku – w formacie tej sieci. */
-function options() {
-  const list = TABS[view.tab].options;
-  if (!view.net || !view.net[view.tab]) return list;
+function options(tab = view.tab) {
+  const list = TABS[tab].options;
+  if (!view.net || !view.net[tab]) return list;
   const name = view.net.name;
-  return [...list, view.tab === "import"
+  return [...list, tab === "import"
     ? { id: "network", label: tr("Z pliku sieci {name}", { name }), desc: tr("Lista kontaktów w formacie tej sieci") }
     : { id: "network", label: tr("Do pliku sieci {name}", { name }), desc: tr("Lista kontaktów w formacie tej sieci") }];
 }
@@ -66,6 +67,7 @@ function render() {
     @click=${() => { view.picked = i; render(); if (Hejka.openEvent() === "click") run(); }}
     @dblclick=${() => { if (Hejka.openEvent() === "dblclick") { view.picked = i; run(); } }}
     ><b>${o.label}</b><div class="dim">${o.desc}</div></li>`), $("#options"));
+  if (phone) phone.render();
 }
 
 async function loadAccounts() {
@@ -169,6 +171,25 @@ document.addEventListener("keydown", (ev) => {
   ev.preventDefault();
   render();
 });
+
+// ------------------------------------------------------------------ układ telefonu (etap 12d R5)
+// Jeden poziom: konto (przy kilku), a pod nim wszystkie możliwości w trzech sekcjach – dotknięcie wykonuje.
+Hejka.m.whenActive(() => {
+  const M = Hejka.m;
+  const heads = { import: tr("Import"), export: tr("Eksport"), other: tr("Inne") };
+  const icons = { import: "open", export: "save", other: "edit" };
+  const lists = Object.keys(TABS).map((tab) => [tab, M.list({ label: heads[tab],
+    row: (o) => ({ title: o.label, sub: o.desc, icon: icons[tab], open: () => {
+      view.tab = tab;
+      view.picked = options().findIndex((x) => x.id === o.id);
+      run();
+    } }) })]);
+  phone = { render() { for (const [tab, l] of lists) l.update(options(tab)); } };
+  M.view().push({ title: tr("Import / Eksport kontaktów"),
+    body: [$("#account-row"), ...lists.flatMap(([tab, l]) => [h("h2", { class: "m-section" }, heads[tab]), l.el])] });
+  phone.render();
+});
+
 Hejka.listen("accounts-changed", loadAccounts);
 loadAccounts();
 render();

@@ -3436,7 +3436,8 @@ pub fn chat_correct(
         &jid,
         false,
         &target.ids.mid,
-        Amend::Edit(&shown),
+        // Jak przy zapisie wiersza: adres odnośnika z napisem obok napisu.
+        Amend::Edit(&hejka_core::format::with_links(&shown, &styles)),
     );
     changed_line(&app, account, &jid, line, |l| {
         l.body = shown;

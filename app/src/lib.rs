@@ -542,6 +542,7 @@ pub fn run() {
             recent::recent_list,
             recent::unread_summary,
             recent::unread_mark_read,
+            recent::unread_mark_unread,
             recent::unread_mark_all_read,
             recent::recent_remove,
             recent::recent_clear,
