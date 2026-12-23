@@ -127,7 +127,7 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
 - ✅ **Android – przebudowane menu:** przeniesione do 12b i zrobione tam (B – menu kompaktowe, C – arkusze akcji).
 - ◐ (2026-12-23: `app/src/filetype.rs`, `links::file_arg`, `packaging/linux/hejka-im-mime.xml`, Ustawienia → Powiązania
   → „Pliki dodatków (.hjk)”; ✅ Linux – rejestracja prawdziwymi narzędziami w osobnych katalogach XDG; ✅ Windows –
-  kompilacja; ☐ Windows i paczki rpm/AppImage na żywo; ☐ macOS) **Pliki `.hjk` zawsze otwierane w komunikatorze Hejka IM** (zlecenie użytkownika 2026-12-23; zmienia ✖ z etapu 5):
+  kompilacja; ✅ Android – emulator (adres `content:` otwiera „Instalację dodatku”); ☐ Windows i paczki rpm/AppImage na żywo; ☐ macOS) **Pliki `.hjk` zawsze otwierane w komunikatorze Hejka IM** (zlecenie użytkownika 2026-12-23; zmienia ✖ z etapu 5):
   dwuklik w menedżerze plików otwiera „Instalator dodatków”, także gdy program już działa (jedno uruchomienie, plik
   przekazany działającemu). Jest już `hejka-im paczka.hjk` – brakuje rejestracji typu w systemie:
   - Linux: typ MIME `application/x-hejka-addon` (`shared-mime-info`, rozpoznanie po rozszerzeniu, bo treść to ZIP),
