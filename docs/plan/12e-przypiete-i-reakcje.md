@@ -28,13 +28,15 @@ Makieta (klikalna, komputer i telefon): `docs/projekt/przypiete-i-reakcje.html`.
 
 - ✅ R1 Komputer: pasek `chat-quick.js` z pięcioma reakcjami przy samej treści wiadomości, także w skórkach z wierszem na
   całą szerokość; bez miejsca – nad prawym rogiem. „Popraw” i „Wycofaj” zostają przy własnych wiadomościach.
-- ✅ R2 Nowy interfejs telefonu: widżet pod ostatnią odebraną wiadomością (najczęstsza reakcja, „☺” rozwija resztę), pola
-  44 px; starsze – dotychczasowy arkusz.
+- ✖ R2 Nowy interfejs telefonu: widżet pod ostatnią odebraną wiadomością – był w 0.9.24, usunięty na zlecenie
+  użytkownika 2026-12-23; zastąpił go R5.
 - ✅ R3 Klawiatura: Alt+R – pasek przy ostatniej odebranej, strzałki, Enter, Esc.
 - ✅ R4 Tylko tam, gdzie reakcje działają (`reactable`).
+- ✅ R5 „☺+” zawsze widoczne w każdym dymku (komputer i telefon), większe; na telefonie większe też same reakcje
+  (zlecenie użytkownika 2026-12-23). ☐ Sprawdzenie na telefonie.
 
 **Zostało**
 
 - ☐ Reakcje w pokojach XMPP (XEP-0444 w MUC).
-- ◐ Sprawdzenie na telefonie i z prawdziwym kontem Discord: ✅ „Przypnij” w menu kanału, widżet reakcji widoczny;
+- ◐ Sprawdzenie na telefonie i z prawdziwym kontem Discord: ✅ „Przypnij” w menu kanału, widżet reakcji widoczny (usunięty, R5);
   ☐ samo przypięcie, grupa „Przypięte”, wysłanie reakcji.

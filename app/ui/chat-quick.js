@@ -1,8 +1,7 @@
-// Szybkie akcje wiadomości. Komputer: pasek przy treści wiadomości pod kursorem (albo wybranej klawiaturą, Alt+R) –
-// pięć najczęstszych reakcji, „☺+”, „Popraw” i „Wycofaj” (te same reguły co menu wiadomości, `chat.js`). Nowy
-// interfejs telefonu: mały widżet pod ostatnią odebraną wiadomością (najczęstsza reakcja i „☺”, które rozwija
-// resztę); starsze wiadomości mają arkusz. Jeden element poza wierszami, więc przerysowanie rozmowy i szablony
-// skórek go nie ruszają.
+// Szybkie akcje wiadomości, tylko komputer: pasek przy treści wiadomości pod kursorem (albo wybranej klawiaturą, Alt+R) –
+// pięć najczęstszych reakcji, „☺+”, „Popraw” i „Wycofaj” (te same reguły co menu wiadomości, `chat.js`). Na
+// telefonie wystarcza „☺+” w dymku i arkusz wiadomości. Jeden element poza wierszami, więc przerysowanie rozmowy
+// i szablony skórek go nie ruszają.
 "use strict";
 
 {
@@ -12,16 +11,13 @@
   let id = null; // `data-line` wiadomości z paskiem
   let emoji = []; // stałe, dopóki pasek stoi przy tej samej wiadomości – przyciski nie uciekają spod kursora
   let keys = false; // pasek otwarty klawiaturą – ruch myszy nad rozmową go nie przenosi
-  let wide = false; // telefon: rozwinięte wszystkie reakcje
   const phone = () => document.documentElement.classList.contains("mobile");
-  const widget = () => phone() && Hejka.touch.modern();
   const rowOf = (x) => box.querySelector(`[data-line="${CSS.escape(String(x))}"]`);
 
   const hide = () => {
     const back = host.contains(document.activeElement);
     id = null;
     keys = false;
-    wide = false;
     host.hidden = true;
     if (back && !phone()) $("#input")?.focus();
   };
@@ -51,7 +47,7 @@
       right = Math.max(right, b.right);
     }
     if (right <= left) return { left: r.left, right: r.right, top: r.top };
-    const edited = row.matches(".edited:not(.retracted)") && !row.querySelector(".msg-reactions");
+    const edited = row.matches(".edited:not(.retracted)") && !row.querySelector(".msg-reactions:not(.add-only)");
     return { left, right: right + 8 + (edited ? EDITED_WIDTH : 0), top: body.getBoundingClientRect().top - 3 };
   }
 
@@ -78,10 +74,10 @@
   }
 
   /** Przyciski reakcji wiadomości `l`. */
-  const reactions = (c, l, list, after) => Lit.repeat(list, (r) => r, (r) => {
+  const reactions = (c, l, list) => Lit.repeat(list, (r) => r, (r) => {
     const on = (l.my_reactions || []).includes(r);
     return Lit.html`<button type="button" class=${on ? "mine" : ""} aria-pressed=${String(on)}
-      title=${on ? tr("Wycofaj reakcję") : tr("Dodaj reakcję")} @click=${() => { react(c, l, r); after?.(); }}>${reactionLabel(c, r)}</button>`;
+      title=${on ? tr("Wycofaj reakcję") : tr("Dodaj reakcję")} @click=${() => react(c, l, r)}>${reactionLabel(c, r)}</button>`;
   });
 
   function draw() {
@@ -111,37 +107,6 @@
     const found = lineOf(row);
     emoji = found ? frequentReactions(found.c, 5) : [];
     draw();
-  }
-
-  // ---------------------------------------------------------------- telefon
-
-  /** Widżet pod ostatnią odebraną wiadomością – w treści rozmowy, więc przewija się z nią i niczego nie zasłania. */
-  function drawPhone() {
-    const c = current();
-    const l = c && [...c.lines].reverse().find((x) => x.incoming && reactable(c, x) && rowOf(x.id));
-    if (!l) {
-      host.remove();
-      return hide();
-    }
-    const now = `${key(c)}|${l.id}`;
-    if (now !== id) {
-      id = now;
-      wide = false;
-      emoji = frequentReactions(c, 5);
-    }
-    const again = () => { wide = false; drawPhone(); };
-    Lit.render(Lit.html`${reactions(c, l, wide ? emoji : emoji.slice(0, 1), again)}${wide
-      ? Lit.html`<button type="button" title=${tr("Inna reakcja")} aria-label=${tr("Inna reakcja")}
-          @click=${() => { again(); pickReaction(c, l); }}>☺+</button>`
-      : Lit.html`<button type="button" title=${tr("Więcej reakcji")} aria-label=${tr("Więcej reakcji")} aria-expanded="false"
-          @click=${() => { wide = true; drawPhone(); }}>☺</button>`}`, host);
-    host.hidden = false;
-    const row = rowOf(l.id);
-    if (row.nextElementSibling === host) return;
-    const end = stickToEnd;
-    row.after(host);
-    host.style.top = host.style.left = "";
-    if (end) scrollToEnd();
   }
 
   // ---------------------------------------------------------------- komputer: mysz i klawiatura
@@ -197,12 +162,9 @@
 
   // Przewinięcie i przerysowanie rozmowy (reakcja, poprawka, nowa wiadomość): pasek idzie za wiadomością.
   const follow = () => {
-    if (widget()) return drawPhone();
-    if (phone()) return;
-    if (id !== null) draw();
+    if (!phone() && id !== null) draw();
   };
-  box.addEventListener("scroll", () => { if (!phone()) follow(); }, { passive: true });
+  box.addEventListener("scroll", follow, { passive: true });
   window.addEventListener("resize", follow);
   new MutationObserver(follow).observe(box, { childList: true });
-  follow();
 }

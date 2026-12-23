@@ -223,22 +223,24 @@ function quoteNode(c, line) {
   }, `${who}: ${text}`);
 }
 
-/** Reakcje pod wiadomością: rozmówcy i własne (własne – zaznaczone; kliknięcie wycofuje). */
+/** Reakcje pod wiadomością: rozmówcy i własne (własne – zaznaczone; kliknięcie wycofuje). „☺+” stoi w każdym dymku,
+ *  na który można zareagować; bez reakcji – na końcu treści (klasa `add-only`), żeby nie dokładać wiersza. */
 function reactionsNode(c, line) {
   const all = [...(line.their_reactions || []), ...(line.my_reactions || [])];
-  if (!all.length) return null;
+  const can = reactable(c, line);
+  if (!all.length && !can) return null;
   const counts = new Map();
   for (const r of all) counts.set(r, (counts.get(r) || 0) + 1);
   const mine = new Set(line.my_reactions || []);
-  const can = reactable(c, line);
-  return h("div", { class: "msg-reactions" }, [...counts].map(([r, n]) => h("button", {
+  return h("div", { class: `msg-reactions${all.length ? "" : " add-only"}` }, [...counts].map(([r, n]) => h("button", {
     type: "button", class: mine.has(r) ? "mine" : "", disabled: !can,
     title: mine.has(r) ? tr("Wycofaj reakcję") : tr("Dodaj reakcję"),
     onclick: () => react(c, line, r),
   }, reactionLabel(c, r), n > 1 ? ` ${n}` : null)),
-  // Szybkie dodanie innej reakcji (wzór: Discord) – okno wyboru.
-  can ? h("button", { type: "button", class: "react-add", title: tr("Dodaj reakcję"),
-    onclick: () => pickReaction(c, line) }, "☺+") : null);
+  // Szybkie dodanie innej reakcji (wzór: Discord) – okno wyboru. Znak „☺+” jest z arkusza: nie trafia do
+  // kopiowanego tekstu ani do wyszukiwania w rozmowie.
+  can ? h("button", { type: "button", class: "react-add", title: tr("Dodaj reakcję"), "aria-label": tr("Dodaj reakcję"),
+    onclick: () => pickReaction(c, line) }) : null);
 }
 
 /** Reakcja do pokazania: emoji sieci wtyczki – obrazek, reszta – tekst. */

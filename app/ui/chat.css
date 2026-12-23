@@ -555,7 +555,13 @@ html:not(.mobile) .ctx-badge { min-width: 16px; height: 16px; font-size: 10px; }
 .suggest-item { display: flex; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .suggest-item.selected, .suggest-item:hover { background: var(--hk-hover); }
 .suggest-desc { font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.msg-reactions button.react-add { color: var(--hk-dim); }
+/* „☺+” w każdym dymku; znak z arkusza, więc nie ma go w kopiowanym tekście. Bez reakcji stoi na końcu treści. */
+.msg-reactions button { min-height: 24px; }
+.msg-reactions img.net-emoji { vertical-align: middle; }
+.msg-reactions button.react-add { min-width: 34px; color: var(--hk-muted); font-size: 15px; line-height: 1; }
+.msg-reactions button.react-add::before { content: "☺+"; }
+.msg-reactions button.react-add:hover { color: var(--hk-fg); }
+.msg-reactions.add-only { display: inline-flex; margin: 0 0 0 6px; vertical-align: middle; }
 .msg-reactions button:disabled { cursor: default; }
 /* Szybkie akcje wiadomości pod kursorem – tylko komputer (chat-quick.js). */
 #msg-quick { position: fixed; z-index: 5; display: flex; gap: 1px; padding: 1px; border: 1px solid var(--hk-card-border);

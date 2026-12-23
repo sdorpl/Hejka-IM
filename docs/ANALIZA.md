@@ -2205,8 +2205,11 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   kursorem – pięć najczęstszych reakcji, „☺+” (okno wyboru), „Popraw” (ostatnia własna) i „Wycofaj” (własne; z pytaniem,
   Shift+klik – bez). Te same reguły i opcje co menu wiadomości. Miejsce liczone z samej treści (tekst, obrazki), nie
   z wiersza: w skórkach z wierszem na całą szerokość pasek stał daleko od krótkiej wiadomości. Alt+R – pasek przy
-  ostatniej odebranej wiadomości: ←/→ przyciski, ↑/↓ wiadomości, Esc wraca do pisania. Nowy interfejs telefonu: mały
-  widżet pod ostatnią odebraną wiadomością, w treści rozmowy (niczego nie zasłania); starsze mają arkusz wiadomości.
+  ostatniej odebranej wiadomości: ←/→ przyciski, ↑/↓ wiadomości, Esc wraca do pisania.
+- **„☺+” w każdym dymku (2026-12-23, decyzja użytkownika):** komputer i telefon, wiadomości odebrane i własne, wszędzie,
+  gdzie można zareagować (`reactable`). Otwiera okno wyboru. Bez reakcji stoi na końcu treści, z reakcjami – za nimi.
+  Na telefonie przyciski reakcji mają 36 px, a pole dotyku „☺+” 44 px. Zastąpił widżet telefonu pod ostatnią odebraną
+  wiadomością (tylko 0.9.24). Znak rysuje arkusz, więc nie trafia do kopiowanego tekstu ani do wyszukiwania.
 - **Zegar na pasku stanu rozmowy (2026-12-22):** bieżąca godzina co sekundę, w podpowiedzi data i czas ostatniej
   wiadomości. Wcześniej stał tam sam czas ostatniej wiadomości – wyglądał jak zatrzymany zegar.
 - Wyłączone rozszerzenie: poprawka i wycofanie od rozmówcy przychodzą jak zwykła wiadomość (z jego treścią
