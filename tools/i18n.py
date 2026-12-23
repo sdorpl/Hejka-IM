@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "app/ui"
 LANG = ROOT / "app/lang"
+# Szablony wbudowane i skórek dołączonych do programu; tekst wokół znaczników {{…}} to osobne klucze.
+TEMPLATES = [*sorted((UI / "templates").glob("*.html")), *sorted((ROOT / "docs/przyklady").glob("*/szablony/*.html"))]
 RUST = [ROOT / "app/src", *sorted((ROOT / "crates").glob("*/src"))]
 ATTRIBUTES = {"title", "placeholder", "aria-label", "alt"}  # ta sama lista w app/ui/i18n.js
 POLISH = re.compile("[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]")
@@ -82,10 +84,10 @@ def rust_files():
 def collect():
     """Teksty programu w kolejności plików: klucz → True, gdy to odmiana przez liczby."""
     found = {}
-    for f in sorted(UI.glob("*.html")):
+    for f in [*sorted(UI.glob("*.html")), *TEMPLATES]:
         page = Page()
         page.feed(f.read_text(encoding="utf-8"))
-        for t in page.texts:
+        for t in (" ".join(p.split()) for x in page.texts for p in re.split(r"\{\{.*?\}\}", x)):
             if re.search(r"[^\W\d_]{2}", t):
                 found.setdefault(t, False)
     for files, strip, call, plural in ((js_files(), strip_js, JS_CALL, JS_PLURAL),

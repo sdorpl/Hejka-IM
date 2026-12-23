@@ -1037,8 +1037,9 @@ const Hejka = (() => {
   const tpl = { skin: {}, builtin: {} };
   const templateListeners = [];
 
-  function piecesText(pieces, values) {
-    return pieces.map((p) => (typeof p === "string" ? p : String(values[p.m] ?? ""))).join("");
+  /** `text` – kawałki stałe to tekst dla użytkownika (tłumaczony), nie klasa ani inny atrybut. */
+  function piecesText(pieces, values, text) {
+    return pieces.map((p) => (typeof p !== "string" ? String(values[p.m] ?? "") : text ? I18n.trHtml(p) : p)).join("");
   }
 
   function slotNodes(v) {
@@ -1049,9 +1050,9 @@ const Hejka = (() => {
 
   function buildTree(node, ctx) {
     if (node.s !== undefined) return slotNodes(ctx.slots[node.s]);
-    if (node.t !== undefined) return [document.createTextNode(piecesText(node.t, ctx.values))];
+    if (node.t !== undefined) return [document.createTextNode(piecesText(node.t, ctx.values, true))];
     const el = document.createElement(node.e);
-    for (const [name, pieces] of node.a || []) el.setAttribute(name, piecesText(pieces, ctx.values));
+    for (const [name, pieces] of node.a || []) el.setAttribute(name, piecesText(pieces, ctx.values, I18n.ATTRIBUTES.includes(name)));
     const action = el.getAttribute("data-hk-action");
     if (action && ctx.actions[action]) {
       el.addEventListener("click", (ev) => { ev.stopPropagation(); ctx.actions[action](ev); });
