@@ -72,3 +72,16 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ Awatar, który nie dotarł: program prosi o niego ponownie po 15 minutach, a nie dopiero po uruchomieniu od nowa
   (dodatek Discord 1.28.0 ponawia pobieranie sam).
 - ☐ Odnośnik z napisem jako klikalny napis – dziś „napis: adres” (dodatek 1.28.0); wymaga formatowania w programie.
+
+## Dotyk i menu po przytrzymaniu (2026-12-23)
+
+- ✅ Menu po przytrzymaniu (na komputerze prawy przycisk) w szufladzie i kolumnie: kanał i wątek (Otwórz, Kopiuj, polecenia
+  dodatku sieci, a w otwartym także Przeczytane i wyjście), serwer na szynie (nieprzeczytane kanały, zwijanie kategorii), wiersz wspólnej
+  listy. Widoki dodatków: przytrzymanie wiersza otwiera jego menu.
+- ✅ Szuflada i panel uczestników otwierają się także ze środka wiadomości; w prawo na wierszu, na który można odpowiedzieć,
+  zostaje odpowiedź. Galerie i bloki przewijane w bok nie uruchamiają gestów.
+- ✅ Drgnięcie palca w pionie na początku ruchu nie blokuje szuflady (oś z 6 px, nie z pierwszej próbki).
+- ✅ Odpowiedź (gest i menu) także na wiadomość z historii, która ma identyfikator.
+- ✅ Kanał otwarty bez nowych wiadomości sam wczytuje ostatnią stronę historii.
+- ☐ Polecenia dodatku w menu serwera na szynie – nowe miejsce poleceń w API (decyzja użytkownika).
+- ☐ Podgląd obrazka: powiększanie dwoma palcami i zamykanie ruchem w dół.

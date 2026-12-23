@@ -142,6 +142,25 @@ function openRow(r) {
   invoke("recent_open", { account: r.account, jid: r.jid, room: r.room }).catch(notice);
 }
 
+/** Przytrzymanie wiersza wspólnej listy: kanał – jak w drzewie, rozmowa – otwarcie, przeczytane, karta i lista. */
+function rowMenu(r, ev) {
+  if (r.node) return nodeMenu(r.account, r.node, ev, r.sub);
+  ev.preventDefault();
+  const at = { account: r.account, jid: r.jid };
+  Hejka.popup([
+    { label: tr("Otwórz"), icon: "open", quick: true, action: () => openRow(r) },
+    r.unread || r.fresh ? { label: tr("Oznacz jako przeczytane"), icon: "message", quick: true, quickLabel: tr("Przeczytane"),
+      action: () => invoke("chat_read", at).catch(notice) } : undefined,
+    { label: tr("Kopiuj adres"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
+      action: () => navigator.clipboard.writeText(r.jid).catch(() => {}) },
+    null,
+    r.chat ? { label: r.room ? tr("Opuść pokój") : tr("Zamknij kartę"), icon: r.room ? "quit" : "close", danger: r.room,
+      action: () => closeTab(r.chat) } : undefined,
+    r.room ? undefined : { label: tr("Usuń z ostatnich"), icon: "delete",
+      action: () => invoke("recent_remove", at).catch(notice) },
+  ].filter((x) => x !== undefined), ev.clientX, ev.clientY, { head: { jid: r.room ? "" : r.jid, name: r.name, sub: r.sub } });
+}
+
 async function drawerNewChat() {
   showContext(false);
   const accounts = Object.entries(view.ownJids).map(([id, jid]) => ({ id: Number(id), jid }));
@@ -191,7 +210,8 @@ function renderDrawer() {
     $("#context").classList.toggle("with-rail", rail !== null);
     draw(rail || nothing, $("#context-rail"));
     const row = (r) => html`<button type="button" title=${r.jid}
-      class=${`ctx-item${r.active ? " active" : ""}${r.unread || r.fresh ? " unread" : ""}`} @click=${() => openRow(r)}>${
+      class=${`ctx-item${r.active ? " active" : ""}${r.unread || r.fresh ? " unread" : ""}`}
+      @contextmenu=${(ev) => rowMenu(r, ev)} @click=${() => openRow(r)}>${
       r.room ? html`<span class="ctx-hash" aria-hidden="true">#</span>` : dotView(r.availability, r.jid)}<span
       class="ctx-name">${r.name}<span class="ctx-sub">${r.sub}</span></span>${r.mention && r.unread
         ? html`<span class="ctx-badge mention" title=${tr("Wzmianki")}>@${r.unread}</span>`

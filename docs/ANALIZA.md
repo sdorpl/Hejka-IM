@@ -134,6 +134,12 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   `DRAWER_CHANNELS`). Szyna jest tylko przy koncie z drzewem kanałów: „Wszystkie rozmowy”, kreska i przestrzenie. Z kanału
   szuflada otwiera się na drzewie jego przestrzeni, z innych rozmów – na wspólnej liście. „☰” ma licznik nowych
   w pozostałych rozmowach (kropka – nowe w pokojach bez wzmianki). Stary interfejs telefonu i komputer – bez zmian.
+- **Dotyk rozmowy (od 2026-12-23):** szuflada i panel uczestników otwierają się też spoza pasa krawędzi (`drawer`, opcja
+  `anywhere`), chyba że wiersz ma odpowiedź gestem w tę stronę albo element przewija się w bok (`data-hk-sideways`). Oś ruchu
+  wybierana po 6 px; próg jest też dla pustego `pointerType` (dotyk bez rodzaju narzędzia, `adb input`) – bez niego
+  @use-gesture nie wybiera osi. Odpowiedź działa na wiersze historii z identyfikatorem. Pusty kanał sieci po 1,2 s sam prosi
+  o stronę historii (`fillEmpty`). Przytrzymanie kanału, serwera i wiersza listy otwiera menu (`nodeMenu`, `spaceMenu`,
+  `rowMenu`); polecenia wtyczki miejsca `chat` dostają `jid` wskazanego kanału, także nieotwartego.
 - **Telefon (B):** nagłówek zastępuje pasek widoku okna listy (`#views[data-top=chat]`), z „‹” (Wstecz – najpierw
   warstwy rozmowy) i – przy kilku rozmowach albo w pokoju – „☰”; w nagłówku tylko Uczestnicy / Wizytówka i „⋯”
   (arkusz od dołu), pozostałe polecenia w „⋯” i menu pokoju. **Szuflada rozmów** (`#context`): szyna kont, gdy

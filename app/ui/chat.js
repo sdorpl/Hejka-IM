@@ -293,7 +293,6 @@ async function retractLine(c, line, sure = false) {
 function lineMenu(c, line, ev) {
   if (line.system) return;
   ev.preventDefault();
-  const live = !line.history && !line.retracted;
   // Szybkie reakcje (wzór: Discord): rząd najczęściej używanych emoji nad pozycjami menu (komputer i telefon),
   // na końcu „☺+” – okno wyboru z wyszukiwaniem (także `:nazwa:` własnego emoji serwera sieci wtyczki).
   const reactions = [...frequentReactions(c, 5).map((r) => ({
@@ -301,7 +300,7 @@ function lineMenu(c, line, ev) {
   })), { label: "☺+", title: tr("Inna reakcja"), action: () => pickReaction(c, line) }];
   const other = { label: tr("Inna reakcja…"), action: () => pickReaction(c, line) };
   const items = [
-    chatOpt("replies", c) && live ? { label: tr("Odpowiedz"), icon: "message", quick: true,
+    canReply(c, line) ? { label: tr("Odpowiedz"), icon: "message", quick: true,
       action: () => startCompose(c, line, "reply") } : undefined,
     canCorrect(c, line)
       ? { label: tr("Popraw"), icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
@@ -354,6 +353,7 @@ const hasOlder = (c) => Boolean(c && Hejka.hasFeature(c.room ? Hejka.roomProtoco
 function forgetOlder(c) {
   older.delete(key(c));
   netDone.delete(key(c));
+  filled.delete(key(c));
 }
 
 /** Pasek nad najstarszym wierszem: wczytywanie, początek rozmowy, błąd z ponowieniem. */
@@ -417,6 +417,23 @@ async function loadOlder(c, again) {
   stickToEnd = false;
   box.scrollTop = box.scrollHeight - fromEnd;
 }
+/** Kanał sieci otwarty bez wierszy (nic nowego od ostatniego razu): ostatnia strona historii od razu, bez ciągnięcia
+ *  w dół. Chwila zwłoki – wiadomości z samego wejścia do kanału mają pierwszeństwo; raz na otwarcie karty. */
+const filled = new Set();
+function fillEmpty() {
+  const c = current();
+  if (!c) return;
+  const k = key(c);
+  const empty = (x) => hasOlder(x) && (!x.room || x.room.joined) && !x.lines.some((l) => !l.system) && !older.has(key(x));
+  if (filled.has(k) || !empty(c)) return;
+  filled.add(k);
+  setTimeout(async () => {
+    const now = current();
+    if (!now || key(now) !== k || !empty(now)) { filled.delete(k); return; }
+    await loadOlder(now);
+    if (key(current() || {}) === k) scrollToEnd();
+  }, 1200);
+}
 {
   const box = $("#messages");
   const top = () => { const c = current(); if (c && box.scrollTop < 40) loadOlder(c); };
@@ -452,11 +469,13 @@ function lineOf(el) {
   const l = c && c.lines.find((x) => String(x.id) === el.dataset.line);
   return c && l ? { c, l } : null;
 }
-const canReply = (c, l) => chatOpt("replies", c) && !l.system && !l.history && !l.retracted;
+// Wiersz z historii – gdy ma identyfikator (jak reakcje): w kanale sieci prawie wszystko to historia.
+const canReply = (c, l) => chatOpt("replies", c) && !l.system && (!l.history || !!l.has_id) && !l.retracted;
 
 // Wiadomość w prawo – odpowiedź z cytatem (odpowiednik: „Odpowiedz” w arkuszu wiadomości).
 Hejka.touch.swipe($("#messages"), {
   item: "[data-line]",
+  through: true,
   enabled: (el) => { const x = lineOf(el); return Boolean(x && canReply(x.c, x.l)); },
   right: { label: tr("Odpowiedz"), icon: "message", run: (el) => {
     const x = lineOf(el);
@@ -839,6 +858,7 @@ function galleryNode(items) {
 /** Przesunięcie palcem w bok po `el` (co najmniej 40 px): `fn(-1)` – poprzedni, `fn(1)` – następny. */
 function swipe(el, fn) {
   let x0 = null;
+  el.dataset.hkSideways = ""; // bez odpowiedzi i szuflad z tego samego ruchu (common.js)
   el.addEventListener("touchstart", (ev) => { x0 = ev.touches.length === 1 ? ev.touches[0].clientX : null; }, { passive: true });
   el.addEventListener("touchend", (ev) => {
     if (x0 === null) return;
@@ -1595,6 +1615,7 @@ function renderStranger() {
 }
 
 function renderRoom() {
+  fillEmpty();
   const c = current();
   const room = c && c.room;
   $("#room-head").hidden = !room;
@@ -2361,6 +2382,7 @@ function treeRail(account, { kids, roots }, space, pick) {
     const unread = sum(sp, (x) => (x.muted ? 0 : x.unread));
     const av = spaceImage(account, sp);
     return html`<button type="button" class=${`rail-item${sp === space ? " active" : ""}${unread ? " unread" : ""}`} title=${sp.name}
+      @contextmenu=${(ev) => spaceMenu(account, kids, sp, ev, pick)}
       @click=${() => pick(sp)}><span class="rail-name">${[...sp.name].slice(0, 2).join("")}</span><span
       class="rail-av image-over avatar-img empty" aria-hidden="true"
       ${Lit.ref((el) => { if (el && el.dataset.avatarJid !== av) Hejka.fillAvatar(el, av); })}></span>${badge(mentions)}</button>`;
@@ -2386,6 +2408,52 @@ function treeRail(account, { kids, roots }, space, pick) {
   };
   return Lit.repeat(roots.filter((n) => n.kind === "space" || n.kind === "folder"), (n) => n.id,
     (n) => (n.kind === "folder" ? railFolder(n) : railItem(n)));
+}
+
+/** Menu kanału albo wątku drzewa (przytrzymanie, prawy przycisk): także kanału nieotwartego. Pod pozycjami programu –
+ *  polecenia wtyczki sieci z miejsca „chat” dla tego kanału. */
+function nodeMenu(account, n, ev, sub = "") {
+  if (!n.kind || n.kind === "voice") return;
+  ev.preventDefault();
+  const jid = nodeRoom(account, n);
+  const open = view.chats.find((x) => x.account === account && x.jid === jid);
+  const c = open || { account, jid, name: n.name, room: {} };
+  const own = pluginCommands.filter((x) => x.place === "chat" && x.domain && forChat(x, c));
+  const items = [
+    { label: tr("Otwórz"), icon: "open", quick: true, action: () => enterNode(account, n) },
+    // Odczyt trafia do wtyczki tylko z otwartego kanału; nieotwarty oznacza polecenie wtyczki (własne pozycje niżej).
+    open && (n.unread || n.mentions) ? { label: tr("Oznacz jako przeczytane"), icon: "message", quick: true, quickLabel: tr("Przeczytane"),
+      action: () => invoke("chat_read", { account, jid }).catch(notice) } : undefined,
+    { label: tr("Kopiuj nazwę"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
+      action: () => navigator.clipboard.writeText(n.name).catch(() => {}) },
+    ...(own.length ? [null, ...pluginMenuItems(own, { chat: { account, jid } })] : []),
+    ...(open ? [null, { label: tr("Opuść konferencję"), icon: "quit", danger: true, action: () => closeTab(open) }] : []),
+  ].filter((x) => x !== undefined);
+  popup(items, ev.clientX, ev.clientY, { head: { name: n.name, sub } });
+}
+
+/** Menu przestrzeni (serwera) na szynie: nowe kanały i zwijanie kategorii. */
+function spaceMenu(account, kids, sp, ev, pick) {
+  ev.preventDefault();
+  const channels = [];
+  const walk = (id) => { for (const n of kids.get(id) || []) { if (n.kind === "channel" || n.kind === "thread") channels.push(n); walk(n.id); } };
+  walk(sp.id);
+  const fresh = channels.filter((n) => n.mentions || (n.unread && !n.muted)).sort((a, b) => b.mentions - a.mentions);
+  const cats = (kids.get(sp.id) || []).filter((n) => n.kind === "category");
+  const fold = (on) => {
+    for (const n of cats) { if (on) foldedCats.add(`${account}|${n.id}`); else foldedCats.delete(`${account}|${n.id}`); }
+    treeFolds += 1;
+    pick(sp);
+  };
+  popup([
+    { label: tr("Pokaż kanały"), icon: "rooms", quick: true, quickLabel: tr("Kanały"), action: () => pick(sp) },
+    { label: tr("Kopiuj nazwę"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
+      action: () => navigator.clipboard.writeText(sp.name).catch(() => {}) },
+    ...(fresh.length ? [null, { label: tr("Nieprzeczytane kanały ({n})", { n: fresh.length }), icon: "message",
+      sub: fresh.slice(0, 20).map((n) => ({ label: n.mentions ? `${n.name} (@${n.mentions})` : n.name, action: () => enterNode(account, n) })) }] : []),
+    ...(cats.length ? [null, { label: tr("Zwiń wszystkie kategorie"), icon: "up", action: () => fold(true) },
+      { label: tr("Rozwiń wszystkie kategorie"), icon: "down", action: () => fold(false) }] : []),
+  ], ev.clientX, ev.clientY, { head: { name: sp.name } });
 }
 
 /** Wejście do kanału albo wątku drzewa: otwarta karta albo dołączenie. */
@@ -2416,7 +2484,8 @@ function renderTree(account, tree, mobile, givenRail) {
     const active = c && c.account === account && c.jid === nodeRoom(account, n);
     return html`<button type="button" ?disabled=${n.kind === "voice"}
       class=${`ctx-item ${n.kind}${active ? " active" : ""}${n.unread && !n.muted ? " unread" : ""}${n.muted ? " muted" : ""}`}
-      title=${n.kind === "voice" ? tr("{name} – kanał głosowy", { name: n.name }) : n.name} @click=${() => enterNode(account, n)}><span class="ctx-hash"
+      title=${n.kind === "voice" ? tr("{name} – kanał głosowy", { name: n.name }) : n.name} @contextmenu=${(ev) => nodeMenu(account, n, ev, space ? space.name : "")}
+      @click=${() => enterNode(account, n)}><span class="ctx-hash"
       aria-hidden="true">${ICON[n.kind] || "#"}</span><span class="ctx-name">${n.name}</span>${
       n.muted ? html`<span class="ctx-muted" title=${tr("Wyciszony")}>🔕</span>` : null}${
       n.mentions ? html`<span class="ctx-badge mention" title=${tr("Wzmianki")}>@${n.mentions}</span>`
@@ -2465,7 +2534,14 @@ if (isMobile()) {
     width: () => $("#context-tree").getBoundingClientRect().right,
     show: () => setContextShown(true),
     hide: () => setContextShown(false),
-    enabled: () => convOn() && !contextOpen(),
+    enabled: () => convOn() && !contextOpen() && !occupantsOpen(),
+    // Wiersz z odpowiedzią gestem w prawo zostaje przy odpowiedzi.
+    anywhere: (t) => {
+      if (!(t instanceof Element) || !t.closest("#messages")) return false;
+      const row = t.closest("[data-line]");
+      const x = row && lineOf(row);
+      return !x || !canReply(x.c, x.l);
+    },
   });
   occDrawer = Hejka.touch.drawer({
     side: "right",
@@ -2474,6 +2550,7 @@ if (isMobile()) {
     show: () => document.body.classList.add("occupants-open"),
     hide: () => document.body.classList.remove("occupants-open"),
     enabled: () => convOn() && !!current()?.room && !contextOpen(),
+    anywhere: (t) => t instanceof Element && !!t.closest("#messages"),
   });
 }
 
@@ -3093,7 +3170,7 @@ listen("chat-prefill", takePrefill);
 // z paczki wtyczki, polecenia z tym samym `group` – jeden przycisk z menu; polecenia miejsca „text” – w menu
 // pola pisania i wiadomości (pluginTextItems).
 function runPlugin(c, extra = {}) {
-  const cur = current();
+  const cur = extra.chat || current(); // `chat` – inna rozmowa niż bieżąca (menu kanału w szufladzie)
   if (!cur) return;
   invoke("plugin_command", { id: c.plugin, command: c.id, account: cur.account, jid: cur.jid,
     contacts: null, text: extra.text ?? null, line: extra.line ?? null, participant: extra.participant ?? null }).catch(notice);
