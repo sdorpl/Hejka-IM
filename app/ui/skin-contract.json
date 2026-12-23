@@ -515,7 +515,7 @@
     "[data-hk-skeleton]": "okno ma szkielet ze skórki (na <html>)",
     "[data-hk-frame]": "okno ma własną ramkę skórki (na <html>)",
     "[data-hk-active]": "okno aktywne: true, false (na <html>, przy własnej ramce)",
-    "[data-hk-maximized]": "okno zmaksymalizowane (na <html>, przy własnej ramce)",
+    "[data-hk-maximized]": "okno zmaksymalizowane albo przyklejone do krawędzi ekranu (na <html>, przy własnej ramce)",
     "[data-hk-transparent]": "ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)",
     "[data-hk-shadow]": "okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)",
     "[data-hk-avatar]": "kształt awatarów (na <html>): square, circle (skin.avatar); przy circle program ustawia oknom wtyczek --hk-avatar-radius: 50%",

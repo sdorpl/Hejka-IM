@@ -227,6 +227,8 @@ pub fn run() {
                 #[cfg(mobile)]
                 platform::sync_frames(app.handle());
                 platform::apply_fluent(&win, platform::current_fluent(app.handle()));
+                #[cfg(target_os = "linux")]
+                platform::watch_window(app.handle(), &win);
                 let _ = win.show();
             }
             splash::open_on_start(app.handle());

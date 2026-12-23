@@ -668,6 +668,14 @@ program w HTML/CSS, skórka ją tylko stylizuje (`skin.frame: true`, części `#
   z każdej strony (`platform::sync_frames`, jak `sync_shadow` w AQQ-RS), ramka wcięta o `--hk-sh`; zmiana cienia
   przesuwa okna o różnicę (ramka na miejscu), start bez zapisanego położenia – bez przesuwania; na Windows cień
   systemu wyłączony, gdy skórka ma własny. Podglądy skórek (`tools/skin-previews.sh`) są przycinane o cień.
+  **Zaokrąglenia na KDE i Windows 10 (2026-12-23):** KWin 6.7 (X11 i Wayland, skórka „Srebrna 7”) – rogi i cień
+  przezroczyste. KWin nie dodaje oknu bez ramki własnego cienia ani zaokrąglenia, więc skórka z ramką
+  nieprzezroczystą ma na KDE proste rogi. Okno przyklejone do krawędzi ekranu wygląda jak zmaksymalizowane
+  (`data-hk-maximized`, dodatkowo `data-hk-tiled`; zmiana rozmiaru działa) – stan z Waylanda, w X11 KWin go nie podaje
+  i margines cienia zostaje. Kompozytor włączony albo wyłączony w czasie pracy od razu zmienia ramkę
+  (`platform::watch_window`). Windows 10 (z kodu, nie sprawdzone na maszynie): system nie zaokrągla okien, więc skórka
+  nieprzezroczysta ma proste rogi, a zaokrąglone daje tylko `skin.frame_transparent`; Acrylic nie wchodzi z tym
+  w konflikt, bo działa tylko w wyglądzie systemowym z ramką systemu.
   **Windows – margines wokół ramki (naprawione 2026-12-12, zgłoszenie ze skórką „Srebrna 7” na Windows 11):**
   `platform::apply_fluent` bez efektu Fluent (zawsze przy skórce – Fluent działa tylko w wyglądzie systemowym)
   wołał `set_background_color(None)`; Tauri ustawia wtedy WebView2 tło `(255, 255, 255, 255)`

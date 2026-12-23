@@ -588,8 +588,50 @@ fn window_built(app: &AppHandle, w: &WebviewWindow) {
         set_frame(w, true, frame_shadow());
     }
     apply_fluent(w, current_fluent(app));
+    #[cfg(target_os = "linux")]
+    watch_window(app, w);
     crate::mic::allow_microphone(w);
     crate::skin_icons::new_window(w);
+}
+
+/// Linux: okno przyklejone do krawędzi ekranu (zdarzenie `frame-tiled` – ramka bez cienia i zaokrągleń,
+/// jak zmaksymalizowana; stan podaje Wayland, na X11 tylko niektóre menedżery okien) i kompozytor włączony
+/// albo wyłączony w czasie pracy (bez niego przezroczyste miejsca są czarne).
+#[cfg(target_os = "linux")]
+pub fn watch_window(app: &AppHandle, w: &WebviewWindow) {
+    use gtk::gdk::WindowState;
+    use gtk::prelude::{Cast, WidgetExt};
+    let (app, window) = (app.clone(), w.clone());
+    let _ = w.with_webview(move |view| {
+        static COMPOSITOR: std::sync::Once = std::sync::Once::new();
+        COMPOSITOR.call_once(|| {
+            if let Some(screen) = gtk::gdk::Screen::default() {
+                screen.connect_composited_changed(move |_| {
+                    sync_frames(&app);
+                    crate::addons::skin_changed(&app);
+                });
+            }
+        });
+        let Some(top) = view
+            .inner()
+            .toplevel()
+            .and_then(|t| t.downcast::<gtk::Window>().ok())
+        else {
+            return;
+        };
+        let tiled = WindowState::TILED
+            | WindowState::TOP_TILED
+            | WindowState::RIGHT_TILED
+            | WindowState::BOTTOM_TILED
+            | WindowState::LEFT_TILED;
+        top.connect_window_state_event(move |_, ev| {
+            if ev.changed_mask().intersects(tiled) {
+                let on = ev.new_window_state().intersects(tiled);
+                let _ = window.emit_to(window.label(), "frame-tiled", on);
+            }
+            gtk::glib::Propagation::Proceed
+        });
+    });
 }
 
 /// Otwiera okno albo pokazuje otwarte (`focus` – na wierzch). `Ok(true)` – okno już było.

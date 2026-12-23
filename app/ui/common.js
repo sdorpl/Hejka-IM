@@ -914,7 +914,9 @@ const Hejka = (() => {
   async function frameMaximized(win) {
     let m = false;
     try { m = await win.isMaximized(); } catch { /* bez stanu */ }
-    if (m) html.dataset.hkMaximized = ""; else delete html.dataset.hkMaximized;
+    // Okno przyklejone do krawędzi ekranu wygląda jak zmaksymalizowane, ale da się zmieniać jego rozmiar.
+    if (m || frame.tiled) html.dataset.hkMaximized = ""; else delete html.dataset.hkMaximized;
+    if (!m && frame.tiled) html.dataset.hkTiled = ""; else delete html.dataset.hkTiled;
     const max = document.getElementById("titlebar-max");
     if (max) {
       max.dataset.icon = m ? "frame-restore" : "frame-maximize";
@@ -945,7 +947,7 @@ const Hejka = (() => {
       // Pasek się nie zbudował – bez niego okna nie dałoby się przesunąć: ramka systemu.
       document.getElementById("titlebar")?.remove();
       document.getElementById("frame-bg")?.remove();
-      for (const a of ["hkFrame", "hkActive", "hkMaximized", "hkTransparent", "hkShadow"]) delete html.dataset[a];
+      for (const a of ["hkFrame", "hkActive", "hkMaximized", "hkTiled", "hkTransparent", "hkShadow"]) delete html.dataset[a];
       invoke("frame_failed").catch(() => {});
       notice(tr("Ramka skórki: {error}", { error: e }));
     }
@@ -964,7 +966,7 @@ const Hejka = (() => {
     document.querySelectorAll(".resize-edge").forEach((e) => e.remove());
     frame.unlisten.splice(0).forEach((u) => { try { u(); } catch { /* okno zamknięte */ } });
     frame.key = key;
-    for (const a of ["hkFrame", "hkActive", "hkMaximized"]) delete html.dataset[a];
+    for (const a of ["hkFrame", "hkActive", "hkMaximized", "hkTiled"]) delete html.dataset[a];
     if (!f) return;
     let win;
     try {
@@ -998,6 +1000,8 @@ const Hejka = (() => {
     }
     frameTools();
     frameMaximized(win);
+    win.listen("frame-tiled", (ev) => { frame.tiled = ev.payload === true; frameMaximized(win); })
+      .then((u) => frame.unlisten.push(u)).catch(() => {});
     win.onResized(() => frameMaximized(win)).then((u) => frame.unlisten.push(u)).catch(() => {});
     win.onFocusChanged((ev) => { html.dataset.hkActive = String(ev.payload === true); })
       .then((u) => frame.unlisten.push(u)).catch(() => {});
