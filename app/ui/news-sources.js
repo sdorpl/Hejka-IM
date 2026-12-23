@@ -11,7 +11,8 @@ const picked = () => view.list.find((s) => s.id === view.picked);
 /** Edytor źródła: na telefonie (nowy interfejs) formularz na cały ekran, inaczej okno pytania. */
 const editor = (opts) => (Hejka.m.active() ? Hejka.m.form(opts) : ask(opts));
 const whatOf = (s) => (s.kind === "rss" ? s.url : `${s.user} @ ${s.host}:${s.port}`);
-const stateOf = (s) => (!s.enabled ? tr("Wyłączone") : s.error ? tr("Błąd: {error}", { error: s.error })
+// Telefon: błąd wyróżnia kolor wiersza, a jego opis sam zaczyna się od „Błąd…”.
+const stateOf = (s) => (!s.enabled ? tr("Wyłączone") : s.error ? s.error
   : s.kind === "mail" ? tr("Nieprzeczytane: {count}", { count: s.unseen }) : tr("Działa"));
 
 function render() {
@@ -158,7 +159,7 @@ function mobileLayout() {
     facts.update([
       { label: tr("Sprawdzanie"), value: s.enabled ? tr("Włączone") : tr("Wyłączone"), icon: "refresh",
         toggle: { checked: s.enabled, change: (on) => setEnabled(s, on) } },
-      { label: tr("Stan"), value: stateOf(s), icon: "notify", cls: s.enabled && s.error ? "m-row-error m-row-wrap" : "m-row-wrap" },
+      { label: tr("Stan"), value: stateOf(s), icon: "notify", cls: s.enabled && s.error ? "m-row-error-value m-row-wrap" : "m-row-wrap" },
       { label: tr("Rodzaj"), value: s.kind === "rss" ? tr("Kanał RSS/Atom") : tr("Poczta IMAP"), icon: icon(s) },
       { label: s.kind === "rss" ? tr("Adres kanału") : tr("Skrzynka"), value: whatOf(s), icon: "link", cls: "m-row-wrap" },
     ]);

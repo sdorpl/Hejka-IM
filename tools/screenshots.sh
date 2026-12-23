@@ -3838,7 +3838,7 @@ shot x10-uslugi
 echo "Telefon (układ telefonu, R2): Wyszukaj kontakty – formularz katalogu, „Szukaj”, wyniki poziom wyżej"
 click 120 378                    # „Katalog użytkowników”
 sleep 1
-click 308 86                     # „Wyszukaj”
+click 236 86                     # „Wyszukaj” („Odśwież” jest tylko w pasku widoku)
 wait_window "Wyszukiwanie kontaktów"
 sleep 2
 shot x13-wyszukaj

@@ -324,7 +324,8 @@ function lineMenu(c, line, ev) {
       ? { label: tr("Popraw"), icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
     canRetract(c, line) ? { label: tr("Wycofaj…"), danger: true, action: () => retractLine(c, line) } : undefined,
     canModerate(c, line) ? { label: tr("Usuń wiadomość…"), danger: true, action: () => moderateLine(c, line) } : undefined,
-    reactable(c, line) ? other : undefined,
+    // Telefon (nowy interfejs): ten sam wybór otwiera „☺+” w rzędzie nad pozycjami arkusza.
+    reactable(c, line) && !modernUi() ? other : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
     if (items.length) items.push(null);

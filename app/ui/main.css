@@ -1005,7 +1005,7 @@ html.touch-modern[data-hk-touch-bar="top"] .undo-bar { bottom: calc(8px + env(sa
    Powiadomień), napisy dolnego paska bez ucinania. */
 html.touch-modern .contact { min-height: 48px; align-items: center; box-sizing: border-box; }
 html.touch-modern .group-head { min-height: 48px; box-sizing: border-box; }
-html.touch-modern .ev-list .event-row { min-height: 56px; align-items: center; box-sizing: border-box; padding: 6px 10px; }
+html.touch-modern .ev-list .event-row { align-items: center; box-sizing: border-box; }
 html.touch-modern .event-row > .status-dot, html.touch-modern .event-row > .ev-icon { margin-top: 0; }
 html.touch-modern .ev-filter .button, html.touch-modern #rooms-view .button { min-height: 44px; }
 html.touch-modern .touch-nav-item.active { font-weight: normal; }

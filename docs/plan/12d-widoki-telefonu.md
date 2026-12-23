@@ -13,6 +13,14 @@ Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md`
   `unread_mark_unread`, `Unread::mark_unread` w `recent.rs` + test): rozmowa wraca do nieprzeczytanych bez zmyślonego
   licznika („•” zamiast liczby); też w „Czaty → Moje”.
 
+- ◐ (2026-12-23) Przegląd nowego interfejsu (zgłoszenie: listy wydarzeń dodatku nie dało się przewinąć). Poprawione:
+  bloki widoku wtyczki nie ściskają się poniżej treści (lista była ucięta – też na komputerze w widoku bez działów);
+  Przeglądarka usług i Ad-Hoc przewijają się w całości („Lista właściwości” miała zerową wysokość); okno wtyczki
+  z tabelą przewija się w całości; przełączniki wierszy wyglądają jak na stronie wtyczki; pola wyboru w kolorze
+  akcentu skórki w każdym oknie; pola Proxy na całą szerokość; błąd źródła powiadomień na czerwono bez podwójnego
+  „Błąd:”; szuflada rozmów bez zaznaczania tekstu; usunięte powtórzenia: „Odśwież”/„Wyczyść” pod paskiem widoku,
+  zapis awatara w pasku, nazwa skórki pod tytułem, „Inna reakcja…” obok „☺+”. ☐ Telefon.
+
 **Decyzje użytkownika 2026-12-16:**
 - Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs
   telefonu i komputer bez zmian; nowy interfejs zostaje opcją.
