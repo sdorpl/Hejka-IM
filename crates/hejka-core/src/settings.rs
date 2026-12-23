@@ -76,6 +76,10 @@ pub struct Settings {
     pub marks: ContactMarks,
     /// Ulubione pokoje rozmów (widok „Czaty”).
     pub favorite_rooms: Vec<FavoriteRoom>,
+    /// Przypięte rozmowy (grupa „Przypięte” na górze listy kontaktów, etap 12e) – w kolejności użytkownika.
+    pub pinned: Vec<PinnedChat>,
+    /// Grupa „Przypięte” zwinięta.
+    pub pinned_collapsed: bool,
     /// Usunięte ulubione pokoje, których zakładki czekają na usunięcie z serwerów.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub removed_rooms: Vec<RemovedRoom>,
@@ -590,6 +594,41 @@ pub struct FavoriteRoom {
     /// brak jej tam później znaczy, że usunięto ją na innym urządzeniu.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub synced: Vec<u32>,
+}
+
+/// Najwięcej przypiętych rozmów.
+pub const MAX_PINNED: usize = 50;
+
+/// Przypięta rozmowa: pokój, kanał sieci z wtyczki albo kontakt. Osobno od ulubionych pokojów –
+/// te są zakładkami na serwerach (XEP-0402), a przypięcie należy do konta i do tego urządzenia.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PinnedChat {
+    pub account: u32,
+    /// Adres bez zasobu, małe litery.
+    pub jid: String,
+    pub room: bool,
+    /// Ostatnio znana nazwa – gdy sieć jest rozłączona i drzewa kanałów nie ma.
+    pub name: String,
+}
+
+impl PinnedChat {
+    /// Oczyszczony wpis albo `None`, gdy adres jest błędny.
+    pub fn clean(mut self) -> Option<Self> {
+        self.jid = crate::jid::normalize_bare(self.jid.trim())
+            .ok()?
+            .to_lowercase();
+        if !self.jid.contains('@') {
+            return None;
+        }
+        self.name = clean_text(&self.name, MAX_NAME);
+        Some(self)
+    }
+
+    /// Ta sama rozmowa (`jid` w dowolnej wielkości liter).
+    pub fn same(&self, account: u32, jid: &str) -> bool {
+        self.account == account && self.jid.eq_ignore_ascii_case(jid)
+    }
 }
 
 /// Ulubiony pokój usunięty w programie, którego zakładkę trzeba jeszcze usunąć z serwerów kont
@@ -1221,6 +1260,8 @@ impl Default for Settings {
             notify: NotifySettings::default(),
             marks: ContactMarks::default(),
             favorite_rooms: Vec::new(),
+            pinned: Vec::new(),
+            pinned_collapsed: false,
             removed_rooms: Vec::new(),
             room_list: RoomListSettings::default(),
             hide_on_close: false,
@@ -1341,6 +1382,13 @@ impl Settings {
             }
         }
         self.favorite_rooms = rooms;
+        let mut pinned: Vec<PinnedChat> = Vec::new();
+        for p in self.pinned.drain(..).filter_map(PinnedChat::clean) {
+            if !pinned.iter().any(|x| x.same(p.account, &p.jid)) && pinned.len() < MAX_PINNED {
+                pinned.push(p);
+            }
+        }
+        self.pinned = pinned;
         let mut removed: Vec<RemovedRoom> = Vec::new();
         for mut r in self.removed_rooms.drain(..) {
             let Ok(room) = crate::jid::normalize_bare(r.room.trim()).map(|j| j.to_lowercase())
@@ -1553,6 +1601,34 @@ mod tests {
                 accounts: vec![3],
             }]
         );
+    }
+
+    #[test]
+    fn pinned_chats_are_cleaned() {
+        let mut s: Settings = serde_json::from_str(
+            r#"{"pinned":[{"account":1,"jid":" Kawa@MUC.x ","room":true,"name":"Ka\u0007wa"},
+                {"account":1,"jid":"kawa@muc.x"},{"account":2,"jid":"kawa@muc.x"},
+                {"account":1,"jid":"bez-malpy"},{"account":1,"jid":""}]}"#,
+        )
+        .unwrap();
+        s.sanitize();
+        assert_eq!(s.pinned.len(), 2, "powtórzenia i złe adresy odpadają");
+        assert_eq!(s.pinned[0].jid, "kawa@muc.x");
+        assert_eq!(s.pinned[0].name, "Ka wa", "bez znaków sterujących");
+        assert!(s.pinned[0].room);
+        assert!(s.pinned[1].same(2, "Kawa@muc.x"));
+        s.pinned = (0..200)
+            .map(|i| PinnedChat {
+                account: 1,
+                jid: format!("p{i}@x.pl"),
+                ..PinnedChat::default()
+            })
+            .collect();
+        s.sanitize();
+        assert_eq!(s.pinned.len(), MAX_PINNED);
+        // Starszy plik bez przypiętych.
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.pinned.is_empty() && !old.pinned_collapsed);
     }
 
     #[test]

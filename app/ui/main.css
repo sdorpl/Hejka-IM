@@ -528,6 +528,18 @@ html.overlay-scrollbars #list::-webkit-scrollbar-thumb:hover { background: var(-
 }
 .online-only .group-vis { border-color: #2f7d32; background: radial-gradient(circle at 40% 35%, #8ee07a 0%, #2e9b33 100%); }
 .group-empty { margin: 8px; color: var(--hk-dim); }
+/* Przypięte rozmowy nad grupami (pinned.js): „#” pokoju w miejscu stanu, miejsce pod nazwą. */
+.pinned-hash { flex: none; width: 16px; color: var(--hk-dim); font-weight: bold; text-align: center; }
+.pinned-row { user-select: none; -webkit-user-select: none; }
+.pinned-row .contact-text { flex: 1; }
+.pinned-row .unread-count { align-self: center; }
+.pinned-row.off .contact-text, .pinned-row.off .pinned-hash, .pinned-row.muted .contact-name { opacity: 0.6; }
+.pinned-row.dragging { opacity: 0.5; }
+.pinned-row.drop-before { box-shadow: inset 0 2px 0 var(--hk-accent); }
+.pinned-row.drop-after { box-shadow: inset 0 -2px 0 var(--hk-accent); }
+.pinned-row:focus-visible, #pinned .group-head:focus-visible { outline: 1px dotted var(--hk-accent); outline-offset: -2px; }
+#pinned .unread-count.fresh { width: 8px; height: 8px; box-sizing: border-box; }
+.unread-count.quiet { background: var(--hk-accent-muted); }
 .group { margin-bottom: 4px; }
 .group-head { cursor: default; }
 

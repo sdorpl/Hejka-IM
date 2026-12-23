@@ -151,6 +151,7 @@ pub fn account_remove(app: AppHandle, id: u32) -> Result<(), String> {
     app.state::<net::Net>()
         .model()
         .forget_account(AccountId(id));
+    crate::pinned::forget_account(&app, id);
     let _ = app.emit("accounts-changed", ());
     let _ = app.emit("roster-changed", ());
     Ok(())

@@ -546,6 +546,7 @@ html:not(.mobile) .ctx-badge { min-width: 16px; height: 16px; font-size: 10px; }
 #msg-quick button { display: grid; place-items: center; min-width: 24px; height: 22px; padding: 0 3px; border: 1px solid transparent;
   border-radius: 4px; background: none; color: inherit; font-size: 14px; line-height: 1; }
 #msg-quick button:hover { background: var(--hk-hover); }
+#msg-quick button:focus-visible { outline: 2px solid var(--hk-accent); outline-offset: -2px; }
 #msg-quick button.mine { border-color: var(--hk-accent); }
 #msg-quick button.danger { color: var(--hk-error); }
 #msg-quick button[data-icon]::before { margin: 0; }

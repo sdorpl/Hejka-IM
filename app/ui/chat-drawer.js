@@ -131,6 +131,9 @@ function drawerBadge() {
   $("#conv-context").setAttribute("aria-label", label);
 }
 
+/** Do przypięcia nadaje się to, do czego można wrócić: bez rozmów prywatnych z pokoju i konferencji z zaproszenia. */
+const canPin = (r) => !r.jid.includes("/") && (!Hejka.roomProtocolOf(r.jid) || Boolean(r.node));
+
 function openRow(r) {
   if (r.chat) { showContext(false); return activate(key(r.chat)); }
   if (r.node) return enterNode(r.account, r.node);
@@ -187,7 +190,8 @@ function renderDrawer() {
     $("#context").classList.toggle("with-rail", rail !== null);
     draw(rail || nothing, $("#context-rail"));
     const row = (r) => html`<button type="button" title=${r.jid}
-      class=${`ctx-item${r.active ? " active" : ""}${r.unread || r.fresh ? " unread" : ""}`} @click=${() => openRow(r)}>${
+      class=${`ctx-item${r.active ? " active" : ""}${r.unread || r.fresh ? " unread" : ""}`} @click=${() => openRow(r)}
+      @contextmenu=${(ev) => { if (canPin(r)) pinMenu(ev, r); }}>${
       r.room ? html`<span class="ctx-hash" aria-hidden="true">#</span>` : dotView(r.availability, r.jid)}<span
       class="ctx-name">${r.name}<span class="ctx-sub">${r.sub}</span></span>${r.mention && r.unread
         ? html`<span class="ctx-badge mention" title=${tr("Wzmianki")}>@${r.unread}</span>`

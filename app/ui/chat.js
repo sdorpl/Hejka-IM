@@ -1777,6 +1777,9 @@ async function inviteToRoomPicker(c, p) {
     .then(() => Hejka.m.snackbar(tr("Wysłano zaproszenie: {name}", { name: picked.name }))).catch(notice);
 }
 
+/** Rozmowa dla „Przypnij” (pinned.js). */
+const pinOf = (c) => ({ account: c.account, jid: c.jid, room: !!c.room, name: c.name });
+
 async function roomMenu(x, y) {
   const c = current();
   if (!c || !c.room) return;
@@ -1791,6 +1794,8 @@ async function roomMenu(x, y) {
       // Temat – tylko sieć z funkcją `subject` (od 0.9.6); nową wartość potwierdza sieć.
       Hejka.hasFeature(p, "subject") ? { label: tr("Zmień temat…"), icon: "edit", disabled: !joined, action: () => askSubject(c) } : undefined,
       { label: tr("Zaproś do konferencji…"), disabled: !joined, action: () => inviteToRoom(c) },
+      // Bez drzewa kanałów (np. konferencja GG) wraca się tylko z nowego zaproszenia – nie ma czego przypinać.
+      Hejka.hasFeature(p, "channels") ? HejkaPinned.item(pinOf(c)) : undefined,
       null,
       joined ? { label: tr("Opuść konferencję"), icon: "quit", action: () => closeTab(c) } : undefined,
     ].filter((x) => x !== undefined), x, y);
@@ -1801,6 +1806,7 @@ async function roomMenu(x, y) {
     { label: tr("Konfiguracja pokoju…"), icon: "settings", disabled: !joined || !owner,
       action: () => invoke("open_room_config", { account: c.account, room: c.jid }).catch(notice) },
     { label: tr("Dodaj do ulubionych…"), icon: "favorite", action: () => invoke("open_service", { window: "favorites", target: { account: c.account, jid: c.jid } }).catch(notice) },
+    HejkaPinned.item(pinOf(c)),
     null,
     joined ? { label: tr("Opuść pokój"), icon: "quit", action: () => closeTab(c) }
       : { label: tr("Dołącz ponownie"), action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },
@@ -2153,6 +2159,8 @@ function moreMenu(c, x, y) {
     { label: tr("Wizytówka"), icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: bare }).catch(notice) },
     { label: tr("Archiwum rozmów"), icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice) },
     { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() },
+    // Rozmowa prywatna z uczestnikiem pokoju istnieje tylko, dopóki on w nim jest.
+    c.jid.includes("/") ? undefined : HejkaPinned.item(pinOf(c)),
     c.stranger ? { label: tr("Dodaj do listy kontaktów"), icon: "contact-add",
       action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(notice) } : undefined,
     attention ? { label: tr("Poproś o uwagę"), icon: "attention", action: () => document.querySelector("#toolbar [data-tool=attention]")?.click() } : undefined,
@@ -2385,6 +2393,12 @@ function treeRail(account, { kids, roots }, space, pick) {
     (n) => (n.kind === "folder" ? railFolder(n) : railItem(n)));
 }
 
+/** Menu kanału albo rozmowy w drzewie i szufladzie (prawy przycisk, przytrzymanie). */
+function pinMenu(ev, r) {
+  ev.preventDefault();
+  popup([HejkaPinned.item(r)], ev.clientX, ev.clientY, { head: { name: r.name, sub: "", desc: "" } });
+}
+
 /** Wejście do kanału albo wątku drzewa: otwarta karta albo dołączenie. */
 function enterNode(account, n) {
   if (!n.kind || n.kind === "voice") return;
@@ -2413,7 +2427,8 @@ function renderTree(account, tree, mobile, givenRail) {
     const active = c && c.account === account && c.jid === nodeRoom(account, n);
     return html`<button type="button" ?disabled=${n.kind === "voice"}
       class=${`ctx-item ${n.kind}${active ? " active" : ""}${n.unread && !n.muted ? " unread" : ""}${n.muted ? " muted" : ""}`}
-      title=${n.kind === "voice" ? tr("{name} – kanał głosowy", { name: n.name }) : n.name} @click=${() => enterNode(account, n)}><span class="ctx-hash"
+      title=${n.kind === "voice" ? tr("{name} – kanał głosowy", { name: n.name }) : n.name} @click=${() => enterNode(account, n)}
+      @contextmenu=${(ev) => pinMenu(ev, { account, jid: nodeRoom(account, n), room: true, name: n.name })}><span class="ctx-hash"
       aria-hidden="true">${ICON[n.kind] || "#"}</span><span class="ctx-name">${n.name}</span>${
       n.muted ? html`<span class="ctx-muted" title=${tr("Wyciszony")}>🔕</span>` : null}${
       n.mentions ? html`<span class="ctx-badge mention" title=${tr("Wzmianki")}>@${n.mentions}</span>`
@@ -2802,7 +2817,7 @@ document.addEventListener("click", (ev) => {
     ev.stopPropagation();
     const r = b.getBoundingClientRect();
     // Przycisk w nagłówku – menu pod nim, na pasku narzędzi – nad nim.
-    roomMenu(r.left, b.closest("#conv-head") ? r.bottom : r.top - 4 - 22 * 5);
+    roomMenu(r.left, b.closest("#conv-head") ? r.bottom : r.top - 4 - 22 * 6);
   }
   if (b.dataset.tool === "emots") {
     ev.stopPropagation();

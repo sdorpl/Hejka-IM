@@ -26,6 +26,7 @@ pub mod model;
 pub mod net;
 mod news;
 mod omemo;
+mod pinned;
 mod platform;
 mod plugins;
 mod prompts;
@@ -529,6 +530,10 @@ pub fn run() {
             services::notes_list,
             services::notes_save,
             tray::app_quit,
+            pinned::pinned_list,
+            pinned::pinned_set,
+            pinned::pinned_move,
+            pinned::pinned_collapse,
             recent::recent_list,
             recent::unread_summary,
             recent::unread_mark_read,

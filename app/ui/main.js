@@ -606,6 +606,7 @@ new ResizeObserver(updateRosterWindow).observe($("#list"));
 
 function renderRoster() {
   const box = $("#groups");
+  HejkaPinned.show(!view.filter);
   rosterShowDesc = !view.settings || view.settings.show_descriptions;
   const sections = [];
   const present = new Set();
@@ -1110,6 +1111,7 @@ async function contactMenu(c, g, x, y) {
     !stranger && Hejka.hasFeature(p, "invite") ? { label: tr("Zaproś do znajomych"), icon: "contact-add",
       action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(err) } : undefined,
     conferenceItem([c]),
+    HejkaPinned.item(c),
     { label: tr("Zmień nazwę…"), icon: "edit", disabled: stranger, action: () => renameContact(c) },
     { label: tr("Przenieś do"), disabled: stranger, sub: target(tr("Przenieś do"), true) },
     { label: tr("Skopiuj do"), disabled: stranger, sub: target(tr("Skopiuj do"), false) },
@@ -2037,7 +2039,7 @@ document.addEventListener("pointerdown", () => { if (page) page.finish(); }, tru
  */
 function touchGestures() {
   Hejka.touch.swipe($("#list"), {
-    item: ".contact",
+    item: ".contact:not(.pinned-row)",
     enabled: () => !selectMode, // w trybie zaznaczania wiersz się nie przesuwa (dotknięcie zaznacza)
     right: { label: tr("Napisz"), icon: "message", run: (el) => { const c = contactOfRow(el); if (c) writeChat(c); } },
     left: { label: tr("Wizytówka"), icon: "vcard", run: (el) => {
@@ -2049,7 +2051,7 @@ function touchGestures() {
   // i polami – przełączanie widoków; bieżący i sąsiedni idą za palcem.
   Hejka.touch.flick(document.body, {
     page: beginPage,
-    skip: ".contact, .event-row, .sheet-layer, #views, dialog, .popup, .undo-bar, #touch-nav",
+    skip: ".contact:not(.pinned-row), .event-row, .sheet-layer, #views, dialog, .popup, .undo-bar, #touch-nav",
     follow: currentPane,
   });
 }
