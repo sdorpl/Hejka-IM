@@ -100,4 +100,8 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ Poprawiona wiadomość zachowuje style (wcześniej je traciła).
 - ✖ Style w archiwum – trzyma sam tekst, odnośnik jako „napis (adres)”; po ponownym uruchomieniu rozmowa z archiwum jest
   bez stylów.
-- ☐ Sprawdzenie na telefonie i z prawdziwym kontem.
+- ◐ Sprawdzenie na telefonie i z prawdziwym kontem (2026-12-23): ✅ odbiór – pogrubienie, nagłówki, kod w wierszu, cytat,
+  odnośnik z napisem, menu serwera; ☐ spoiler, blok kodu, gesty podglądu obrazka, wysyłanie.
+- ☐ Obrazki (`media`) w konferencjach sieci z wtyczki: program czyta je tylko z `message`, `room-message` i `history-page`
+  je pomijają – wiadomość z samym obrazkiem ze strony historii znika. Zmiana API, wymaga zgody.
+- ☐ Znacznik `{media:…}` widoczny jako tekst na liście ostatnich rozmów i w powiadomieniach w programie.
