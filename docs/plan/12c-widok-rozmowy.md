@@ -83,5 +83,7 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ Drgnięcie palca w pionie na początku ruchu nie blokuje szuflady (oś z 6 px, nie z pierwszej próbki).
 - ✅ Odpowiedź (gest i menu) także na wiadomość z historii, która ma identyfikator.
 - ✅ Kanał otwarty bez nowych wiadomości sam wczytuje ostatnią stronę historii.
+- ✅ Android 10 i starsze: klawiatura nie zasłania pola pisania (`adjustResize` w `MainActivity.kt`; od Androida 11 bez zmian).
+- ✅ Przesuwany wiersz historii nie prześwituje kolorem akcji.
 - ☐ Polecenia dodatku w menu serwera na szynie – nowe miejsce poleceń w API (decyzja użytkownika).
 - ☐ Podgląd obrazka: powiększanie dwoma palcami i zamykanie ruchem w dół.

@@ -241,6 +241,12 @@ class MainActivity : TauriActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
+    // Do Androida 10 wysokość klawiatury dostaje tylko okno z „adjustResize” – bez tego klawiatura zasłaniała
+    // pole pisania. Od Androida 11 podaje ją zawsze.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+      @Suppress("DEPRECATION")
+      window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
     // Treść poza paskami systemu i nad klawiaturą ekranową (Android 15+ rysuje pod paskami).
     val root = findViewById<View>(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
