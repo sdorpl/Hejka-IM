@@ -54,9 +54,10 @@ function wrapNode(s, nodes, text) {
  *  między granicami zakresów. Odnośniki i emotikony jak w zwykłej treści, a w kodzie – sam tekst. */
 function styledNodes(c, body, styles, line) {
   const chars = Array.from(body || "");
-  const flat = styles.filter((s) => !isWrap(s) || s.bold || s.italic || s.underline || s.strike || s.color || s.code);
+  const flat = styles.filter((s) => !isWrap(s) || s.bold || s.italic || s.underline || s.strike || s.color || s.code || s.mark);
   const slice = (a, b) => chars.slice(a, b).join("");
   const leaf = (text, on, plain) => {
+    if (on.some((s) => s.mark)) return [h("span", { class: "fmt-mark" }, text)];
     if (on.some((s) => s.code)) return [h("code", { class: "fmt-code" }, text)];
     if (!plain) return bodyNodes(c, text, null, line);
     // Napis odnośnika: emoji sieci tak, własne odnośniki i emotikony – nie.
@@ -130,6 +131,8 @@ function hiddenBody(line) {
 /** Zakresy jako znaczniki pola pisania (poprawka własnej wiadomości) – jak `format::to_markup` programu; kod, spoiler,
  *  odnośnik i akapity – zapisem Markdown, który sieć dostaje bez zmian. */
 function stylesToMarkup(body, styles) {
+  // Jabber (XEP-0393): znaki formatujące są już w treści.
+  if (styles.some((s) => s.mark)) return body;
   const BLOCK = { h1: ["# ", ""], h2: ["## ", ""], h3: ["### ", ""], small: ["-# ", ""], quote: ["> ", ""], code: ["```\n", "\n```"] };
   const marks = (s) => {
     const pairs = [];

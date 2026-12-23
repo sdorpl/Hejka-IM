@@ -2222,7 +2222,7 @@ i urządzenia konta widzą te same pokoje, a zmiany z nich trafiają do Hejki.
 
 ### Współczesne wiadomości (ponad AQQ – etap 8b, część D, 2026-12-09)
 
-Wzór znał tylko zwykłe wiadomości (i potwierdzenie doręczenia). Hejka obsługuje pięć rozszerzeń, każde
+Wzór znał tylko zwykłe wiadomości (i potwierdzenie doręczenia). Program obsługuje sześć rozszerzeń, każde
 włączane osobno w Ustawienia → Rozmowy → „Współczesne wiadomości”. Do 2026-12-16 domyślnie wyłączone (zachowanie
 jak wzór); od etapu 12d **domyślnie wszystkie są włączone** – odstępstwo od wzoru (decyzja użytkownika). Dotyczy
 nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (także `false`) zostają. Program ogłasza rozmówcom (możliwości klienta, XEP-0115) tylko włączone.
@@ -2246,6 +2246,12 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   moderatora: powód”, w archiwum programu wpis bez treści, z powodem. Usunięcie przyjmujemy tylko od samego pokoju, nie od
   uczestnika. Usunięte w czasie przerwy w połączeniu widać jako ślad bez treści, bez licznika i powiadomienia. Ta sama
   opcja co wycofywanie; programy bez XEP-0425 mogą wiadomość nadal pokazywać (mówi o tym pytanie).
+- **Formatowanie znakami (XEP-0393, konta Jabbera; ponad wzór):** `*pogrubienie*`, `_kursywa_`, `~przekreślenie~`,
+  `` `kod` ``, blok kodu między wierszami ```` ``` ```` i cytat `>` widać jako style, a same znaki zostają przygaszone. Treść
+  się nie zmienia: archiwum, kopiowanie, poprawianie i wysyłanie mają oryginał. Dotyczy wiadomości odebranych i własnych,
+  w rozmowach i pokojach, oprócz oznaczonych przez nadawcę jako niesformatowane. Znak działa tylko na granicy wyrazu
+  i w jednym wierszu, więc `nazwa_pliku` i `2*3*4` zostają zwykłym tekstem. Wiadomości wczytane z archiwum programu są
+  bez stylów, tak jak w sieciach dodatków.
 - **Szybkie akcje (2026-12-22, przebudowa 2026-12-23 – decyzja użytkownika):** pasek przy treści wiadomości pod
   kursorem – pięć najczęstszych reakcji, „☺+” (okno wyboru), „Popraw” (ostatnia własna) i „Wycofaj” (własne; z pytaniem,
   Shift+klik – bez). Te same reguły i opcje co menu wiadomości. Miejsce liczone z samej treści (tekst, obrazki), nie

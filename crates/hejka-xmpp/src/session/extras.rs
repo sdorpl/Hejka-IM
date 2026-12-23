@@ -17,6 +17,7 @@ use super::Session;
 use super::mam::valid_stable_id;
 use crate::{Event, Extras, MessageExtra, Outgoing};
 use hejka_core::contact;
+use hejka_core::format::Span;
 
 pub(crate) const NS_MARKERS: &str = "urn:xmpp:chat-markers:0";
 pub(crate) const NS_CORRECT: &str = "urn:xmpp:message-correct:0";
@@ -24,6 +25,7 @@ pub(crate) const NS_REPLY: &str = "urn:xmpp:reply:0";
 pub(crate) const NS_REACTIONS: &str = "urn:xmpp:reactions:0";
 pub(crate) const NS_RETRACT: &str = "urn:xmpp:message-retract:1";
 pub(super) const NS_MODERATE: &str = "urn:xmpp:message-moderate:1";
+const NS_STYLING: &str = "urn:xmpp:styling:0";
 const NS_FALLBACK: &str = "urn:xmpp:fallback:0";
 const NS_HINTS: &str = "urn:xmpp:hints";
 
@@ -48,6 +50,7 @@ impl Extras {
             (self.replies, NS_REPLY),
             (self.reactions, NS_REACTIONS),
             (self.retraction, NS_RETRACT),
+            (self.styling, NS_STYLING),
         ]
         .into_iter()
         .filter_map(|(on, ns)| on.then_some(ns))
@@ -61,6 +64,7 @@ pub(super) enum Special {
     Corrected {
         replaces: String,
         body: String,
+        styles: Vec<Span>,
     },
     Retracted(String),
     /// Usunięcie przez moderatora (XEP-0425) od kogoś innego niż pokój – zawsze pomijane; od pokoju
@@ -134,7 +138,12 @@ pub(super) fn special(m: &Message, ex: &Extras) -> Option<Special> {
         && let Some(replaces) = child(m, "replace", NS_CORRECT).and_then(target)
         && let Some((body, _)) = super::message_body(m)
     {
-        return Some(Special::Corrected { replaces, body });
+        let styles = styles_of(m, ex, &body);
+        return Some(Special::Corrected {
+            replaces,
+            body,
+            styles,
+        });
     }
     None
 }
@@ -202,8 +211,24 @@ fn reply_fallback(m: &Message) -> Option<(usize, usize)> {
     (start <= end).then_some((start, end))
 }
 
+/// Zakresy stylów oczyszczonej treści `body` (XEP-0393); nadawca może je wyłączyć (`<unstyled/>`).
+fn styles_of(m: &Message, ex: &Extras, body: &str) -> Vec<Span> {
+    if !ex.styling || child(m, "unstyled", NS_STYLING).is_some() {
+        return Vec::new();
+    }
+    hejka_core::format::from_styling(body)
+}
+
 /// Dodatkowe dane wiadomości i jej treść (z odpowiedzią – bez cytatu zastępczego).
 pub(super) fn extra_of(m: &Message, ex: &Extras) -> (MessageExtra, Option<(String, bool)>) {
+    let (mut extra, body) = reply_of(m, ex);
+    if let Some((body, _)) = &body {
+        extra.styles = styles_of(m, ex, body);
+    }
+    (extra, body)
+}
+
+fn reply_of(m: &Message, ex: &Extras) -> (MessageExtra, Option<(String, bool)>) {
     let mut extra = MessageExtra {
         markable: ex.markers && child(m, "markable", NS_MARKERS).is_some(),
         reply_to: String::new(),
@@ -304,12 +329,16 @@ impl Session {
                     self.emit(Event::Displayed { from: peer, id });
                 }
             }
-            Special::Corrected { replaces, body } => self.emit(Event::Corrected {
+            Special::Corrected {
+                replaces,
+                body,
+                styles,
+            } => self.emit(Event::Corrected {
                 peer,
                 incoming,
                 replaces,
                 body,
-                styles: Vec::new(),
+                styles,
             }),
             Special::Retracted(id) => self.emit(Event::Retracted { peer, incoming, id }),
             Special::Moderated => {} // poza pokojem nie ma moderatorów
@@ -487,7 +516,46 @@ mod tests {
         replies: true,
         reactions: true,
         retraction: true,
+        styling: true,
     };
+
+    #[test]
+    fn styling_follows_option_and_unstyled() {
+        let bold = |xml: &str, ex: &Extras| {
+            let (extra, body) = extra_of(&msg(xml), ex);
+            (extra.styles.iter().any(|s| s.bold), body.unwrap().0)
+        };
+        let xml = "<body>*ważne*</body>";
+        assert_eq!(bold(xml, &ALL), (true, "*ważne*".into()));
+        let off = Extras {
+            styling: false,
+            ..ALL
+        };
+        assert!(!bold(xml, &off).0);
+        let plain = format!("{xml}<unstyled xmlns='{NS_STYLING}'/>");
+        assert!(!bold(&plain, &ALL).0);
+        assert!(
+            ALL.features().any(|f| f == NS_STYLING) && !off.features().any(|f| f == NS_STYLING)
+        );
+        // Poprawka i odpowiedź: zakresy liczone od treści, którą pokazuje program.
+        let m = msg(&format!("{xml}<replace xmlns='{NS_CORRECT}' id='m1'/>"));
+        assert!(
+            matches!(special(&m, &ALL), Some(Special::Corrected { styles, .. }) if styles.len() == 3)
+        );
+        let m = msg(&format!(
+            "<body>&gt; a\n*b*</body><reply xmlns='{NS_REPLY}' id='m1'/>\
+             <fallback xmlns='{NS_FALLBACK}' for='{NS_REPLY}'><body start='0' end='4'/></fallback>"
+        ));
+        let (extra, body) = extra_of(&m, &ALL);
+        assert_eq!(body.unwrap().0, "*b*");
+        assert!(
+            extra
+                .styles
+                .iter()
+                .any(|s| s.bold && (s.start, s.end) == (0, 3))
+        );
+        assert!(extra.styles.iter().all(|s| s.block.is_none()));
+    }
 
     #[test]
     fn moderation_and_tombstones() {
@@ -532,7 +600,8 @@ mod tests {
             special(&m, &ALL),
             Some(Special::Corrected {
                 replaces: "m1".into(),
-                body: "poprawione".into()
+                body: "poprawione".into(),
+                styles: Vec::new(),
             })
         );
         // Wyłączone – zwykła wiadomość z treścią (jak we wzorze).

@@ -38,9 +38,10 @@ x11.XRaiseWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
 x11.XMoveWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int]
 
 NAMES = {" ": "space", "@": "at", ".": "period", "-": "minus", "_": "underscore", "/": "slash", ":": "colon",
-         ",": "comma", "<": "less", ">": "greater", "=": "equal", "'": "apostrophe", "{": "braceleft", "}": "braceright"}
+         ",": "comma", "<": "less", ">": "greater", "=": "equal", "'": "apostrophe", "{": "braceleft", "}": "braceright",
+         "*": "asterisk"}
 MODIFIERS = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L"}
-SHIFT = set("@_:>{}") | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+SHIFT = set("@_:>{}*") | set("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
 
 def display():

@@ -188,7 +188,7 @@ zasobów (przeniesiony), reszta – własna.
   `fast`. Serwery kont użytkownika (jix.im, jabster.pl) SASL2 nie ogłaszają (sprawdzone 2026-12-16), więc
   korzyść dziś – żadna.
 
-### F. Uzupełnienie po przeglądzie XEP-ów (zlecenie użytkownika 2026-12-23) ☐
+### F. Uzupełnienie po przeglądzie XEP-ów (zlecenie użytkownika 2026-12-23) ✅
 
 Porównanie kodu z zestawem zgodności XEP-0479 (2023, nowszego nie znaleziono). Kolejność: F1, F2, F3, każdy punkt
 osobnym commitem. Gałąź `xep-uzupelnienie`.
@@ -217,14 +217,16 @@ osobnym commitem. Gałąź `xep-uzupelnienie`.
     ręcznie.
   - Testy: kolejność i wagi, cel `.`, brak rekordów, limit, następny serwer po braku połączenia, stop po złym
     certyfikacie, rodzaj szyfrowania zgodny z rekordem. Nie sprawdzono na prawdziwym serwerze.
-- ☐ **F3 – formatowanie z innych klientów (XEP-0393, `urn:xmpp:styling:0`).** Dziś `*pogrubienie*` widać jako gwiazdki.
-  - Odbiór w rozmowach i pokojach: `*pogrubienie*`, `_kursywa_`, `~przekreślenie~`, kod w wierszu, blok kodu i cytat
-    zamieniane na istniejące zakresy stylów (`hejka-core::format`, limit `MAX_SPANS`). Reguły parsowania według XEP-a
-    (inne niż `from_markup`); `<unstyled/>` wyłącza formatowanie wiadomości.
-  - Znaki formatujące: XEP zaleca ich zostawienie – w oknie przygaszone; archiwum i kopiowanie zachowują oryginalną
-    treść. Opcja wyłączenia obok „Współczesnych wiadomości”.
-  - Wysyłana treść bez zmian: użytkownik pisze znaczniki sam, inne klienty już je rozumieją.
-  - Testy: przykłady z XEP-a, znaczniki niedomknięte, zagnieżdżone, bardzo długa treść.
+- ✅ **F3 – formatowanie z innych klientów (XEP-0393, `urn:xmpp:styling:0`)** (2026-12-23).
+  - Rozmowy i pokoje Jabbera: `*pogrubienie*`, `_kursywa_`, `~przekreślenie~`, kod w wierszu, blok kodu i cytat jako
+    zakresy stylów (`hejka-core::format::from_styling`, limit `MAX_SPANS`); reguły XEP-a, inne niż `from_markup`. Także
+    poprawki, strona historii pokoju i własne wiadomości. `<unstyled/>` wyłącza formatowanie wiadomości.
+  - Znaki formatujące zostają w treści, w oknie przygaszone (`Span::mark`, klasa `fmt-mark`); archiwum i kopiowanie mają
+    oryginał. Wiersze wczytane z archiwum programu są bez stylów, jak w sieciach wtyczek.
+  - Opcja „Formatowanie w rozmowach Jabbera” we „Współczesnych wiadomościach” (`chat.styling`), domyślnie włączona.
+    Wysyłana treść bez zmian. API wtyczek bez zmian: `mark` nie jest odczytywany od wtyczek.
+  - Testy: przykłady z XEP-a, znaczniki niedomknięte i zagnieżdżone, bardzo długa treść, `<unstyled/>`, wyłączona opcja;
+    okno – scenariusz `formatowanie`.
 
 Później, bez zlecenia: kolory osób jak w innych klientach (XEP-0392), opis plików z miniaturą (XEP-0385/0447),
 zaproszenia do założenia konta (XEP-0379/0401).

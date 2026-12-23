@@ -490,6 +490,8 @@ pub struct Extras {
     pub reactions: bool,
     /// Wycofywanie wiadomości (XEP-0424).
     pub retraction: bool,
+    /// Formatowanie znakami w treści (XEP-0393) – zakresy w [`MessageExtra::styles`].
+    pub styling: bool,
 }
 
 /// Słuchany utwór kontaktu (XEP-0118); pola oczyszczone i przycięte, wykonawca albo tytuł
@@ -541,7 +543,7 @@ pub struct MessageExtra {
     /// rozmowa – akcja `message` z `silent: true`, API 3). Wiersz trafia do rozmowy i archiwum.
     pub silent: bool,
     /// Zakresy stylów treści (sieć wtyczki z funkcją `formatting`, pole `styles`, od 0.9.8);
-    /// XMPP – puste.
+    /// XMPP – według XEP-0393, gdy włączone ([`Extras::styling`]).
     pub styles: Vec<hejka_core::format::Span>,
     /// Nietypowa wiadomość sieci wtyczki (akcja `message` z `kind`, od 0.9.21).
     pub kind: MessageKind,
@@ -651,7 +653,7 @@ pub struct HistoryLine {
     pub body: String,
     pub time: i64,
     pub ids: MessageIds,
-    /// Zakresy stylów (sieć wtyczki z `formatting`); XMPP – puste.
+    /// Zakresy stylów – jak w [`MessageExtra::styles`].
     pub styles: Vec<hejka_core::format::Span>,
     /// Obrazki i nagrania jak w [`MessageExtra::media`]; `body` bywa wtedy puste.
     pub media: Vec<String>,
@@ -872,7 +874,7 @@ pub enum Event {
         incoming: bool,
         replaces: String,
         body: String,
-        /// Zakresy stylów nowej treści (sieć wtyczki z `formatting`, od 0.9.24); XMPP – puste.
+        /// Zakresy stylów nowej treści (sieć wtyczki z `formatting`, od 0.9.24; XMPP – XEP-0393).
         styles: Vec<hejka_core::format::Span>,
     },
     /// Obrazki wiadomości `id` od rozmówcy `peer` doładowane przez sieć wtyczki (od 0.9.11): każda

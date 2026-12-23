@@ -1451,6 +1451,7 @@ async fn modern_message_extensions_when_enabled() {
         replies: true,
         reactions: true,
         retraction: true,
+        styling: true,
     };
     let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
     let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
@@ -1590,6 +1591,7 @@ async fn modern_messages_fall_back_to_plain_text_when_disabled() {
     ola.send(Command::SetExtras(Extras {
         corrections: true,
         retraction: true,
+        styling: true,
         ..Default::default()
     }));
     ola.send(send_extra(

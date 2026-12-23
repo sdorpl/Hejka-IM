@@ -70,6 +70,7 @@ async fn enter(
         replies: true,
         reactions: true,
         retraction: true,
+        styling: true,
     }));
     wait_for(&mut rx, "Online", |e| matches!(e, Event::Online { .. })).await;
     h.send(Command::JoinRoom {

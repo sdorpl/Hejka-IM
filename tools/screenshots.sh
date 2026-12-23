@@ -40,6 +40,7 @@ pliki-zbiorczo|Zbiorcze przyjmowanie plików: kilka propozycji naraz – pytanie
 omemo|Szyfrowanie OMEMO: zaszyfrowana wiadomość od drugiego klienta, włączenie szyfrowania, odpowiedź, okno „Klucze OMEMO”
 omemo-pokoj|Pokój dla członków: reakcje „☺+”, kłódka, zaszyfrowana wiadomość w obie strony, „Klucze OMEMO” z członkami
 moderacja|Pokój Jabbera, w którym jesteśmy moderatorem: usunięcie cudzej wiadomości z powodem
+formatowanie|Rozmowa Jabbera: style ze znaków w treści (XEP-0393) – z innego klienta i własne
 rozmowy-zrodla|Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
 rozmowa-wideo|Rozmowa wideo z drugim klientem (Linux – GStreamer): obraz rozmówcy, podgląd, wyłączenie kamery
 rozmowa-przychodzaca|Przychodząca rozmowa: okienko „Odbierz”/„Odrzuć” (dzwoni drugi klient), odrzucenie, rozłączenie przez dzwoniącego
@@ -1482,6 +1483,39 @@ sleep 2
 shot 65d-moderacja-usunieta
 grep -rq '"moderated":"Nie na temat"' "$HEJKA_DATA_DIR/archive/1/" || fail "usunięcie nie trafiło do archiwum"
 grep -rq "Tekst numeru jest gotowy" "$HEJKA_DATA_DIR/archive/1/" && fail "treść usuniętej wiadomości została w archiwum"
+stop_peer
+}
+
+sc_formatowanie() {
+echo "Formatowanie znakami w treści"
+wait_window "Hejka IM"
+click 150 300                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+say() {
+    printf '%s' "<message type='chat' to='jan@hejka.test/Hejka' id='$1'><body>$2</body>${3:-}</message>"
+}
+python3 -I tools/xmpp-peer.py "$port" ola ola hejka.test --stay 30 \
+    --stanza 1 "$(say f1 '*Ważne:* _jutro_ ~o 9~ o 10, plik `a_b.txt`')" \
+    --stanza 1.5 "$(say f2 '&gt; Kiedy *start*?
+O ósmej
+```
+cargo test *
+```
+koniec')" \
+    --stanza 2 "$(say f3 '*bez stylów*' "<unstyled xmlns='urn:xmpp:styling:0'/>")" &
+peer_pid=$!
+sleep 5
+locate "ola@hejka.test"
+$X type "To *moja* odpowiedz"
+$X key Return
+sleep 1.5
+$X resize "$WID" 460 620
+sleep 1
+shot 66-formatowanie
+grep -rqF '*Ważne:* _jutro_' "$HEJKA_DATA_DIR/archive/1/" || fail "archiwum nie ma oryginalnej treści"
 stop_peer
 }
 

@@ -748,7 +748,11 @@ impl Session {
             Special::Displayed(_) => return true,
             // Uczestnik podszywa się pod pokój.
             Special::Moderated => return true,
-            Special::Corrected { replaces, body } => {
+            Special::Corrected {
+                replaces,
+                body,
+                styles,
+            } => {
                 let Some(e) = log.by_sender(who, &replaces) else {
                     return false;
                 };
@@ -760,7 +764,7 @@ impl Session {
                     incoming: !own,
                     replaces: e.mid.clone(),
                     body,
-                    styles: Vec::new(),
+                    styles,
                 }
             }
             Special::Retracted(id) => {
@@ -1105,13 +1109,18 @@ impl Session {
             }
             match extras::special(m, &self.extras) {
                 Some(Special::Displayed(_) | Special::Moderated) => continue,
-                Some(Special::Corrected { replaces, body }) => {
+                Some(Special::Corrected {
+                    replaces,
+                    body,
+                    styles,
+                }) => {
                     if let Some(i) = log
                         .by_sender(&who, &replaces)
                         .and_then(|e| find(&mut lines, &e.mid))
                     {
                         if !lines[i].retracted {
                             lines[i].body = body;
+                            lines[i].styles = styles;
                         }
                         continue;
                     }
@@ -1138,7 +1147,8 @@ impl Session {
                 }
                 None => {}
             }
-            let Some((body, _)) = extras::extra_of(m, &self.extras).1 else {
+            let (extra, body) = extras::extra_of(m, &self.extras);
+            let Some((body, _)) = body else {
                 continue;
             };
             log.push(Entry {
@@ -1159,6 +1169,7 @@ impl Session {
                     sid: sid.clone(),
                     mid: sid.clone(),
                 },
+                styles: extra.styles,
                 ..Default::default()
             });
         }
@@ -1247,6 +1258,7 @@ impl Session {
 /// Wiersz historii bez treści: wiadomość wycofana albo usunięta przez moderatora.
 fn remove_line(l: &mut HistoryLine, moderated: Option<String>) {
     l.body.clear();
+    l.styles.clear();
     l.their_reactions.clear();
     l.my_reactions.clear();
     l.retracted = true;

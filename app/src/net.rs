@@ -718,6 +718,7 @@ pub(crate) fn extras_of(c: &hejka_core::settings::ChatSettings) -> hejka_xmpp::E
         replies: c.replies,
         reactions: c.reactions,
         retraction: c.retraction,
+        styling: c.styling,
     }
 }
 
@@ -3398,18 +3399,20 @@ fn own_line(
 }
 
 /// Własna treść do okna: w sieci z `formatting` (od 0.9.8) bez znaczników, ze stylami (sesja wtyczki
-/// robi z nich zakresy dla sieci tak samo); w innych – bez zmian.
+/// robi z nich zakresy dla sieci tak samo); w innych – bez zmian, na koncie Jabbera ze stylami.
 fn shown_text(
     app: &AppHandle,
     account: AccountId,
     clean: String,
 ) -> (String, Vec<hejka_core::format::Span>) {
-    let formatting = crate::protocols::features_of(app, account.0)
-        .is_some_and(|f| f.iter().any(|x| x == "formatting"));
-    if formatting {
-        hejka_core::format::from_markup(&clean)
-    } else {
-        (clean, Vec::new())
+    match crate::protocols::features_of(app, account.0) {
+        Some(f) if f.iter().any(|x| x == "formatting") => hejka_core::format::from_markup(&clean),
+        // Jabber: znaki zostają w treści, okno tylko pokazuje style (XEP-0393) – jak u rozmówcy.
+        None if app.state::<AppState>().chat_settings().styling => {
+            let styles = hejka_core::format::from_styling(&clean);
+            (clean, styles)
+        }
+        _ => (clean, Vec::new()),
     }
 }
 
