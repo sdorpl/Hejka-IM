@@ -666,7 +666,7 @@ async function loadAccounts() {
   renderAccounts();
 }
 
-const TLS = { start_tls: "STARTTLS", direct: tr("TLS bezpośrednio"), none: tr("bez szyfrowania (tylko lokalnie)") };
+const TLS = { start_tls: tr("wybierane samo (zalecane)"), direct: tr("TLS bezpośrednio"), none: tr("bez szyfrowania (tylko lokalnie)") };
 
 function renderAccounts() {
   $("#accounts-empty").hidden = view.accounts.length > 0;

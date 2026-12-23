@@ -205,14 +205,18 @@ osobnym commitem. Gałąź `xep-uzupelnienie`.
     możliwość. Bieżącą własną wiadomość nadal się wycofuje. Odmowa pokoju – komunikat, wiadomość zostaje.
   - Testy na serwerze testowym: usunięcie, podszycie się uczestnika, brak uprawnień, nieznana wiadomość, poprawka po
     usunięciu, ślad po przerwie i na stronie historii; okno – scenariusz `moderacja`.
-- ☐ **F2 – TLS od początku połączenia wybierany sam (XEP-0368).** Dziś działa tylko po wybraniu w ustawieniach konta;
-  domyślnie szukane są rekordy `_xmpp-client` (STARTTLS).
-  - Serwer z DNS: rekordy `_xmpps-client` i `_xmpp-client` razem, według wspólnych priorytetów i wag; pierwszy, który
-    się połączy. Cel `.` oznacza brak usługi. Serwer podany ręcznie i jawny wybór w ustawieniach – bez zmian.
+- ✅ **F2 – TLS od początku połączenia wybierany sam (XEP-0368).** Dotąd tylko po wybraniu w ustawieniach konta.
+  - Serwer z DNS: rekordy `_xmpps-client` i `_xmpp-client` razem, według wspólnych priorytetów i wag (RFC 2782), najwyżej
+    8 serwerów po kolei, każdy z własnym limitem czasu (`hejka-xmpp::srv`, bez rozwidlenia `tokio-xmpp`). Cel `.` – brak
+    usługi; gdy nic innego nie ma, program nie łączy się z samą domeną. Bez rekordów: domena, port 5222, STARTTLS.
   - Do `_xmpps-client` zawsze TLS od razu, do `_xmpp-client` zawsze STARTTLS; certyfikat sprawdzany tak samo, SNI –
-    domena konta, ALPN `xmpp-client`. Nigdy bez szyfrowania. Błąd certyfikatu lub logowania nie jest powodem do
-    próbowania następnego rekordu.
-  - Testy: kolejność rekordów, przejście do następnego po braku połączenia, cel `.`, brak `_xmpps-client`.
+    domena konta, ALPN `xmpp-client`. Nigdy bez szyfrowania. Odrzucony certyfikat kończy próby, a logowanie jest już po
+    wyborze serwera – żaden z tych błędów nie prowadzi do następnego rekordu.
+  - Bez zmian: serwer podany ręcznie, jawne „TLS od początku”, serwer pośredniczący, Android bez DNS systemu.
+  - Zapisane `start_tls` było wartością domyślną, więc znaczy teraz „Wybierane samo”; samo STARTTLS – po podaniu serwera
+    ręcznie.
+  - Testy: kolejność i wagi, cel `.`, brak rekordów, limit, następny serwer po braku połączenia, stop po złym
+    certyfikacie, rodzaj szyfrowania zgodny z rekordem. Nie sprawdzono na prawdziwym serwerze.
 - ☐ **F3 – formatowanie z innych klientów (XEP-0393, `urn:xmpp:styling:0`).** Dziś `*pogrubienie*` widać jako gwiazdki.
   - Odbiór w rozmowach i pokojach: `*pogrubienie*`, `_kursywa_`, `~przekreślenie~`, kod w wierszu, blok kodu i cytat
     zamieniane na istniejące zakresy stylów (`hejka-core::format`, limit `MAX_SPANS`). Reguły parsowania według XEP-a

@@ -16,6 +16,7 @@ pub mod register;
 mod sasl_login;
 pub mod sdp;
 mod session;
+mod srv;
 pub mod stream;
 mod tap;
 #[cfg(feature = "testserver")]
@@ -59,7 +60,8 @@ pub enum Server {
 /// Sposób zabezpieczenia połączenia.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Security {
-    /// STARTTLS na zwykłym porcie (domyślnie).
+    /// Domyślnie: serwer podany ręcznie – STARTTLS, serwer z DNS – STARTTLS albo TLS od początku, zależnie
+    /// od rekordów SRV (XEP-0368).
     StartTls,
     /// TLS od początku połączenia (XEP-0368, zwykle port 5223).
     DirectTls,

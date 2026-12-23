@@ -233,8 +233,10 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   przezroczystości w jednym rzędzie z opisem; „Zainstaluj z pliku…” i „Dodatki…” do prawej.
 - Opcje stron czekają na OK/Zastosuj; zmiany kont zapisują się od razu (osobne okna edycji, jak we wzorze).
 - Edycja połączonego konta je rozłącza – nowe dane obowiązują od następnego połączenia.
-- Szyfrowanie: STARTTLS (domyślnie), TLS bezpośrednio (XEP-0368) albo bez szyfrowania – to ostatnie tylko
-  z serwerem na tym komputerze (`localhost`, adres pętli zwrotnej); dla innych serwerów zapis jest odrzucany.
+- Szyfrowanie: „Wybierane samo” (domyślnie), TLS od początku albo bez szyfrowania. Wybierane samo: rekordy SRV
+  `_xmpps-client` (TLS od początku) i `_xmpp-client` (STARTTLS) razem, według wspólnych priorytetów i wag (XEP-0368),
+  serwery po kolei do pierwszego działającego; odrzucony certyfikat kończy próby. Serwer podany ręcznie – STARTTLS.
+  Bez szyfrowania – tylko z serwerem na tym komputerze (`localhost`, adres pętli zwrotnej); dla innych serwerów zapis jest odrzucany.
 
 ## Archiwum (wzór: `frmArch`)
 
