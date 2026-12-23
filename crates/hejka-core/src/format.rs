@@ -7,6 +7,9 @@
 //! ma edytora z formatowaniem: użytkownik pisze znaczniki ([`from_markup`]) – skróty klawiszowe
 //! okna je wstawiają – a program zamienia je na zakresy przed wysłaniem do sieci z `formatting`.
 
+mod styling;
+pub use styling::from_styling;
+
 use crate::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -61,6 +64,10 @@ pub struct Span {
     /// Osobny akapit (od 0.9.24).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block: Option<Block>,
+    /// Znak formatujący, który zostaje w treści ([`from_styling`], XMPP) – okno go przygasza. Wtyczki
+    /// nie podają go ani nie dostają.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mark: bool,
 }
 
 impl Span {
@@ -73,7 +80,8 @@ impl Span {
             || self.code
             || self.spoiler
             || self.link.is_some()
-            || self.block.is_some())
+            || self.block.is_some()
+            || self.mark)
     }
 }
 
@@ -215,6 +223,7 @@ pub fn from_json(v: Option<&Value>, text: &str) -> Result<Vec<Span>, String> {
             spoiler: flag("spoiler")?,
             link,
             block,
+            mark: false,
         };
         if span.start < span.end && !span.plain() {
             out.push(span);

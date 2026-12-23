@@ -436,6 +436,33 @@ pub fn room_affiliation_set(
     )
 }
 
+/// Usunięcie cudzej wiadomości z pokoju przez moderatora (XEP-0425). Wiersz zmieni się, gdy pokój ogłosi
+/// usunięcie; odmowa – komunikat w rozmowie.
+#[tauri::command]
+pub fn room_moderate(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    room: String,
+    line: u64,
+    reason: String,
+) -> Result<(), String> {
+    if !state.chat_settings().retraction {
+        return Err(tr!("Wycofywanie wiadomości jest wyłączone w ustawieniach"));
+    }
+    let account = account_id(&state, account)?;
+    let room = room_jid(&room)?;
+    let id = net.model().moderation_target(account, &room, line)?;
+    net.send(
+        account,
+        Command::ModerateMessage {
+            room,
+            id,
+            reason: contact::clean_text(&reason, hejka_xmpp::MAX_MODERATION_REASON),
+        },
+    )
+}
+
 #[tauri::command]
 pub fn room_destroy(
     state: State<'_, AppState>,

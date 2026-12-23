@@ -465,6 +465,8 @@ html[data-hk-conv]:not(.mobile) #occupants { width: 170px; }
 .fmt-underline { text-decoration: underline; }
 .fmt-strike { text-decoration: line-through; }
 .fmt-underline.fmt-strike { text-decoration: underline line-through; }
+/* Znaki formatujące zostawione w treści (Jabber, XEP-0393). */
+.fmt-mark { color: var(--hk-dim); font-weight: normal; }
 /* Formatowanie sieci (od 0.9.24): kod, spoiler, akapity. */
 .fmt-code, .fmt-block-code { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 0.9em;
   background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); border-radius: 3px; }

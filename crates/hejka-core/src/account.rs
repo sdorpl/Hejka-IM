@@ -20,7 +20,7 @@ pub const DEFAULT_RESOURCE: &str = "Hejka";
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TlsMode {
-    /// STARTTLS na zwykłym porcie.
+    /// Wybierane samo: STARTTLS albo – gdy tak mówi DNS serwera – TLS od początku (XEP-0368).
     #[default]
     StartTls,
     /// TLS od początku połączenia (zwykle port 5223).

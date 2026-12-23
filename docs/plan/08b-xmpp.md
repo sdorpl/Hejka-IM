@@ -188,6 +188,49 @@ zasobów (przeniesiony), reszta – własna.
   `fast`. Serwery kont użytkownika (jix.im, jabster.pl) SASL2 nie ogłaszają (sprawdzone 2026-12-16), więc
   korzyść dziś – żadna.
 
-Kolejność: A (zgodność 1:1, najpierw carbons i opóźnione wiadomości), B, C, D, E. Każda pozycja to nowa strofa,
+### F. Uzupełnienie po przeglądzie XEP-ów (zlecenie użytkownika 2026-12-23) ✅
+
+Porównanie kodu z zestawem zgodności XEP-0479 (2023, nowszego nie znaleziono). Kolejność: F1, F2, F3, każdy punkt
+osobnym commitem. Gałąź `xep-uzupelnienie`.
+
+- ✅ **F1 – moderacja w pokojach (XEP-0425, `urn:xmpp:message-moderate:1`)** (2026-12-23).
+  - Odbiór: `<retract>` z `<moderated>` wyłącznie od samego pokoju (adres bez pseudonimu); od uczestnika – odrzucone.
+    `id` to `stanza-id` nadany przez pokój. Zdarzenie `RoomMessageRemoved` zmienia okno i archiwum programu (także
+    wiadomość starszą niż dziennik sesji): treść znika, zostaje „Wiadomość usunięta przez moderatora” z powodem (jeden
+    wiersz, do 300 znaków). Późniejsza poprawka autora nie przywraca treści. Działa z opcją „Wycofywanie wiadomości”.
+  - Historia: ślad `<retracted>` z archiwum pokoju (MAM) – przy uzupełnianiu po przerwie i na stronie historii – jako
+    wiadomość usunięta, także gdy treść mamy już zapisaną. Ślad po poprawce (`<replace/>` w śladzie, XEP-0425 0.3.1)
+    liczy się do pierwotnej wiadomości, bez osobnego wiersza.
+  - „Usuń wiadomość…” w menu wiadomości, z opcjonalnym powodem: tylko dla moderatora i tylko, gdy pokój ogłasza tę
+    możliwość. Bieżącą własną wiadomość nadal się wycofuje. Odmowa pokoju – komunikat, wiadomość zostaje.
+  - Testy na serwerze testowym: usunięcie, podszycie się uczestnika, brak uprawnień, nieznana wiadomość, poprawka po
+    usunięciu, ślad po przerwie i na stronie historii; okno – scenariusz `moderacja`.
+- ✅ **F2 – TLS od początku połączenia wybierany sam (XEP-0368).** Dotąd tylko po wybraniu w ustawieniach konta.
+  - Serwer z DNS: rekordy `_xmpps-client` i `_xmpp-client` razem, według wspólnych priorytetów i wag (RFC 2782), najwyżej
+    8 serwerów po kolei, każdy z własnym limitem czasu (`hejka-xmpp::srv`, bez rozwidlenia `tokio-xmpp`). Cel `.` – brak
+    usługi; gdy nic innego nie ma, program nie łączy się z samą domeną. Bez rekordów: domena, port 5222, STARTTLS.
+  - Do `_xmpps-client` zawsze TLS od razu, do `_xmpp-client` zawsze STARTTLS; certyfikat sprawdzany tak samo, SNI –
+    domena konta, ALPN `xmpp-client`. Nigdy bez szyfrowania. Odrzucony certyfikat kończy próby, a logowanie jest już po
+    wyborze serwera – żaden z tych błędów nie prowadzi do następnego rekordu.
+  - Bez zmian: serwer podany ręcznie, jawne „TLS od początku”, serwer pośredniczący, Android bez DNS systemu.
+  - Zapisane `start_tls` było wartością domyślną, więc znaczy teraz „Wybierane samo”; samo STARTTLS – po podaniu serwera
+    ręcznie.
+  - Testy: kolejność i wagi, cel `.`, brak rekordów, limit, następny serwer po braku połączenia, stop po złym
+    certyfikacie, rodzaj szyfrowania zgodny z rekordem. Nie sprawdzono na prawdziwym serwerze.
+- ✅ **F3 – formatowanie z innych klientów (XEP-0393, `urn:xmpp:styling:0`)** (2026-12-23).
+  - Rozmowy i pokoje Jabbera: `*pogrubienie*`, `_kursywa_`, `~przekreślenie~`, kod w wierszu, blok kodu i cytat jako
+    zakresy stylów (`hejka-core::format::from_styling`, limit `MAX_SPANS`); reguły XEP-a, inne niż `from_markup`. Także
+    poprawki, strona historii pokoju i własne wiadomości. `<unstyled/>` wyłącza formatowanie wiadomości.
+  - Znaki formatujące zostają w treści, w oknie przygaszone (`Span::mark`, klasa `fmt-mark`); archiwum i kopiowanie mają
+    oryginał. Wiersze wczytane z archiwum programu są bez stylów, jak w sieciach wtyczek.
+  - Opcja „Formatowanie w rozmowach Jabbera” we „Współczesnych wiadomościach” (`chat.styling`), domyślnie włączona.
+    Wysyłana treść bez zmian. API wtyczek bez zmian: `mark` nie jest odczytywany od wtyczek.
+  - Testy: przykłady z XEP-a, znaczniki niedomknięte i zagnieżdżone, bardzo długa treść, `<unstyled/>`, wyłączona opcja;
+    okno – scenariusz `formatowanie`.
+
+Później, bez zlecenia: kolory osób jak w innych klientach (XEP-0392), opis plików z miniaturą (XEP-0385/0447),
+zaproszenia do założenia konta (XEP-0379/0401).
+
+Kolejność: A (zgodność 1:1, najpierw carbons i opóźnione wiadomości), B, C, D, E, F. Każda pozycja to nowa strofa,
 więc w tym samym commicie walidacja na granicy danych, test na serwerze testowym (`testserver`) i wpis w
 `FEATURES` (`session/services.rs`), gdy program ogłasza możliwość.

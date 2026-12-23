@@ -17,12 +17,15 @@ use super::Session;
 use super::mam::valid_stable_id;
 use crate::{Event, Extras, MessageExtra, Outgoing};
 use hejka_core::contact;
+use hejka_core::format::Span;
 
 pub(crate) const NS_MARKERS: &str = "urn:xmpp:chat-markers:0";
 pub(crate) const NS_CORRECT: &str = "urn:xmpp:message-correct:0";
 pub(crate) const NS_REPLY: &str = "urn:xmpp:reply:0";
 pub(crate) const NS_REACTIONS: &str = "urn:xmpp:reactions:0";
 pub(crate) const NS_RETRACT: &str = "urn:xmpp:message-retract:1";
+pub(super) const NS_MODERATE: &str = "urn:xmpp:message-moderate:1";
+const NS_STYLING: &str = "urn:xmpp:styling:0";
 const NS_FALLBACK: &str = "urn:xmpp:fallback:0";
 const NS_HINTS: &str = "urn:xmpp:hints";
 
@@ -30,6 +33,9 @@ const NS_HINTS: &str = "urn:xmpp:hints";
 pub const MAX_REACTIONS: usize = 20;
 /// Najdłuższa reakcja (bajty) – emoji z modyfikatorami mieszczą się z zapasem.
 const MAX_REACTION: usize = 64;
+
+/// Najdłuższy powód usunięcia wiadomości przez moderatora (znaki).
+pub const MAX_MODERATION_REASON: usize = 300;
 
 /// Treść zastępcza wycofania dla klientów bez XEP-0424.
 const RETRACT_FALLBACK: &str =
@@ -44,6 +50,7 @@ impl Extras {
             (self.replies, NS_REPLY),
             (self.reactions, NS_REACTIONS),
             (self.retraction, NS_RETRACT),
+            (self.styling, NS_STYLING),
         ]
         .into_iter()
         .filter_map(|(on, ns)| on.then_some(ns))
@@ -54,9 +61,19 @@ impl Extras {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Special {
     Displayed(String),
-    Corrected { replaces: String, body: String },
+    Corrected {
+        replaces: String,
+        body: String,
+        styles: Vec<Span>,
+    },
     Retracted(String),
-    Reacted { id: String, reactions: Vec<String> },
+    /// Usunięcie przez moderatora (XEP-0425) od kogoś innego niż pokój – zawsze pomijane; od pokoju
+    /// odczytuje je [`moderation`].
+    Moderated,
+    Reacted {
+        id: String,
+        reactions: Vec<String>,
+    },
 }
 
 fn child<'a>(m: &'a Message, name: &str, ns: &str) -> Option<&'a Element> {
@@ -95,8 +112,12 @@ pub(super) fn special(m: &Message, ex: &Extras) -> Option<Special> {
         return Some(Special::Displayed(id));
     }
     if ex.retraction
-        && let Some(id) = child(m, "retract", NS_RETRACT).and_then(target)
+        && let Some(r) = child(m, "retract", NS_RETRACT)
+        && let Some(id) = target(r)
     {
+        if r.get_child("moderated", NS_MODERATE).is_some() {
+            return Some(Special::Moderated);
+        }
         return Some(Special::Retracted(id));
     }
     if ex.reactions
@@ -117,9 +138,65 @@ pub(super) fn special(m: &Message, ex: &Extras) -> Option<Special> {
         && let Some(replaces) = child(m, "replace", NS_CORRECT).and_then(target)
         && let Some((body, _)) = super::message_body(m)
     {
-        return Some(Special::Corrected { replaces, body });
+        let styles = styles_of(m, ex, &body);
+        return Some(Special::Corrected {
+            replaces,
+            body,
+            styles,
+        });
     }
     None
+}
+
+/// Powód wycofania albo usunięcia: jeden wiersz, do [`MAX_MODERATION_REASON`] znaków; pusty – brak.
+fn reason_of(e: &Element) -> String {
+    [NS_RETRACT, NS_MODERATE]
+        .into_iter()
+        .find_map(|ns| e.get_child("reason", ns))
+        .map(|r| contact::clean_text(&r.text(), MAX_MODERATION_REASON))
+        .unwrap_or_default()
+}
+
+/// Usunięcie przez moderatora (XEP-0425): identyfikator nadany przez pokój i powód. Nadawcę (musi nim
+/// być sam pokój) sprawdza wywołujący.
+pub(super) fn moderation(m: &Message) -> Option<(String, String)> {
+    let r = child(m, "retract", NS_RETRACT)?;
+    r.get_child("moderated", NS_MODERATE)?;
+    Some((target(r)?, reason_of(r)))
+}
+
+/// Ślad po wiadomości w archiwum pokoju (XEP-0424 §5, XEP-0425 §4).
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Tombstone {
+    /// Usunął moderator – z powodem (może być pusty); `None` – wycofał nadawca.
+    pub(super) moderated: Option<String>,
+    /// Ślad po poprawce: identyfikator nadawcy pierwotnej wiadomości.
+    pub(super) replaces: Option<String>,
+}
+
+pub(super) fn tombstone(m: &Message) -> Option<Tombstone> {
+    let r = child(m, "retracted", NS_RETRACT)?;
+    Some(Tombstone {
+        moderated: r
+            .get_child("moderated", NS_MODERATE)
+            .is_some()
+            .then(|| reason_of(r)),
+        replaces: child(m, "replace", NS_CORRECT).and_then(target),
+    })
+}
+
+/// Prośba moderatora o usunięcie wiadomości `id` (nadanego przez pokój).
+pub(super) fn moderate(id: &str, reason: &str) -> Element {
+    let mut e = with_id("moderate", NS_MODERATE, id);
+    e.append_child(Element::builder("retract", NS_RETRACT).build());
+    if !reason.is_empty() {
+        e.append_child(
+            Element::builder("reason", NS_MODERATE)
+                .append(reason)
+                .build(),
+        );
+    }
+    e
 }
 
 /// Zakres treści zastępczej odpowiedzi (XEP-0428): początek i koniec w znakach Unicode.
@@ -134,8 +211,24 @@ fn reply_fallback(m: &Message) -> Option<(usize, usize)> {
     (start <= end).then_some((start, end))
 }
 
+/// Zakresy stylów oczyszczonej treści `body` (XEP-0393); nadawca może je wyłączyć (`<unstyled/>`).
+fn styles_of(m: &Message, ex: &Extras, body: &str) -> Vec<Span> {
+    if !ex.styling || child(m, "unstyled", NS_STYLING).is_some() {
+        return Vec::new();
+    }
+    hejka_core::format::from_styling(body)
+}
+
 /// Dodatkowe dane wiadomości i jej treść (z odpowiedzią – bez cytatu zastępczego).
 pub(super) fn extra_of(m: &Message, ex: &Extras) -> (MessageExtra, Option<(String, bool)>) {
+    let (mut extra, body) = reply_of(m, ex);
+    if let Some((body, _)) = &body {
+        extra.styles = styles_of(m, ex, body);
+    }
+    (extra, body)
+}
+
+fn reply_of(m: &Message, ex: &Extras) -> (MessageExtra, Option<(String, bool)>) {
     let mut extra = MessageExtra {
         markable: ex.markers && child(m, "markable", NS_MARKERS).is_some(),
         reply_to: String::new(),
@@ -236,14 +329,19 @@ impl Session {
                     self.emit(Event::Displayed { from: peer, id });
                 }
             }
-            Special::Corrected { replaces, body } => self.emit(Event::Corrected {
+            Special::Corrected {
+                replaces,
+                body,
+                styles,
+            } => self.emit(Event::Corrected {
                 peer,
                 incoming,
                 replaces,
                 body,
-                styles: Vec::new(),
+                styles,
             }),
             Special::Retracted(id) => self.emit(Event::Retracted { peer, incoming, id }),
+            Special::Moderated => {} // poza pokojem nie ma moderatorów
             Special::Reacted { id, reactions } => self.emit(Event::Reacted {
                 peer,
                 incoming,
@@ -418,7 +516,77 @@ mod tests {
         replies: true,
         reactions: true,
         retraction: true,
+        styling: true,
     };
+
+    #[test]
+    fn styling_follows_option_and_unstyled() {
+        let bold = |xml: &str, ex: &Extras| {
+            let (extra, body) = extra_of(&msg(xml), ex);
+            (extra.styles.iter().any(|s| s.bold), body.unwrap().0)
+        };
+        let xml = "<body>*ważne*</body>";
+        assert_eq!(bold(xml, &ALL), (true, "*ważne*".into()));
+        let off = Extras {
+            styling: false,
+            ..ALL
+        };
+        assert!(!bold(xml, &off).0);
+        let plain = format!("{xml}<unstyled xmlns='{NS_STYLING}'/>");
+        assert!(!bold(&plain, &ALL).0);
+        assert!(
+            ALL.features().any(|f| f == NS_STYLING) && !off.features().any(|f| f == NS_STYLING)
+        );
+        // Poprawka i odpowiedź: zakresy liczone od treści, którą pokazuje program.
+        let m = msg(&format!("{xml}<replace xmlns='{NS_CORRECT}' id='m1'/>"));
+        assert!(
+            matches!(special(&m, &ALL), Some(Special::Corrected { styles, .. }) if styles.len() == 3)
+        );
+        let m = msg(&format!(
+            "<body>&gt; a\n*b*</body><reply xmlns='{NS_REPLY}' id='m1'/>\
+             <fallback xmlns='{NS_FALLBACK}' for='{NS_REPLY}'><body start='0' end='4'/></fallback>"
+        ));
+        let (extra, body) = extra_of(&m, &ALL);
+        assert_eq!(body.unwrap().0, "*b*");
+        assert!(
+            extra
+                .styles
+                .iter()
+                .any(|s| s.bold && (s.start, s.end) == (0, 3))
+        );
+        assert!(extra.styles.iter().all(|s| s.block.is_none()));
+    }
+
+    #[test]
+    fn moderation_and_tombstones() {
+        let by = format!("<moderated xmlns='{NS_MODERATE}'/>");
+        let long = "x".repeat(MAX_MODERATION_REASON + 5);
+        let m = msg(&format!(
+            "<retract xmlns='{NS_RETRACT}' id='s1'>{by}<reason>a\nb{long}</reason></retract>"
+        ));
+        let (id, reason) = moderation(&m).unwrap();
+        assert_eq!((id.as_str(), &reason[..4]), ("s1", "a bx"));
+        assert_eq!(reason.len(), MAX_MODERATION_REASON);
+        // Poza pokojem – nie wycofanie nadawcy, tylko nic.
+        assert_eq!(special(&m, &ALL), Some(Special::Moderated));
+        for bad in [
+            format!("<retract xmlns='{NS_RETRACT}' id='s1'/>"),
+            format!("<retract xmlns='{NS_RETRACT}'>{by}</retract>"),
+            format!("<retract xmlns='{NS_RETRACT}' id='z ł'>{by}</retract>"),
+        ] {
+            assert_eq!(moderation(&msg(&bad)), None);
+        }
+        let m = msg(&format!(
+            "<replace xmlns='{NS_CORRECT}' id='m1'/><retracted xmlns='{NS_RETRACT}'>{by}</retracted>"
+        ));
+        let want = Tombstone {
+            moderated: Some(String::new()),
+            replaces: Some("m1".into()),
+        };
+        assert_eq!(tombstone(&m), Some(want));
+        let m = msg(&format!("<retracted xmlns='{NS_RETRACT}'/>"));
+        assert_eq!(tombstone(&m).unwrap().moderated, None);
+    }
 
     #[test]
     fn specials_only_when_enabled() {
@@ -432,7 +600,8 @@ mod tests {
             special(&m, &ALL),
             Some(Special::Corrected {
                 replaces: "m1".into(),
-                body: "poprawione".into()
+                body: "poprawione".into(),
+                styles: Vec::new(),
             })
         );
         // Wyłączone – zwykła wiadomość z treścią (jak we wzorze).

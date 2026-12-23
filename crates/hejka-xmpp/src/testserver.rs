@@ -254,6 +254,11 @@ impl TestServer {
         muc::add_private_room(&mut lock(&self.shared), node, name, members);
     }
 
+    /// Konto `local` będzie w pokoju `node` moderatorem (od następnego wejścia).
+    pub fn add_moderator(&self, node: &str, local: &str) {
+        muc::add_moderator(&mut lock(&self.shared), node, local);
+    }
+
     /// Pokój `node` po cichu zapomina uczestników konta `local` (bez obecności „wyszedł”).
     pub fn forget_occupants(&self, node: &str, local: &str) -> usize {
         muc::forget_occupants(&mut lock(&self.shared), node, local)

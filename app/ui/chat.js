@@ -136,6 +136,11 @@ function isNext(c, line, prev) {
 /** Znaczek nietypowej wiadomości sieci wtyczki (od 0.9.21): SMS z bramki, komunikat sieci. */
 const kindNode = (line) => (line.kind ? h("span", { class: "msg-kind" }, line.kind === "sms" ? "SMS" : tr("Sieć")) : null);
 
+/** Napis w miejscu treści: wycofana przez nadawcę albo usunięta przez moderatora pokoju (`moderated` – powód). */
+const goneText = (line) => (typeof line.moderated !== "string" ? tr("Wiadomość wycofana")
+  : line.moderated ? tr("Wiadomość usunięta przez moderatora: {reason}", { reason: line.moderated })
+  : tr("Wiadomość usunięta przez moderatora"));
+
 function lineNode(c, line, prev, link, group) {
   const values = { time: time(line.time), date: smartDate(line.time) };
   if (line.system) {
@@ -165,7 +170,7 @@ function lineNode(c, line, prev, link, group) {
     });
   }
   const text = line.retracted
-    ? [h("span", { class: "msg-retracted" }, tr("Wiadomość wycofana"))]
+    ? [h("span", { class: "msg-retracted" }, goneText(line))]
     : group ? [galleryNode(group), reactionsNode(c, line)]
     : [kindNode(line), quoteNode(c, line), ...(SECRET_URL.test((line.body || "").trim()) && LONE_URL.test(line.body.trim()) ? [] : line.styles ? styledNodes(c, ...quoteless(line), line) : bodyNodes(c, line.reply && line.reply.text ? withoutQuote(line.body) : line.body, link, line)),
       attachmentNode(c, line), reactionsNode(c, line)];
@@ -292,6 +297,17 @@ async function retractLine(c, line, sure = false) {
   }
 }
 
+/** Moderator pokoju Jabbera może usunąć cudzą wiadomość (XEP-0425); bieżącą własną – wycofuje. */
+const canModerate = (c, line) => Boolean(c.room && !c.net && c.room.moderation && chatOpt("retraction", c)
+  && (myOccupant(c) || {}).role === "moderator" && line.has_id && !line.system && !line.retracted) && !canRetract(c, line);
+
+async function moderateLine(c, line) {
+  const v = await ask({ title: tr("Usuń wiadomość"), ok: tr("Usuń"),
+    text: tr("Usunąć tę wiadomość z pokoju? Zniknie u osób, których program to obsługuje; pozostałe mogą ją nadal widzieć."),
+    fields: [{ name: "reason", label: tr("Powód (opcjonalnie):"), value: "", max: 300 }] });
+  if (v) invoke("room_moderate", { account: c.account, room: c.jid, line: line.id, reason: v.reason }).catch(notice);
+}
+
 function lineMenu(c, line, ev) {
   if (line.system) return;
   ev.preventDefault();
@@ -307,6 +323,7 @@ function lineMenu(c, line, ev) {
     canCorrect(c, line)
       ? { label: tr("Popraw"), icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
     canRetract(c, line) ? { label: tr("Wycofaj…"), danger: true, action: () => retractLine(c, line) } : undefined,
+    canModerate(c, line) ? { label: tr("Usuń wiadomość…"), danger: true, action: () => moderateLine(c, line) } : undefined,
     reactable(c, line) ? other : undefined,
   ].filter(Boolean);
   if (!line.retracted) {

@@ -149,7 +149,8 @@ fn dns_of(cfg: &Config, srv_xmpps: bool) -> DnsConfig {
     }
 }
 
-/// Łącznik TLS konfiguracji `cfg` (po walidacji): STARTTLS albo od razu TLS (`direct`).
+/// Łącznik TLS konfiguracji `cfg` (po walidacji): od razu TLS (`direct`) albo STARTTLS; serwer z DNS bez
+/// `direct` – to, co wskażą rekordy SRV obu rodzajów (XEP-0368).
 fn tls_connector(
     cfg: &Config,
     direct: bool,
@@ -165,6 +166,7 @@ fn tls_connector(
         dns: dns_of(cfg, direct),
         target,
         direct,
+        mixed: !direct && cfg.server == Server::Auto,
         proxy: cfg.network.proxy.clone(),
         trusted: Arc::new(
             cfg.network

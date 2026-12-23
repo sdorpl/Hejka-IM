@@ -22,7 +22,7 @@ use tokio_xmpp::parsers::message::{Id, Lang, Message, MessageType};
 use tokio_xmpp::parsers::rsm::SetQuery;
 use tokio_xmpp::parsers::stanza_id::OriginId;
 
-use super::extras::{self, Special};
+use super::extras::{self, Special, Tombstone};
 use super::mam::{NS_MAM, NS_SID, ids_of, valid_stable_id};
 use super::muc::NS_ADMIN;
 use super::omemo::Opened;
@@ -58,6 +58,8 @@ pub(super) struct Features {
     ids: bool,
     /// Pokój nadaje `occupant-id` (XEP-0421).
     occupant_id: bool,
+    /// Moderator może usuwać cudze wiadomości (XEP-0425).
+    moderation: bool,
 }
 
 impl Features {
@@ -75,6 +77,7 @@ impl Features {
             // XEP-0313 wymaga `stanza-id` od pokoju z archiwum.
             ids: mam || has(NS_SID),
             occupant_id: has(NS_OCCUPANT),
+            moderation: has(extras::NS_MODERATE),
         }
     }
 
@@ -96,6 +99,8 @@ struct Entry {
     mid: String,
     /// Początek treści – cytat zastępczy odpowiedzi.
     body: String,
+    /// Wycofana albo usunięta: późniejsze poprawki i reakcje są pomijane.
+    gone: bool,
 }
 
 /// Reakcje jednej osoby: kto, czy to my, zestaw.
@@ -130,6 +135,15 @@ impl Log {
             .find(|e| !who.is_empty() && e.who == who && e.id == id)
     }
 
+    /// Wiadomość wycofana albo usunięta: bez treści i reakcji.
+    fn remove(&mut self, mid: &str) {
+        self.reactions.remove(mid);
+        if let Some(e) = self.entries.iter_mut().rev().find(|e| e.mid == mid) {
+            e.body.clear();
+            e.gone = true;
+        }
+    }
+
     /// Ostatni identyfikator nadany przez pokój – od niego uzupełniamy po przerwie.
     fn last_mid(&self) -> Option<String> {
         self.entries.back().map(|e| e.mid.clone())
@@ -137,7 +151,7 @@ impl Log {
 
     /// Zestaw reakcji osoby; wynik – co pokazać: własne albo wszystkie cudze (powtórzenia to licznik).
     fn react(&mut self, mid: &str, who: &str, own: bool, set: Vec<String>) -> Option<Vec<String>> {
-        self.by_mid(mid)?;
+        self.by_mid(mid).filter(|e| !e.gone)?;
         let all = self.reactions.entry(mid.to_owned()).or_default();
         all.retain(|(w, o, _)| w != who && !(own && *o));
         if !set.is_empty() && all.len() < MAX_REACTORS {
@@ -377,6 +391,7 @@ impl Session {
             omemo: f.omemo(),
             history: f.mam,
             changes: f.ids,
+            moderation: f.moderation && f.ids,
         });
         if f.omemo() {
             self.room_query_members(room).await;
@@ -556,6 +571,31 @@ impl Session {
             ids.sid.clone_from(id);
         }
         let who = who_of(&m, &nick, &f);
+        if self.extras.retraction {
+            // Usunięcie przez moderatora – wyłącznie od samego pokoju. Pusty `nick` to za mało: tak samo
+            // wygląda uczestnik z pseudonimem z samych znaków sterujących.
+            if m.from.as_ref().is_some_and(|f| f.resource().is_none())
+                && let Some((id, reason)) = extras::moderation(&m)
+            {
+                return self.room_removed(room, id, Some(reason), None);
+            }
+            // Ślad po usuniętej wiadomości – tylko z archiwum pokoju.
+            if let Some((sid, time)) = &archived
+                && !nick.is_empty()
+                && let Some(t) = extras::tombstone(&m)
+            {
+                let entry = Entry {
+                    who,
+                    own,
+                    nick,
+                    id: ids.mid,
+                    mid: sid.clone(),
+                    body: String::new(),
+                    gone: true,
+                };
+                return self.room_tombstone(room, entry, *time, t);
+            }
+        }
         // Ta sama wiadomość drugi raz (historia przy wejściu i archiwum pokoju).
         if !ids.sid.is_empty() && r.extra.log.by_mid(&ids.sid).is_some() {
             return;
@@ -608,6 +648,7 @@ impl Session {
                 id: ids.mid,
                 mid: mid.clone(),
                 body: body.chars().take(200).collect(),
+                gone: false,
             });
         }
         let read = !own && self.mds_note(&room_s, &mid) && time.is_some();
@@ -627,6 +668,75 @@ impl Session {
         });
     }
 
+    /// Wiadomość `id` usunięta z pokoju. Nieznanej sesji nie pomijamy tutaj: może być w archiwum programu.
+    fn room_removed(
+        &mut self,
+        room: &BareJid,
+        id: String,
+        moderated: Option<String>,
+        line: Option<Box<HistoryLine>>,
+    ) {
+        if let Some(r) = self.rooms.get_mut(room) {
+            r.extra.log.remove(&id);
+        }
+        self.emit(Event::RoomMessageRemoved {
+            room: room.to_string(),
+            id,
+            moderated,
+            line,
+        });
+    }
+
+    /// Ślad po usuniętej wiadomości przy uzupełnianiu po przerwie.
+    fn room_tombstone(&mut self, room: &BareJid, e: Entry, time: i64, t: Tombstone) {
+        let Some(r) = self.rooms.get_mut(room) else {
+            return;
+        };
+        let log = &mut r.extra.log;
+        // Ślad po poprawce to ta sama wiadomość co pierwotna – bez osobnego wiersza.
+        if let Some(first) = &t.replaces {
+            let id = log
+                .by_sender(&e.who, first)
+                .map_or(e.mid, |first| first.mid.clone());
+            return self.room_removed(room, id, t.moderated, None);
+        }
+        let line = tombstone_line(&e, time, &t);
+        let id = e.mid.clone();
+        if log.by_mid(&id).is_none() {
+            log.push(e);
+        }
+        self.room_removed(room, id, t.moderated, Some(Box::new(line)));
+    }
+
+    /// Prośba moderatora o usunięcie cudzej wiadomości ([`crate::Command::ModerateMessage`]). Wiadomość
+    /// znika dopiero, gdy pokój to ogłosi wszystkim.
+    pub(super) async fn room_moderate(&mut self, room: &str, id: &str, reason: &str) {
+        let Some(room) = self.joined_room(room) else {
+            return;
+        };
+        let able = self.rooms[&room]
+            .extra
+            .features
+            .is_some_and(|f| f.moderation && f.ids);
+        if !able || !valid_stable_id(id) {
+            return self.emit(Event::RoomError {
+                room: room.to_string(),
+                text: tr!("Ten pokój nie pozwala usuwać wiadomości"),
+            });
+        }
+        let reason = contact::clean_text(reason, extras::MAX_MODERATION_REASON);
+        let payload = extras::moderate(id, &reason);
+        let to = Jid::from(room.clone());
+        let id = self.track(Pending::Moderate(room), Some(to.clone()));
+        self.send(Iq::Set {
+            from: None,
+            to: Some(to),
+            id,
+            payload,
+        })
+        .await;
+    }
+
     /// Zmiana wcześniejszej wiadomości; `false` – nie znamy jej (poprawka jest wtedy zwykłą wiadomością).
     fn room_special(&mut self, room: &BareJid, sp: Special, who: &str, own: bool) -> bool {
         let Some(r) = self.rooms.get_mut(room) else {
@@ -636,16 +746,25 @@ impl Session {
         let peer = room.to_string();
         let ev = match sp {
             Special::Displayed(_) => return true,
-            Special::Corrected { replaces, body } => {
+            // Uczestnik podszywa się pod pokój.
+            Special::Moderated => return true,
+            Special::Corrected {
+                replaces,
+                body,
+                styles,
+            } => {
                 let Some(e) = log.by_sender(who, &replaces) else {
                     return false;
                 };
+                if e.gone {
+                    return true;
+                }
                 Event::Corrected {
                     peer,
                     incoming: !own,
                     replaces: e.mid.clone(),
                     body,
-                    styles: Vec::new(),
+                    styles,
                 }
             }
             Special::Retracted(id) => {
@@ -653,7 +772,7 @@ impl Session {
                 if !log.by_mid(&id).is_some_and(|e| e.who == who) {
                     return true;
                 }
-                log.reactions.remove(&id);
+                log.remove(&id);
                 Event::Retracted {
                     peer,
                     incoming: !own,
@@ -925,6 +1044,22 @@ impl Session {
             if super::omemo::encrypted_of(m).is_some() {
                 continue;
             }
+            if self.extras.retraction
+                && m.from.as_ref().is_some_and(|f| f.resource().is_none())
+                && let Some((id, reason)) = extras::moderation(m)
+            {
+                log.remove(&id);
+                if let Some(l) = lines.iter_mut().find(|l| l.ids.mid == id) {
+                    remove_line(l, Some(reason.clone()));
+                }
+                self.emit(Event::RoomMessageRemoved {
+                    room: page.room.to_string(),
+                    id,
+                    moderated: Some(reason),
+                    line: None,
+                });
+                continue;
+            }
             let Some(nick) = m
                 .from
                 .as_ref()
@@ -939,14 +1074,54 @@ impl Session {
             let find = |lines: &mut Vec<HistoryLine>, mid: &str| {
                 lines.iter().position(|l| l.ids.mid == mid)
             };
+            if self.extras.retraction
+                && let Some(t) = extras::tombstone(m)
+            {
+                let e = Entry {
+                    who,
+                    own,
+                    nick,
+                    id: ids_of(m, &page.room).mid,
+                    mid: sid.clone(),
+                    body: String::new(),
+                    gone: true,
+                };
+                let first = t.replaces.as_ref().map(|first| {
+                    log.by_sender(&e.who, first)
+                        .map_or(e.mid.clone(), |x| x.mid.clone())
+                });
+                let id = first.clone().unwrap_or_else(|| e.mid.clone());
+                if first.is_none() {
+                    lines.push(tombstone_line(&e, *time, &t));
+                    log.push(e);
+                } else if let Some(i) = find(&mut lines, &id) {
+                    remove_line(&mut lines[i], t.moderated.clone());
+                    log.remove(&id);
+                }
+                // Treść może być już w oknie albo w archiwum programu.
+                self.emit(Event::RoomMessageRemoved {
+                    room: page.room.to_string(),
+                    id,
+                    moderated: t.moderated,
+                    line: None,
+                });
+                continue;
+            }
             match extras::special(m, &self.extras) {
-                Some(Special::Displayed(_)) => continue,
-                Some(Special::Corrected { replaces, body }) => {
+                Some(Special::Displayed(_) | Special::Moderated) => continue,
+                Some(Special::Corrected {
+                    replaces,
+                    body,
+                    styles,
+                }) => {
                     if let Some(i) = log
                         .by_sender(&who, &replaces)
                         .and_then(|e| find(&mut lines, &e.mid))
                     {
-                        lines[i].body = body;
+                        if !lines[i].retracted {
+                            lines[i].body = body;
+                            lines[i].styles = styles;
+                        }
                         continue;
                     }
                 }
@@ -972,7 +1147,8 @@ impl Session {
                 }
                 None => {}
             }
-            let Some((body, _)) = extras::extra_of(m, &self.extras).1 else {
+            let (extra, body) = extras::extra_of(m, &self.extras);
+            let Some((body, _)) = body else {
                 continue;
             };
             log.push(Entry {
@@ -982,6 +1158,7 @@ impl Session {
                 id: ids_of(m, &page.room).mid,
                 mid: sid.clone(),
                 body: String::new(),
+                gone: false,
             });
             lines.push(HistoryLine {
                 incoming: !own,
@@ -992,6 +1169,7 @@ impl Session {
                     sid: sid.clone(),
                     mid: sid.clone(),
                 },
+                styles: extra.styles,
                 ..Default::default()
             });
         }
@@ -1077,6 +1255,31 @@ impl Session {
     }
 }
 
+/// Wiersz historii bez treści: wiadomość wycofana albo usunięta przez moderatora.
+fn remove_line(l: &mut HistoryLine, moderated: Option<String>) {
+    l.body.clear();
+    l.styles.clear();
+    l.their_reactions.clear();
+    l.my_reactions.clear();
+    l.retracted = true;
+    l.moderated = moderated;
+}
+
+fn tombstone_line(e: &Entry, time: i64, t: &Tombstone) -> HistoryLine {
+    HistoryLine {
+        incoming: !e.own,
+        nick: e.nick.clone(),
+        time,
+        ids: MessageIds {
+            sid: e.mid.clone(),
+            mid: e.mid.clone(),
+        },
+        retracted: true,
+        moderated: t.moderated.clone(),
+        ..Default::default()
+    }
+}
+
 /// Wiadomość `groupchat` z treścią i losowym identyfikatorem.
 pub(super) fn groupchat(room: &BareJid, body: String) -> Message {
     let mut m = Message::new_with_type(MessageType::Groupchat, Some(Jid::from(room.clone())));
@@ -1097,6 +1300,7 @@ mod tests {
             id: id.into(),
             mid: mid.into(),
             body: String::new(),
+            gone: false,
         }
     }
 
@@ -1131,6 +1335,8 @@ mod tests {
         // Nowy zestaw tej samej osoby zastępuje poprzedni; pusty – wycofuje.
         assert_eq!(log.react("s1", "n:Ewa", false, Vec::new()), Some(r("👍")));
         assert_eq!(log.react("obca", "n:Ewa", false, r("👍")), None);
+        log.remove("s1");
+        assert_eq!(log.react("s1", "n:Ewa", false, r("👍")), None);
     }
 
     #[test]

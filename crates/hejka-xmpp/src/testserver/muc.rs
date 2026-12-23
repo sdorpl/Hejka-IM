@@ -24,6 +24,8 @@ const NS_OWNER: &str = "http://jabber.org/protocol/muc#owner";
 const NS_ADMIN: &str = "http://jabber.org/protocol/muc#admin";
 const NS_DISCO_INFO: &str = "http://jabber.org/protocol/disco#info";
 const NS_DISCO_ITEMS: &str = "http://jabber.org/protocol/disco#items";
+const NS_RETRACT: &str = "urn:xmpp:message-retract:1";
+const NS_MODERATE: &str = "urn:xmpp:message-moderate:1";
 const HISTORY: usize = 50;
 
 struct Occupant {
@@ -110,6 +112,18 @@ pub(super) fn add_private_room(st: &mut Shared, node: &str, name: &str, members:
                 r.affiliations.insert(j, "member");
             }
         }
+    }
+}
+
+/// Konto `local` wchodzi do pokoju jako moderator.
+pub(super) fn add_moderator(st: &mut Shared, node: &str, local: &str) {
+    let domain = st.domain.clone();
+    if let (Ok(room), Ok(who)) = (
+        format!("{node}@muc.{domain}").parse::<BareJid>(),
+        format!("{local}@{domain}").parse::<BareJid>(),
+    ) && let Some(r) = st.rooms.get_mut(&room)
+    {
+        r.affiliations.insert(who, "admin");
     }
 }
 
@@ -664,6 +678,7 @@ fn disco(st: &Shared, jid: &BareJid, payload: &Element) -> Option<Element> {
         },
         "urn:xmpp:mam:2",
         "urn:xmpp:sid:0",
+        NS_MODERATE,
     ] {
         q.append_child(disco_el("feature", &[("var", f)]));
     }
@@ -677,6 +692,54 @@ fn disco(st: &Shared, jid: &BareJid, payload: &Element) -> Option<Element> {
     );
     q.append_child(form.into());
     Some(q)
+}
+
+/// Usunięcie wiadomości przez moderatora (XEP-0425): ślad w archiwum i ogłoszenie wszystkim.
+fn moderate(st: &mut Shared, me: &FullJid, room_jid: &BareJid, id: String, payload: &Element) {
+    let Some(room) = st.rooms.get_mut(room_jid) else {
+        return;
+    };
+    let nick = room.nick_of(me).unwrap_or_default();
+    if room.occupants.get(&nick).map(|o| o.role) != Some("moderator") {
+        return refuse(st, me, room_jid, id, DefinedCondition::Forbidden);
+    }
+    let sid = payload.attr("id").unwrap_or_default().to_owned();
+    let Some((_, _, m)) = room.archive.iter_mut().find(|(i, _, _)| *i == sid) else {
+        return refuse(st, me, room_jid, id, DefinedCondition::ItemNotFound);
+    };
+    let mark = |name: &str| {
+        let mut e = Element::builder(name, NS_RETRACT)
+            .append(
+                Element::builder("moderated", NS_MODERATE)
+                    .attr(xml_ncname!("by").into(), format!("{room_jid}/{nick}"))
+                    .build(),
+            )
+            .build();
+        if let Some(r) = payload.get_child("reason", NS_MODERATE) {
+            e.append_child(
+                Element::builder("reason", NS_RETRACT)
+                    .append(r.text())
+                    .build(),
+            );
+        }
+        e
+    };
+    m.bodies.clear();
+    m.payloads
+        .retain(|p| p.is("replace", "urn:xmpp:message-correct:0"));
+    m.payloads.push(mark("retracted"));
+    let mut out = Message::new_with_type(MessageType::Groupchat, None);
+    out.from = Some(Jid::from(room_jid.clone()));
+    let mut retract = mark("retract");
+    retract.set_attr(rxml::Namespace::NONE, xml_ncname!("id").into(), sid);
+    out.payloads.push(retract);
+    let targets: Vec<FullJid> = room.occupants.values().map(|o| o.jid.clone()).collect();
+    for t in targets {
+        let mut m = out.clone();
+        m.to = Some(Jid::from(t.clone()));
+        send(st, &t, m.into());
+    }
+    reply(st, me, room_jid, id, None);
 }
 
 pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: Iq) {
@@ -742,6 +805,9 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: Iq) {
             send(st, me, e);
         }
         return;
+    }
+    if set && payload.is("moderate", NS_MODERATE) {
+        return moderate(st, me, &room_jid, id, &payload);
     }
     // Pokój prywatny: członek może czytać listy osób (jak w ejabberd i Prosody).
     let reads = !set && room.private && aff == "member" && payload.is("query", NS_ADMIN);

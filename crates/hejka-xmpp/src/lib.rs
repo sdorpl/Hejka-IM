@@ -16,6 +16,7 @@ pub mod register;
 mod sasl_login;
 pub mod sdp;
 mod session;
+mod srv;
 pub mod stream;
 mod tap;
 #[cfg(feature = "testserver")]
@@ -39,7 +40,7 @@ pub use custom::{XmlElement, XmlNode};
 pub use hejka_core::roster_cache::RosterCache;
 pub use register::{Registered, Registration, RegistrationFailure, RegistrationForm};
 pub use session::calls::has_stun;
-pub use session::extras::{MAX_REACTIONS, clean_reaction, clean_reactions};
+pub use session::extras::{MAX_MODERATION_REASON, MAX_REACTIONS, clean_reaction, clean_reactions};
 pub use session::files::sha1_hex;
 pub use session::profile::{MAX_NICK, MAX_TUNE_FIELD, MAX_TUNE_URI, clean_tune, clean_tune_uri};
 pub use transport::{CertInfo, Proxy, ProxyKind, is_fingerprint};
@@ -59,7 +60,8 @@ pub enum Server {
 /// Sposób zabezpieczenia połączenia.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Security {
-    /// STARTTLS na zwykłym porcie (domyślnie).
+    /// Domyślnie: serwer podany ręcznie – STARTTLS, serwer z DNS – STARTTLS albo TLS od początku, zależnie
+    /// od rekordów SRV (XEP-0368).
     StartTls,
     /// TLS od początku połączenia (XEP-0368, zwykle port 5223).
     DirectTls,
@@ -335,6 +337,13 @@ pub enum Command {
         jid: String,
         affiliation: Affiliation,
     },
+    /// Usunięcie cudzej wiadomości `id` przez moderatora (XEP-0425), gdy pokój to umie
+    /// ([`Event::RoomFeatures`]); `reason` może być pusty. Skutek – [`Event::RoomMessageRemoved`].
+    ModerateMessage {
+        room: String,
+        id: String,
+        reason: String,
+    },
     /// Zniszczenie pokoju (właściciel).
     DestroyRoom { room: String, reason: String },
     /// Zaproszenie do pokoju (przez pokój, XEP-0045 §7.8.2).
@@ -481,6 +490,8 @@ pub struct Extras {
     pub reactions: bool,
     /// Wycofywanie wiadomości (XEP-0424).
     pub retraction: bool,
+    /// Formatowanie znakami w treści (XEP-0393) – zakresy w [`MessageExtra::styles`].
+    pub styling: bool,
 }
 
 /// Słuchany utwór kontaktu (XEP-0118); pola oczyszczone i przycięte, wykonawca albo tytuł
@@ -532,7 +543,7 @@ pub struct MessageExtra {
     /// rozmowa – akcja `message` z `silent: true`, API 3). Wiersz trafia do rozmowy i archiwum.
     pub silent: bool,
     /// Zakresy stylów treści (sieć wtyczki z funkcją `formatting`, pole `styles`, od 0.9.8);
-    /// XMPP – puste.
+    /// XMPP – według XEP-0393, gdy włączone ([`Extras::styling`]).
     pub styles: Vec<hejka_core::format::Span>,
     /// Nietypowa wiadomość sieci wtyczki (akcja `message` z `kind`, od 0.9.21).
     pub kind: MessageKind,
@@ -642,13 +653,17 @@ pub struct HistoryLine {
     pub body: String,
     pub time: i64,
     pub ids: MessageIds,
-    /// Zakresy stylów (sieć wtyczki z `formatting`); XMPP – puste.
+    /// Zakresy stylów – jak w [`MessageExtra::styles`].
     pub styles: Vec<hejka_core::format::Span>,
     /// Obrazki i nagrania jak w [`MessageExtra::media`]; `body` bywa wtedy puste.
     pub media: Vec<String>,
     /// Reakcje innych i własne (pole `reactions` pozycji `history-page`, od 0.9.15).
     pub their_reactions: Vec<String>,
     pub my_reactions: Vec<String>,
+    /// Wiadomość wycofana albo usunięta (ślad w archiwum pokoju XMPP) – bez treści.
+    pub retracted: bool,
+    /// Usunął ją moderator – z powodem (może być pusty).
+    pub moderated: Option<String>,
 }
 
 /// Podpowiedź pola pisania od wtyczki sieci (akcja `suggestions`, od 0.9.8): `label` – co widać
@@ -859,7 +874,7 @@ pub enum Event {
         incoming: bool,
         replaces: String,
         body: String,
-        /// Zakresy stylów nowej treści (sieć wtyczki z `formatting`, od 0.9.24); XMPP – puste.
+        /// Zakresy stylów nowej treści (sieć wtyczki z `formatting`, od 0.9.24; XMPP – XEP-0393).
         styles: Vec<hejka_core::format::Span>,
     },
     /// Obrazki wiadomości `id` od rozmówcy `peer` doładowane przez sieć wtyczki (od 0.9.11): każda
@@ -996,6 +1011,17 @@ pub enum Event {
         history: bool,
         /// Nadaje stałe identyfikatory: odpowiedzi, poprawki, wycofania i reakcje.
         changes: bool,
+        /// Moderator może usuwać cudze wiadomości ([`Command::ModerateMessage`]).
+        moderation: bool,
+    },
+    /// Pokój XMPP usunął wiadomość `id`: moderator (`moderated` – powód, może być pusty; XEP-0425) albo
+    /// ślad w archiwum pokoju po wycofanej przez nadawcę (`None`). Kierunku nie podaje: wiadomości
+    /// sesja może nie znać. `line` – wiersz do pokazania, gdy okno jej nie ma (uzupełnianie po przerwie).
+    RoomMessageRemoved {
+        room: String,
+        id: String,
+        moderated: Option<String>,
+        line: Option<Box<HistoryLine>>,
     },
     /// Wiadomość w pokoju; `nick` pusty – od samego pokoju; `time` – z serwera (historia).
     RoomMessage {

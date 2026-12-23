@@ -3372,6 +3372,7 @@ async fn api3_message_changes() {
         replies: true,
         reactions: true,
         retraction: true,
+        styling: true,
     }));
     // Polecenia sesji idą po kolei: zdarzenie „command” = rozszerzenia już ustawione (wiadomość wtyczki idzie
     // innym kanałem i bez tego bywa obsłużona wcześniej).
@@ -3718,6 +3719,7 @@ async fn api3_room_message_changes() {
         replies: true,
         reactions: true,
         retraction: true,
+        styling: true,
     }));
     peer.act(
         "room-joined",

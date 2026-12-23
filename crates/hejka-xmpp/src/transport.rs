@@ -22,6 +22,7 @@ use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 use tokio_xmpp::connect::{DnsConfig, ServerConnector};
 
+use crate::srv::{Plan, Target};
 use crate::tap::{Tap, TapShared};
 use tokio_xmpp::error::{Error, ProtocolError};
 use tokio_xmpp::jid::Jid;
@@ -40,6 +41,11 @@ use tokio_xmpp::xmlstream::{
 
 /// Najdłuższe nawiązanie tunelu przez serwer pośredniczący.
 const PROXY_TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Najdłuższe łączenie z jednym serwerem z rekordów SRV i szyfrowanie z nim – milczący serwer nie może zużyć
+/// czasu całej próby (`ATTEMPT_TIMEOUT`).
+const TARGET_TCP_TIMEOUT: Duration = Duration::from_secs(8);
+const TARGET_TLS_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Rodzaj serwera pośredniczącego.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +88,9 @@ pub(crate) struct TlsServerConnector {
     /// zapasowej, gdy DNS systemu jest niedostępny (`dns.rs`).
     pub target: (String, u16),
     pub direct: bool,
+    /// Serwer z rekordów SRV obu rodzajów (XEP-0368, [`crate::srv`]): o TLS od początku decyduje rekord,
+    /// a `dns`, `target` i `direct` są na wypadek braku rekordów albo DNS systemu.
+    pub mixed: bool,
     pub proxy: Option<Proxy>,
     pub trusted: Arc<HashSet<String>>,
     /// Ostatni odrzucony certyfikat (ustawia weryfikator, odbiera łącznik ponawiający).
@@ -127,6 +136,7 @@ impl TlsServerConnector {
         &self,
         domain: &str,
         tcp: TcpStream,
+        direct: bool,
     ) -> Result<(TlsStream<TcpStream>, ChannelBinding), Error> {
         let server_name = ServerName::try_from(domain.to_owned())
             .map_err(|e| Error::Io(io::Error::new(io::ErrorKind::InvalidInput, e)))?;
@@ -139,7 +149,7 @@ impl TlsServerConnector {
             .dangerous()
             .with_custom_certificate_verifier(verifier)
             .with_no_client_auth();
-        if self.direct {
+        if direct {
             config.alpn_protocols = vec![b"xmpp-client".to_vec()];
         }
         let tls = TlsConnector::from(Arc::new(config))
@@ -158,25 +168,22 @@ impl TlsServerConnector {
         };
         Ok((tls, binding))
     }
-}
 
-impl ServerConnector for TlsServerConnector {
-    type Stream = BufStream<Tap<TlsStream<TcpStream>>>;
-
-    async fn connect(
+    /// Szyfrowany strumień na gotowym połączeniu TCP: `direct` – TLS od razu, inaczej STARTTLS.
+    async fn establish(
         &self,
-        jid: &Jid,
+        mut tcp: TcpStream,
+        direct: bool,
+        domain: &str,
         ns: &'static str,
         timeouts: Timeouts,
-    ) -> Result<(PendingFeaturesRecv<Self::Stream>, ChannelBinding), Error> {
-        let domain = jid.domain().as_str();
+    ) -> Result<(PendingFeaturesRecv<TlsIo>, ChannelBinding), Error> {
         let header = || StreamHeader {
             to: Some(Cow::Owned(domain.to_owned())),
             from: None,
             id: None,
         };
-        let mut tcp = self.tcp().await?;
-        if !self.direct {
+        if !direct {
             // STARTTLS: strumień otwarty jawnie, przejście na TLS po <proceed/>.
             let stream = initiate_stream(BufStream::new(tcp), ns, header(), timeouts).await?;
             let (features, mut stream) = stream.recv_features().await?;
@@ -205,12 +212,113 @@ impl ServerConnector for TlsServerConnector {
             }
             tcp = stream.into_inner().into_inner();
         }
-        let (tls, binding) = self.tls(domain, tcp).await?;
+        let (tls, binding) = self.tls(domain, tcp, direct).await?;
         let tls = Tap::new(tls, self.tap.clone());
         Ok((
             initiate_stream(BufStream::new(tls), ns, header(), timeouts).await?,
             binding,
         ))
+    }
+
+    /// Jeden serwer z rekordów SRV.
+    async fn try_target(
+        &self,
+        t: Target,
+        domain: &str,
+        ns: &'static str,
+        timeouts: Timeouts,
+    ) -> Result<(PendingFeaturesRecv<TlsIo>, ChannelBinding), Failure> {
+        let late = || {
+            Failure::Next(Error::Io(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("{}:{}", t.host, t.port),
+            )))
+        };
+        let dns = DnsConfig::no_srv(&t.host, t.port);
+        let tcp = tokio::time::timeout(TARGET_TCP_TIMEOUT, dns.resolve())
+            .await
+            .map_err(|_| late())?
+            .map_err(Failure::Next)?;
+        let stream = self.establish(tcp, t.direct, domain, ns, timeouts);
+        match tokio::time::timeout(TARGET_TLS_TIMEOUT, stream).await {
+            Err(_) => Err(late()),
+            Ok(Ok(x)) => Ok(x),
+            Ok(Err(e)) => {
+                let refused = self.untrusted.lock().unwrap_or_else(|p| p.into_inner());
+                Err(if refused.is_some() {
+                    Failure::Final(e)
+                } else {
+                    Failure::Next(e)
+                })
+            }
+        }
+    }
+}
+
+type TlsIo = BufStream<Tap<TlsStream<TcpStream>>>;
+
+/// Nieudana próba serwera z rekordu SRV.
+enum Failure {
+    /// Nie udało się połączyć – następny rekord.
+    Next(Error),
+    /// Odrzucony certyfikat: decyduje użytkownik, inny rekord nie może tego obejść.
+    Final(Error),
+}
+
+/// Serwery po kolei, do pierwszego działającego; błąd – z ostatniej próby.
+async fn first_working<T, F: Future<Output = Result<T, Failure>>>(
+    targets: Vec<Target>,
+    mut attempt: impl FnMut(Target) -> F,
+) -> Result<T, Error> {
+    let mut last = Error::Disconnected;
+    for t in targets {
+        match attempt(t).await {
+            Ok(x) => return Ok(x),
+            Err(Failure::Final(e)) => return Err(e),
+            Err(Failure::Next(e)) => last = e,
+        }
+    }
+    Err(last)
+}
+
+impl ServerConnector for TlsServerConnector {
+    type Stream = TlsIo;
+
+    async fn connect(
+        &self,
+        jid: &Jid,
+        ns: &'static str,
+        timeouts: Timeouts,
+    ) -> Result<(PendingFeaturesRecv<Self::Stream>, ChannelBinding), Error> {
+        let domain = jid.domain().as_str();
+        // Pośrednik sam rozwiązuje nazwy, a adres IP nie ma rekordów.
+        if self.mixed
+            && self.proxy.is_none()
+            && domain.parse::<std::net::IpAddr>().is_err()
+            && crate::dns::settled(crate::dns::PENDING_WAIT).await == crate::dns::Mode::System
+        {
+            match crate::srv::lookup(domain).await {
+                Plan::Targets(targets) => {
+                    *self.untrusted.lock().unwrap_or_else(|p| p.into_inner()) = None;
+                    return first_working(targets, |t| self.try_target(t, domain, ns, timeouts))
+                        .await;
+                }
+                Plan::Off => {
+                    return Err(Error::Io(io::Error::new(
+                        io::ErrorKind::NotFound,
+                        tr!("domena nie udostępnia połączeń Jabbera (rekord SRV „.”)"),
+                    )));
+                }
+                Plan::Domain => {
+                    let tcp = DnsConfig::no_srv(&self.target.0, self.target.1)
+                        .resolve()
+                        .await?;
+                    return self.establish(tcp, self.direct, domain, ns, timeouts).await;
+                }
+            }
+        }
+        let tcp = self.tcp().await?;
+        self.establish(tcp, self.direct, domain, ns, timeouts).await
     }
 }
 
@@ -721,6 +829,84 @@ mod tests {
             login: login.into(),
             password: Secret::new("tajne".into()).unwrap(),
         }
+    }
+
+    #[tokio::test]
+    async fn next_server_only_when_connection_fails() {
+        let target = |host: &str| Target {
+            host: host.into(),
+            port: 1,
+            direct: true,
+        };
+        let list = || vec![target("a"), target("b"), target("c")];
+        let io = |t: &str| Error::Io(io::Error::other(t.to_owned()));
+        let run = async |bad: &[&str], cert: &str| {
+            let mut tried = Vec::new();
+            let r = first_working(list(), |t| {
+                let h = t.host;
+                tried.push(h.clone());
+                let r = if h == cert {
+                    Err(Failure::Final(io("cert")))
+                } else if bad.contains(&h.as_str()) {
+                    Err(Failure::Next(io(&h)))
+                } else {
+                    Ok(h)
+                };
+                async { r }
+            })
+            .await;
+            (r.map_err(|e| e.to_string()), tried.len())
+        };
+        assert_eq!(run(&[], "").await, (Ok("a".into()), 1));
+        assert_eq!(run(&["a", "b"], "").await, (Ok("c".into()), 3));
+        let (r, n) = run(&["a", "b", "c"], "").await;
+        assert!(r.unwrap_err().ends_with('c') && n == 3);
+        // Zły certyfikat drugiego: trzeciego nie próbujemy.
+        let (r, n) = run(&["a"], "b").await;
+        assert!(r.unwrap_err().ends_with("cert") && n == 2);
+    }
+
+    #[tokio::test]
+    async fn target_uses_its_own_kind_of_encryption() {
+        // Serwer zapisuje pierwszy bajt: TLS od razu zaczyna się od rekordu 0x16, STARTTLS – od XML.
+        crate::connect::install_crypto_provider();
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let mut seen = Vec::new();
+            for _ in 0..2 {
+                let (mut s, _) = l.accept().await.unwrap();
+                let mut b = [0u8; 1];
+                s.read_exact(&mut b).await.unwrap();
+                seen.push(b[0]);
+            }
+            seen
+        });
+        let c = TlsServerConnector {
+            dns: DnsConfig::addr("127.0.0.1:1"),
+            target: ("127.0.0.1".into(), 1),
+            direct: false,
+            mixed: true,
+            proxy: None,
+            trusted: Arc::default(),
+            untrusted: Arc::default(),
+            tap: Arc::default(),
+        };
+        let mut errors = 0;
+        // Pierwszy cel zamknięty (port 1) – próba przechodzi dalej.
+        for (port, direct) in [(1, true), (port, true), (port, false)] {
+            let t = Target {
+                host: "127.0.0.1".into(),
+                port,
+                direct,
+            };
+            let r = c
+                .try_target(t, "hejka.test", "jabber:client", Timeouts::tight())
+                .await;
+            errors += usize::from(matches!(r, Err(Failure::Next(_))));
+        }
+        assert_eq!(errors, 3);
+        assert_eq!(server.await.unwrap(), [0x16, b'<']);
     }
 
     #[tokio::test]

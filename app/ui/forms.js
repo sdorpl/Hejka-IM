@@ -82,7 +82,7 @@ const HejkaForms = (() => {
     Lit.render(text ? html`<p class="wait">${text}</p>` : nothing, box);
   }
 
-  const TLS_OPTIONS = [["start_tls", tr("STARTTLS (zalecane)")], ["direct", tr("TLS od początku (port 5223)")],
+  const TLS_OPTIONS = [["start_tls", tr("Wybierane samo (zalecane)")], ["direct", tr("TLS od początku (port 5223)")],
     ["none", tr("Bez szyfrowania (tylko serwer na tym komputerze)")]];
   const SIGNUP = { in_app: tr("w programie"), in_app_captcha: tr("w programie, z obrazkiem do przepisania"),
     web: tr("na stronie WWW serwera") };

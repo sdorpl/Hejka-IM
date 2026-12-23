@@ -69,6 +69,9 @@ pub struct Entry {
     /// Wiadomość wycofana przez nadawcę (XEP-0424) – bez treści.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retracted: bool,
+    /// Wiadomość pokoju usunięta przez moderatora (XEP-0425) – powód, może być pusty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moderated: Option<String>,
     /// Wiadomość szyfrowana OMEMO (z zaufanego urządzenia) – kłódka w archiwum i historii rozmowy.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub encrypted: bool,
@@ -82,6 +85,9 @@ pub enum Amend<'a> {
     /// Wycofanie – treść usunięta, także z wierszy plików tej samej wiadomości (tuż pod nią, bez
     /// identyfikatora).
     Retract,
+    /// Usunięcie z pokoju: jak [`Amend::Retract`], ale w obu kierunkach (parametr `incoming` pomijany);
+    /// `Some` – przez moderatora, z powodem (może być pusty).
+    Remove(Option<&'a str>),
     /// Obrazki doładowane przez sieć wtyczki (od 0.9.11): znaczniki `{image-wait:<nazwa>}` zamienione
     /// według [`crate::media::fill_waiting`]; to nie poprawka – bez znacznika `edited`.
     Fill(&'a [(String, Option<String>)]),
@@ -421,6 +427,7 @@ impl Archive {
             mid: clean_id(mid),
             edited: false,
             retracted: false,
+            moderated: None,
             encrypted,
         };
         let mut line = Vec::new();
@@ -725,13 +732,13 @@ impl Archive {
             }
             let mut out = Vec::with_capacity(raw.len() + 64);
             let mut found = false;
-            // Wycofana wiadomość, której wiersze plików właśnie mijamy: (czas, nadawca).
-            let mut files_of: Option<(i64, String)> = None;
+            // Wycofana wiadomość, której wiersze plików właśnie mijamy: (czas, kierunek, nadawca).
+            let mut files_of: Option<(i64, bool, String)> = None;
             for line in raw.split_inclusive(|b| *b == b'\n') {
-                if let Some((time, sender)) = &files_of {
+                if let Some((time, incoming, sender)) = &files_of {
                     let file = serde_json::from_slice::<Entry>(line).ok().filter(|e| {
                         e.mid.is_empty()
-                            && (e.time, e.incoming) == (*time, incoming)
+                            && (e.time, e.incoming) == (*time, *incoming)
                             && e.sender == *sender
                             && (e.retracted || crate::media::MediaMark::parse(&e.body).is_some())
                     });
@@ -746,7 +753,15 @@ impl Archive {
                 let entry = finder
                     .find(line)
                     .and_then(|_| serde_json::from_slice::<Entry>(line).ok())
-                    .filter(|e| e.incoming == incoming && e.mid == mid);
+                    .filter(|e| {
+                        e.mid == mid
+                            && match change {
+                                Amend::Remove(_) => true,
+                                Amend::Retract => e.incoming == incoming,
+                                // Późniejsza poprawka nie przywraca usuniętej treści.
+                                _ => e.incoming == incoming && !e.retracted,
+                            }
+                    });
                 let Some(mut e) = entry else {
                     out.extend_from_slice(line);
                     continue;
@@ -758,10 +773,13 @@ impl Archive {
                         e.body = body;
                         e.edited = true;
                     }
-                    Amend::Retract => {
+                    Amend::Retract | Amend::Remove(_) => {
                         e.body.clear();
                         e.retracted = true;
-                        files_of = Some((e.time, e.sender.clone()));
+                        if let Amend::Remove(Some(reason)) = change {
+                            e.moderated = Some(contact::clean_text(reason, contact::MAX_STATUS));
+                        }
+                        files_of = Some((e.time, e.incoming, e.sender.clone()));
                     }
                     Amend::Fill(filled) => {
                         e.body = crate::media::fill_waiting(&e.body, filled);
@@ -1552,7 +1570,18 @@ mod tests {
             .into_iter()
             .find(|e| e.mid == "o1")
             .unwrap();
-        assert!(e.retracted && e.body.is_empty());
+        assert!(e.retracted && e.body.is_empty() && e.moderated.is_none());
+        // Usunięcie przez moderatora: kierunek bez znaczenia, a późniejsza poprawka nie przywraca treści.
+        let gone = Amend::Remove(Some("spam\n"));
+        assert!(ar.amend(A, "ola@x", false, "o1", gone).unwrap());
+        assert!(!ar.amend(A, "ola@x", false, "brak", gone).unwrap());
+        assert!(
+            !ar.amend(A, "ola@x", true, "o1", Amend::Edit("znowu"))
+                .unwrap()
+        );
+        let all = ar.messages(A, "ola@x").unwrap();
+        let e = all.iter().find(|e| e.mid == "o1").unwrap();
+        assert!(e.body.is_empty() && e.moderated.as_deref() == Some("spam"));
         // Wycofanie wiadomości z kilkoma plikami: jej wiersze pod nią, nie sąsiednie wiadomości.
         let mark = format!("{{media:{}.png}}", "a".repeat(40));
         let mut m = msg(Kind::Chat, true, "", "zdjęcia", 700);

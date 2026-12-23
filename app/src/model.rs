@@ -12,7 +12,7 @@ use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
 use hejka_core::events::{EventKind, EventKinds, Events};
 use hejka_core::media::MediaMark;
 use hejka_core::recent::{Bump, Note, Recent, RecentKind};
-use hejka_core::room::{Form, Occupant};
+use hejka_core::room::{Form, Occupant, Role};
 use hejka_core::roster::{NowPlaying, RosterModel};
 use hejka_xmpp::{Event, NoticeKind};
 use serde::Serialize;
@@ -97,6 +97,9 @@ pub struct ChatLine {
     /// Wiadomość wycofana przez nadawcę (XEP-0424; klasa `.retracted`, bez treści).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub retracted: bool,
+    /// Usunął ją moderator pokoju (XEP-0425) – powód, może być pusty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moderated: Option<String>,
     /// Odpowiedź na inną wiadomość (XEP-0461).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply: Option<Quote>,
@@ -195,6 +198,8 @@ fn page_lines(l: hejka_xmpp::HistoryLine) -> Vec<ChatLine> {
         styles: l.styles,
         their_reactions: l.their_reactions,
         my_reactions: l.my_reactions,
+        retracted: l.retracted,
+        moderated: l.moderated,
         ..Default::default()
     };
     let files: Vec<ChatLine> = media.map(|m| media_line(&line, m)).collect();
@@ -275,6 +280,8 @@ pub struct RoomState {
     pub omemo: bool,
     pub history: bool,
     pub changes: bool,
+    /// Moderator może usuwać cudze wiadomości (XEP-0425).
+    pub moderation: bool,
 }
 
 /// Ile sekund po własnym wejściu obecności uczestników to lista obecnych, nie wejścia.
@@ -555,6 +562,30 @@ impl Model {
     pub fn room_features(&self, account: AccountId, room: &str) -> Option<(bool, bool, bool)> {
         let r = self.chats[self.chat_index(account, room)?].room.as_ref()?;
         Some((r.omemo, r.history, r.changes))
+    }
+
+    /// Identyfikator wiadomości z wiersza `line`, którą moderator może usunąć z pokoju Jabbera (XEP-0425).
+    pub fn moderation_target(
+        &self,
+        account: AccountId,
+        room: &str,
+        line: u64,
+    ) -> Result<String, String> {
+        let chat = self.chat_index(account, room).map(|i| &self.chats[i]);
+        let state = chat
+            .and_then(|c| c.room.as_ref())
+            .filter(|r| r.joined)
+            .ok_or_else(|| tr!("Nie jesteś w tym pokoju"))?;
+        if !state.moderation {
+            return Err(tr!("Ten pokój nie pozwala usuwać wiadomości"));
+        }
+        if state.occupants.get(&state.nick).map(|o| o.role) != Some(Role::Moderator) {
+            return Err(tr!("Usuwać cudze wiadomości może tylko moderator pokoju"));
+        }
+        chat.and_then(|c| c.lines.iter().find(|l| l.id == line))
+            .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty())
+            .map(|l| l.ids.mid.clone())
+            .ok_or_else(|| tr!("Nie można usunąć tej wiadomości"))
     }
 
     /// Adres uczestnika `nick` pokoju `room` (konferencja sieci wtyczki – login@domena).
@@ -1119,6 +1150,54 @@ impl Model {
         })
     }
 
+    /// Wiadomość wycofana albo usunięta przez moderatora (`moderated` – powód): bez treści i reakcji,
+    /// razem z jej plikami.
+    fn remove_message(
+        &mut self,
+        account: AccountId,
+        peer: &str,
+        incoming: bool,
+        id: &str,
+        moderated: Option<&String>,
+    ) -> Vec<Ui> {
+        let mut of = None;
+        let changed = self.change_line(account, peer, incoming, id, |l| {
+            l.body.clear();
+            l.styles.clear();
+            l.retracted = true;
+            l.moderated = moderated.cloned();
+            l.their_reactions.clear();
+            l.my_reactions.clear();
+            of = Some(l.clone());
+        });
+        let mut ui: Vec<Ui> = changed.into_iter().collect();
+        // Pliki wycofanej wiadomości konferencji – wiersze tuż pod nią, bez identyfikatora.
+        if let (Some(of), Some(i)) = (of, self.chat_index(account, peer)) {
+            let files = self.chats[i]
+                .lines
+                .iter_mut()
+                .skip_while(|l| l.id != of.id)
+                .skip(1)
+                .take_while(|l| {
+                    l.ids.mid.is_empty()
+                        && (l.time, l.incoming) == (of.time, of.incoming)
+                        && l.resource == of.resource
+                        && MediaMark::parse(&l.body).is_some()
+                });
+            for l in files {
+                l.body.clear();
+                l.retracted = true;
+                l.moderated = moderated.cloned();
+                ui.push(Ui::LineChanged {
+                    account: account.0,
+                    jid: peer.to_owned(),
+                    line: l.clone(),
+                });
+            }
+        }
+        ui
+    }
+
     /// Wiersz o identyfikatorze `line` zmieniony w programie (własna poprawka, reakcja…).
     pub fn change_line_by_id(
         &mut self,
@@ -1461,6 +1540,10 @@ impl Model {
         let same = |l: &hejka_xmpp::HistoryLine, s: &ChatLine| {
             if !l.ids.mid.is_empty() && l.ids.mid == s.ids.mid {
                 return true;
+            }
+            // Ślad po usuniętej wiadomości nie ma treści do porównania.
+            if l.retracted {
+                return false;
             }
             // Przychodząca z identyfikatorem sieci – tylko po nim; własna wysłana z programu ma
             // identyfikator programu, a starsze wiersze archiwum nie mają żadnego.
@@ -1907,35 +1990,37 @@ impl Model {
                 }
             }
             Event::Retracted { peer, incoming, id } => {
-                let mut of = None;
-                let changed = self.change_line(account, &peer, incoming, &id, |l| {
-                    l.body.clear();
-                    l.retracted = true;
-                    l.their_reactions.clear();
-                    l.my_reactions.clear();
-                    of = Some(l.clone());
+                ui.extend(self.remove_message(account, &peer, incoming, &id, None));
+            }
+            Event::RoomMessageRemoved {
+                room,
+                id,
+                moderated,
+                line,
+            } => {
+                let known = self.chat_index(account, &room).is_some_and(|i| {
+                    let mut lines = self.chats[i].lines.iter();
+                    lines.any(|l| !l.system && l.ids.mid == id)
                 });
-                ui.extend(changed);
-                // Pliki wycofanej wiadomości konferencji – wiersze tuż pod nią, bez identyfikatora.
-                if let (Some(of), Some(i)) = (of, self.chat_index(account, &peer)) {
-                    let files = self.chats[i]
-                        .lines
-                        .iter_mut()
-                        .skip_while(|l| l.id != of.id)
-                        .skip(1)
-                        .take_while(|l| {
-                            l.ids.mid.is_empty()
-                                && (l.time, l.incoming) == (of.time, of.incoming)
-                                && l.resource == of.resource
-                                && MediaMark::parse(&l.body).is_some()
-                        });
-                    for l in files {
-                        l.body.clear();
-                        l.retracted = true;
-                        ui.push(Ui::LineChanged {
+                for incoming in [true, false] {
+                    ui.extend(self.remove_message(
+                        account,
+                        &room,
+                        incoming,
+                        &id,
+                        moderated.as_ref(),
+                    ));
+                }
+                // Usunięta, zanim ją zobaczyliśmy: ślad na swoim miejscu, jak historia – bez licznika,
+                // powiadomienia i wpisu w archiwum.
+                if let (false, Some(l), Some(i)) = (known, line, self.chat_index(account, &room)) {
+                    for line in page_lines(*l) {
+                        let line = self.append(i, line);
+                        ui.push(Ui::ChatLine {
                             account: account.0,
-                            jid: peer.clone(),
-                            line: l.clone(),
+                            jid: room.clone(),
+                            line,
+                            open: false,
                         });
                     }
                 }
@@ -2377,11 +2462,13 @@ impl Model {
                 omemo,
                 history,
                 changes,
+                moderation,
             } => {
                 let Some(state) = self.room_mut(account, &room) else {
                     return ui;
                 };
                 (state.omemo, state.history, state.changes) = (omemo, history, changes);
+                state.moderation = moderation;
                 ui.push(Ui::RoomChanged {
                     account: account.0,
                     room,
@@ -2548,6 +2635,91 @@ fn availability_rank(a: Availability) -> u8 {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn moderator_removes_room_message() {
+        use hejka_core::room::Affiliation;
+        use hejka_xmpp::{HistoryLine, MessageIds};
+        let room = "kawa@muc.x";
+        let ids = |id: &str| MessageIds {
+            sid: id.into(),
+            mid: id.into(),
+        };
+        let mut m = Model::default();
+        m.apply(
+            A,
+            Event::RoomJoined {
+                room: room.into(),
+                nick: "Jan".into(),
+                created: false,
+            },
+            1,
+        );
+        m.apply(
+            A,
+            Event::RoomMessage {
+                room: room.into(),
+                nick: "Ola".into(),
+                body: "spam".into(),
+                time: None,
+                truncated: false,
+                ids: ids("s1"),
+                extra: Default::default(),
+            },
+            2,
+        );
+        let line = m.chats[0].lines.back().unwrap().id;
+        // Pokój bez tej możliwości, potem zwykły uczestnik – odmowa; moderator – identyfikator pokoju.
+        assert!(m.moderation_target(A, room, line).is_err());
+        m.room_mut(A, room).unwrap().moderation = true;
+        assert!(m.moderation_target(A, room, line).is_err());
+        let me = Occupant {
+            nick: "Jan".into(),
+            jid: None,
+            affiliation: Affiliation::Admin,
+            role: Role::Moderator,
+            availability: Availability::Available,
+            status: String::new(),
+        };
+        m.room_mut(A, room)
+            .unwrap()
+            .occupants
+            .insert("Jan".into(), me);
+        assert_eq!(m.moderation_target(A, room, line).as_deref(), Ok("s1"));
+        assert!(m.moderation_target(A, room, line + 100).is_err());
+        assert!(m.moderation_target(A, "inny@muc.x", line).is_err());
+        let gone = |id: &str, line| Event::RoomMessageRemoved {
+            room: room.into(),
+            id: id.into(),
+            moderated: Some("reklama".into()),
+            line,
+        };
+        let ui = m.apply(A, gone("s1", None), 3);
+        assert!(
+            matches!(&ui[..], [Ui::LineChanged { line, .. }] if line.retracted
+                && line.body.is_empty() && line.moderated.as_deref() == Some("reklama"))
+        );
+        assert!(m.moderation_target(A, room, line).is_err());
+        // Nieznana: bez wiersza – nic; z archiwum pokoju – ślad raz, bez licznika.
+        assert!(m.apply(A, gone("s2", None), 4).is_empty());
+        let trace = || {
+            Some(Box::new(HistoryLine {
+                incoming: true,
+                nick: "Ola".into(),
+                time: 3,
+                ids: ids("s2"),
+                retracted: true,
+                moderated: Some("reklama".into()),
+                ..Default::default()
+            }))
+        };
+        let ui = m.apply(A, gone("s2", trace()), 5);
+        assert!(
+            matches!(&ui[..], [Ui::ChatLine { line, .. }] if line.history && line.moderated.is_some())
+        );
+        assert!(m.apply(A, gone("s2", trace()), 6).is_empty());
+        assert_eq!(m.chats[0].unread, 0);
+    }
 
     #[test]
     fn own_resources_are_tracked_and_limited() {
@@ -3352,6 +3524,7 @@ mod tests {
                 omemo: true,
                 history: false,
                 changes: true,
+                moderation: true,
             },
             2,
         );
