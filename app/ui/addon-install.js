@@ -36,8 +36,8 @@ async function load() {
   // Wtyczka: uprawnienia z opisu – instalacja oznacza zgodę (można je potem odebrać w menedżerze).
   const plugin = a.kind === "plugin";
   $("#permissions-title").hidden = !plugin;
-  $("#permissions").hidden = !plugin || !p.permissions.length;
-  $("#permissions-title").textContent = p.permissions.length
+  $("#permissions").hidden = !plugin || !(p.permissions.length || a.location);
+  $("#permissions-title").textContent = p.permissions.length || a.location
     ? tr("Uprawnienia wtyczki (instalacja oznacza zgodę):")
     : tr("Wtyczka nie prosi o żadne uprawnienia.");
   // Wtyczka sieci: lista serwerów, z którymi może się łączyć (uprawnienie „network”).
@@ -46,7 +46,9 @@ async function load() {
     + (x.id === "xmpp" && (a.xmpp || []).length ? `: ${a.xmpp.join(", ")}` : "");
   draw(html`${repeat(p.permissions, (x) => x.id, (x) => html`<li title=${x.id}>${x.label}${extra(x)}</li>`)}${
     // API 3: własne odnośniki w treści rozmów (wzorzec → adres).
-    (a.links || []).map((l) => html`<li class="link-rule">${tr("Odnośnik w rozmowach: {link}", { link: l })}</li>`)}`, $("#permissions"));
+    (a.links || []).map((l) => html`<li class="link-rule">${tr("Odnośnik w rozmowach: {link}", { link: l })}</li>`)}${
+    // Od 0.9.25: prośba o położenie – zgodę daje się dopiero przy prośbie.
+    a.location ? html`<li>${tr("Położenie (program zapyta przy każdej prośbie): {reason}", { reason: a.location })}</li>` : Lit.nothing}`, $("#permissions"));
   $("#install").disabled = false;
   if (phone) phone.render(p);
   else $("#install").focus();
@@ -115,6 +117,7 @@ function mobileLayout() {
       if (!plugin) return;
       perms.update([
         ...p.permissions.map((x) => ({ title: x.label, sub: detail(p, x), icon: "privacy", cls: "m-row-wrap" })),
+        ...(p.info.location ? [{ title: tr("Położenie (program zapyta przy każdej prośbie)"), sub: p.info.location, icon: "privacy", cls: "m-row-wrap" }] : []),
         ...(p.info.links || []).map((l) => ({ title: tr("Odnośnik w rozmowach"), sub: l, icon: "link", cls: "m-row-wrap" })),
       ]);
     },

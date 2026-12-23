@@ -95,6 +95,28 @@ const Hejka = (() => {
   let noticeSink = null;
   function setNoticeSink(fn) { noticeSink = fn; }
 
+  /**
+   * Położenie urządzenia `{lat, lon}`; błąd to kod z `GeolocationPositionError` (1 – brak zgody, 2 – nieznane, 3 – za długo).
+   * Najpierw szybki pomiar z sieci, a gdy usługi nie ma (telefon bez położenia sieciowego) – GPS.
+   */
+  function position({ precise = false, timeout = 20000 } = {}) {
+    if (!navigator.geolocation) return Promise.reject(2);
+    const once = (enableHighAccuracy, ms) => new Promise((done, fail) => {
+      // Własny zegar: WebView bez usługi położenia potrafi nie odpowiedzieć wcale. Zapas na pytanie systemu o zgodę,
+      // którego limit pomiaru nie obejmuje.
+      const timer = setTimeout(() => fail(3), ms + 60000);
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        clearTimeout(timer);
+        done({ lat: coords.latitude, lon: coords.longitude });
+      }, (e) => { clearTimeout(timer); fail(e.code); }, { timeout: ms, maximumAge: 300000, enableHighAccuracy });
+    });
+    const quick = Math.min(5000, timeout / 3);
+    return precise ? once(true, timeout) : once(false, quick).catch((code) => {
+      if (code === 1) throw code;
+      return once(true, timeout - quick);
+    });
+  }
+
   function notice(text) {
     if (noticeSink) {
       noticeSink(String(text));
@@ -1954,7 +1976,84 @@ const Hejka = (() => {
       };
     }
 
-    return { modern, swipesOn, reduced, vibrate, glide, still, swipe, flick, drag, pinch, drawer, cancelHold, swallow, EDGE };
+    /**
+     * Pociągnięcie w dół treści przewiniętej na samą górę: znaczek schodzi spod górnej krawędzi `box` (element
+     * pozycjonowany), po progu – wibracja, a puszczenie woła `run()`. `enabled()` – czy gest teraz działa.
+     * Zwraca `busy(tak)`: znaczek kręci się, dopóki trwa odświeżanie. Zdarzenia dotyku, nie wskaźnika:
+     * przeglądarka zabiera wskaźnik przewijaniu, a `preventDefault` pierwszego ruchu zostawia go nam.
+     */
+    function pull(box, { enabled, run }) {
+      const READY = 64; // droga znaczka, po której puszczenie odświeża
+      const badge = document.createElement("div");
+      badge.className = "pull-badge";
+      badge.setAttribute("aria-hidden", "true");
+      badge.append(document.createElement("span"));
+      badge.hidden = true;
+      let s = null;
+      let busy = false;
+      const at = (px) => {
+        badge.style.transform = `translate(-50%, ${px}px)`;
+        badge.style.setProperty("--pull", String(Math.min(1, px / READY)));
+      };
+      const rest = () => {
+        badge.classList.toggle("busy", busy);
+        badge.classList.remove("ready");
+        badge.hidden = !busy;
+        if (busy) at(READY * 0.6);
+      };
+      /** Coś pod palcem jest przewinięte albo ma własny gest (suwak, przeciąganie, pole do pisania). */
+      const taken = (t) => {
+        if (!(t instanceof Element) || editable(t) || t.closest('[data-hk-touch="none"]')) return true;
+        for (let e = t; e && e !== box.parentElement; e = e.parentElement) if (e.scrollTop > 0) return true;
+        return false;
+      };
+      box.addEventListener("touchstart", (ev) => {
+        s = null;
+        if (!modern() || busy || ev.touches.length !== 1 || !enabled() || taken(ev.target)) return;
+        const t = ev.touches[0];
+        s = { x: t.clientX, y: t.clientY, on: false, dy: 0 };
+      }, { passive: true });
+      box.addEventListener("touchmove", (ev) => {
+        if (!s) return;
+        const t = ev.touches[0];
+        const dy = t.clientY - s.y;
+        if (!s.on) {
+          // Kierunek rozstrzyga pierwszy ruch: w górę albo w bok – przewijanie i inne gesty bez zmian.
+          if (ev.touches.length !== 1 || dy <= 0 || Math.abs(t.clientX - s.x) >= dy || !ev.cancelable) { s = null; return; }
+          s.on = true;
+          cancelHold();
+          if (badge.parentElement !== box) box.append(badge);
+          badge.classList.remove("busy");
+          badge.hidden = false;
+        }
+        if (ev.cancelable) ev.preventDefault();
+        s.dy = Math.max(0, Math.min(READY * 1.5, (dy - SLOP) * 0.5)); // opór: znaczek idzie wolniej niż palec
+        at(s.dy);
+        const ready = s.dy >= READY;
+        if (ready && !badge.classList.contains("ready")) vibrate();
+        badge.classList.toggle("ready", ready);
+      }, { passive: false });
+      const fin = (act) => {
+        if (!s) return;
+        const go = act && s.on && s.dy >= READY;
+        if (s.on) swallow();
+        s = null;
+        rest();
+        if (go && enabled()) run();
+      };
+      box.addEventListener("touchend", () => fin(true));
+      box.addEventListener("touchcancel", () => fin(false));
+      return {
+        busy(on) {
+          if (busy === !!on) return;
+          busy = !!on;
+          if (busy && badge.parentElement !== box) box.append(badge);
+          if (!s || !s.on) rest();
+        },
+      };
+    }
+
+    return { modern, swipesOn, reduced, vibrate, glide, still, swipe, flick, drag, pinch, pull, drawer, cancelHold, swallow, EDGE };
   })();
 
   // ---------------------------------------------------------------- bajty plików do programu
@@ -2179,7 +2278,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, iconUrl, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, node, ask, askForm, focusField, confirm, popup, closePopups, back, time,
+  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, iconUrl, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, position, node, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, withEmoticons, emoticonNode, emojiText, skinReady, fragment, hook, setPluginStyles, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount,

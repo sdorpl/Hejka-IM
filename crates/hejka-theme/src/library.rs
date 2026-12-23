@@ -51,6 +51,9 @@ pub struct AddonInfo {
     /// opisany dopiskiem o pobieraniu bez szyfrowania).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub http: Vec<String>,
+    /// Powód prośby o położenie użytkownika (`location`, od 0.9.25); `None` – wtyczka o nie nie prosi.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
     /// Wtyczka z własnymi odnośnikami w treści (`plugin.links`, API 3): „wzorzec → adres”.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
@@ -89,6 +92,7 @@ impl AddonInfo {
             protocol: None,
             network: Vec::new(),
             http: Vec::new(),
+            location: None,
             links: Vec::new(),
             xmpp: Vec::new(),
             warnings: Vec::new(),
@@ -113,6 +117,7 @@ impl AddonInfo {
                     info.permissions = p.permissions;
                     info.links = p.links.iter().map(|l| l.label()).collect();
                     info.xmpp = p.xmpp.clone();
+                    info.location = p.location.clone();
                     // Host z „plain” – opis mówi wprost o pobieraniu bez szyfrowania.
                     info.http = p
                         .http
@@ -182,6 +187,7 @@ impl AddonInfo {
             protocol: None,
             network: Vec::new(),
             http: Vec::new(),
+            location: None,
             links: Vec::new(),
             xmpp: Vec::new(),
             warnings: Vec::new(),
@@ -479,6 +485,7 @@ impl Library {
                         protocol: None,
                         network: Vec::new(),
                         http: Vec::new(),
+                        location: None,
                         links: Vec::new(),
                         xmpp: Vec::new(),
                         warnings: Vec::new(),

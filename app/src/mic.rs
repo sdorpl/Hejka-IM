@@ -3,7 +3,8 @@
 //! (nagranie wiadomości głosowej: **tylko** mikrofon, bez kamery i ekranu) i w oknie rozmowy
 //! głosowej/wideo (etap 10: mikrofon i kamera; bez przechwytywania ekranu – dźwięk rozmowy na
 //! Linuksie idzie natywnie, `media.rs`, bo WebKitGTK z Debiana nie ma WebRTC). Prośbę daje
-//! dopiero działanie użytkownika (przycisk mikrofonu, rozpoczęcie albo odebranie rozmowy). Inne
+//! dopiero działanie użytkownika (przycisk mikrofonu, rozpoczęcie albo odebranie rozmowy).
+//! Tą samą drogą okno „Położenie” i okno główne (`location.rs`) dostają zgodę na pomiar położenia (GeoClue). Inne
 //! systemy: WebView2 pyta o zgodę sam, Android – Tauri (`RECORD_AUDIO`, `CAMERA`).
 
 use tauri::WebviewWindow;
@@ -32,21 +33,22 @@ pub fn allowed(label: &str, audio: bool, video: bool) -> bool {
 /// Po zbudowaniu okna: mikrofon dla nagrań, mikrofon i kamera dla rozmów (Linux).
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn allow_microphone(w: &WebviewWindow) {
-    if w.label() != RECORDING_WINDOW && w.label() != CALL_WINDOW {
+    let position = matches!(w.label(), crate::location::WINDOW | "main");
+    if w.label() != RECORDING_WINDOW && w.label() != CALL_WINDOW && !position {
         return;
     }
     #[cfg(target_os = "linux")]
     let label = w.label().to_owned();
     #[cfg(target_os = "linux")]
     {
-        let res = w.with_webview(|pw| {
-            use webkit2gtk::glib::object::Cast;
+        let res = w.with_webview(move |pw| {
+            use webkit2gtk::glib::object::{Cast, ObjectExt};
             use webkit2gtk::{
-                PermissionRequestExt, SettingsExt, UserMediaPermissionRequest,
-                UserMediaPermissionRequestExt, WebViewExt,
+                GeolocationPermissionRequest, PermissionRequestExt, SettingsExt,
+                UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebViewExt,
             };
             let view = pw.inner();
-            if let Some(settings) = WebViewExt::settings(&view) {
+            if !position && let Some(settings) = WebViewExt::settings(&view) {
                 settings.set_enable_media_stream(true);
             }
             view.connect_permission_request(move |_, req| {
@@ -56,6 +58,8 @@ pub fn allow_microphone(w: &WebviewWindow) {
                     {
                         req.allow()
                     }
+                    // Położenie: okno zgody i okno główne (stała zgoda dla wtyczki – `location.rs`).
+                    None if position && req.is::<GeolocationPermissionRequest>() => req.allow(),
                     _ => req.deny(),
                 }
                 true

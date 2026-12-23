@@ -122,6 +122,9 @@ pub struct Record {
     pub error: String,
     /// API 3: źródła powiadomień wyłączone przez użytkownika w menedżerze.
     pub news_off: Vec<String>,
+    /// Stała zgoda na położenie dla tej wtyczki (od 0.9.25) – bez pytania.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<crate::location::Consent>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -147,6 +150,7 @@ impl Store {
                 r.data.pop_last();
             }
             r.error = contact::clean_text(&r.error, MAX_MESSAGE);
+            r.location = r.location.and_then(crate::location::Consent::checked);
             r.news_off
                 .retain(|s| hejka_core::events::valid_news_source(s));
             r.news_off.sort();
@@ -256,7 +260,7 @@ pub struct ProtocolStart {
 
 /// Wtyczki w programie.
 pub struct Plugins {
-    lib: Library,
+    pub(crate) lib: Library,
     path: PathBuf,
     marker_path: PathBuf,
     store: Mutex<Store>,
@@ -844,6 +848,19 @@ impl Plugins {
         lock(&self.gestures).insert(id.to_owned(), at);
     }
 
+    /// Stała zgoda użytkownika na położenie dla wtyczki (`location.rs`).
+    pub fn location(&self, id: &str) -> Option<crate::location::Consent> {
+        self.record(id).and_then(|r| r.location)
+    }
+
+    pub fn set_location(
+        &self,
+        id: &str,
+        p: Option<crate::location::Consent>,
+    ) -> Result<(), String> {
+        self.edit(id, |r| r.location = p)
+    }
+
     /// Zużywa kliknięcie: prawda, gdy było nie dawniej niż `URL_GESTURE` przed `now`.
     fn take_gesture(&self, id: &str, now: Instant) -> bool {
         lock(&self.gestures)
@@ -1219,6 +1236,8 @@ pub enum Action {
     /// Słuchany utwór (wzór `CurrentSong`); `None` – koniec słuchania.
     NowPlaying(Option<hejka_xmpp::Tune>),
     /// Strona `https://` w przeglądarce systemu (wzór `OpenURL`) – tylko po poleceniu użytkownika.
+    /// API 3 (od 0.9.25): położenie użytkownika za jego zgodą (`location.rs`).
+    LocationGet,
     OpenUrl {
         url: String,
     },
@@ -1356,6 +1375,7 @@ impl Action {
             | Action::CommandUpdate { .. }
             | Action::Open(_)
             | Action::OpenUrl { .. }
+            | Action::LocationGet
             | Action::HookRegister { .. }
             | Action::HookSend { .. } => return None,
         })
@@ -1948,6 +1968,7 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
             };
             Action::NowPlaying(hejka_xmpp::clean_tune(&tune))
         }
+        "location-get" => Action::LocationGet,
         "open-url" => {
             let url = text_arg(a, "url", 2048, true)?.unwrap_or_default();
             if !url.trim().to_ascii_lowercase().starts_with("https://") {
@@ -2333,6 +2354,10 @@ impl hejka_wasm::PluginHost for ProtocolHost {
     fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
         crate::userfile::open(&self.app, self.account, &self.name(), request, title);
         Ok(())
+    }
+
+    fn location(&self, request: u32) -> Result<(), String> {
+        crate::location::ask_session(&self.app, self.account, &self.id, request)
     }
 
     fn open(&self, target: &hejka_wasm::Open) -> Result<(), String> {
@@ -3957,6 +3982,15 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             }
             checked.map(|_| Value::Null)
         }
+        Action::LocationGet => {
+            if !plugins.take_gesture(id, Instant::now()) {
+                return Err(
+                    "o położenie wtyczka może prosić tylko w ciągu 5 s po działaniu użytkownika"
+                        .into(),
+                );
+            }
+            crate::location::ask_script(app, id).await
+        }
         Action::OpenUrl { url } => {
             if !plugins.take_gesture(id, Instant::now()) {
                 return Err(
@@ -4677,6 +4711,8 @@ pub struct PluginView {
     news: Vec<NewsSourceView>,
     /// API 3: stan kont wtyczki sieci (`info`) – konto (adres) i wiersze.
     status: Vec<StatusView>,
+    /// Stała zgoda na położenie (od 0.9.25).
+    location: Option<crate::location::Consent>,
 }
 
 #[derive(Serialize)]
@@ -4772,6 +4808,7 @@ pub fn plugin_list(plugins: State<'_, Plugins>, st: State<'_, AppState>) -> Plug
                 })
                 .collect();
             PluginView {
+                location: r.location,
                 status,
                 news,
                 permissions: info

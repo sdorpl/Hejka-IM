@@ -1815,6 +1815,7 @@ async function roomMenu(x, y) {
       { label: tr("Zaproś do konferencji…"), disabled: !joined, action: () => inviteToRoom(c) },
       // Bez drzewa kanałów (np. konferencja GG) wraca się tylko z nowego zaproszenia – nie ma czego przypinać.
       Hejka.hasFeature(p, "channels") ? HejkaPinned.item(pinOf(c)) : undefined,
+      joined ? locationItem(c) : undefined,
       null,
       joined ? { label: tr("Opuść konferencję"), icon: "quit", action: () => closeTab(c) } : undefined,
     ].filter((x) => x !== undefined), x, y);
@@ -1828,6 +1829,7 @@ async function roomMenu(x, y) {
     HejkaPinned.item(pinOf(c)),
     omemoFor(c) ? { label: tr("Klucze OMEMO…"), icon: "notice-secure",
       action: () => invoke("open_omemo", { account: c.account, jid: c.jid }).catch(notice) } : undefined,
+    joined ? locationItem(c) : undefined,
     null,
     joined ? { label: tr("Opuść pokój"), icon: "quit", action: () => closeTab(c) }
       : { label: tr("Dołącz ponownie"), action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },
@@ -2176,6 +2178,10 @@ listen("omemo-chat", ({ account, jid, on }) => {
   if (c && key(c) === k) paintOmemo(on);
 });
 
+/** Odnośnik do mapy w polu pisania (okno location.html); rozmowa prywatna w pokoju nie ma własnego adresu. */
+const locationItem = (c) => (c.jid.includes("/") ? undefined : { label: tr("Udostępnij położenie…"), icon: "link",
+  action: () => invoke("open_location", { account: c.account, jid: c.jid }).catch(notice) });
+
 /** Polecenia „⋯” nagłówka: rozmowa – wizytówka, archiwum, dodanie do listy, uwaga; pokój – menu pokoju. */
 function moreMenu(c, x, y) {
   if (c.room) return roomMenu(x, y);
@@ -2192,6 +2198,7 @@ function moreMenu(c, x, y) {
     attention ? { label: tr("Poproś o uwagę"), icon: "attention", action: () => document.querySelector("#toolbar [data-tool=attention]")?.click() } : undefined,
     omemoFor(c) ? { label: tr("Klucze OMEMO…"), icon: "notice-secure",
       action: () => invoke("open_omemo", { account: c.account, jid: c.jid }).catch(notice) } : undefined,
+    locationItem(c),
     null,
     { label: tr("Zamknij zakładkę"), icon: "close", action: () => closeTab(c) },
   ].filter((x) => x !== undefined), x, y);

@@ -2328,6 +2328,11 @@ document.addEventListener("click", (ev) => {
 // ------------------------------------------------------------------ zdarzenia rdzenia
 
 listen("roster-changed", rosterChanged);
+// Stała zgoda na położenie dla wtyczki (`location.rs`): pomiar bez okna; nieudany – program poda ostatnie znane.
+listen("location-measure", (n) => {
+  const done = (lat, lon) => invoke("location_measured", { n, lat, lon }).catch(() => {});
+  Hejka.position({ timeout: 15000 }).then(({ lat, lon }) => done(lat, lon), () => done(null, null));
+});
 listen("recent-changed", () => { rosterChanged(); refreshUnread(); });
 refreshUnread();
 listen("accounts-changed", refreshAccounts);

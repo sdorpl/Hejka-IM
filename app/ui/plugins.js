@@ -170,6 +170,9 @@ const HejkaPlugins = (() => {
       open: (window, args) => call("open", Object.assign({}, args, { window })),
       // API 3: strona https:// w przeglądarce – tylko w ciągu 5 s po kliknięciu polecenia wtyczki.
       openUrl: (url) => call("open-url", { url }),
+      // API 3 (od 0.9.25, sekcja „location” opisu): położenie użytkownika za jego zgodą – { lat, lon }
+      // przybliżone do ok. 1 km albo null, gdy odmówi. Tylko po działaniu użytkownika, jak openUrl.
+      location: () => call("location-get", {}),
       updateCommand: (command, change) => call("command-update", Object.assign({}, change, { command })),
       playSound: (sound) => call("play-sound", { sound }),
       // API 3 (uprawnienie tune): słuchany utwór { artist, title, source, length, uri } albo null –

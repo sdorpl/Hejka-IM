@@ -42,6 +42,7 @@ mod httpreq;
 mod images;
 mod keypair;
 mod lan;
+mod location;
 mod media;
 mod open;
 mod profile;
@@ -230,6 +231,13 @@ pub trait PluginHost: Send + Sync {
     fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
         let _ = (request, title);
         Err("pliki użytkownika niedostępne".into())
+    }
+    /// Prośba wtyczki o położenie użytkownika (API 3, `location-get`, od 0.9.25): program sprawdza sekcję
+    /// `location` opisu i pyta o zgodę. Wynik wraca poleceniem [`Command::Plugin`] `location-reply`
+    /// (`request` i `lat`, `lon` albo `error`; bez nich – odmowa).
+    fn location(&self, request: u32) -> Result<(), String> {
+        let _ = request;
+        Err("położenie niedostępne".into())
     }
     /// Strona w przeglądarce albo okno programu dla kontaktu tej sieci (API 3, `open-url`,
     /// `open`) – sesja przepuszcza je tylko po poleceniu użytkownika ([`Open`]).
@@ -541,6 +549,10 @@ struct Session {
     /// Chwila ostatniego polecenia użytkownika albo odpowiedzi w oknie wtyczki – po niej jedno
     /// `open` albo `open-url` ([`open::GRANT`]).
     gesture: Option<Instant>,
+    /// To samo dla jednej prośby o położenie ([`location::GRANT`]) – niezależnie od `open`.
+    location_grant: Option<Instant>,
+    /// Prośba o położenie czeka na użytkownika (jej numer).
+    location: Option<u32>,
     /// Pary kluczy programu (API 3, `keypair-*`) – tylko w pamięci sesji.
     keys: keypair::Keys,
     /// Gniazda sieci lokalnej (`protocol.lan`) – zamykane z końcem sesji.
@@ -622,6 +634,8 @@ async fn run(
         views,
         user_file: None,
         gesture: None,
+        location_grant: None,
+        location: None,
         keys: keypair::Keys::default(),
         lan: lan::Lan::default(),
         own_avatar: None,
@@ -1256,6 +1270,7 @@ impl Session {
                         self.kept = keep.then(|| (dialog.request, Instant::now() + KEEP_WAIT));
                         self.dialog = None;
                         self.gesture = Some(Instant::now());
+                        self.location_grant = self.gesture;
                         self.event("dialog-reply", reply)
                     }
                     Err(e) => {
@@ -1396,6 +1411,7 @@ impl Session {
             Command::Plugin { name, mut data } if v2 && name == "command" => {
                 self.file_grant = Some(Instant::now());
                 self.gesture = Some(Instant::now());
+                self.location_grant = self.gesture;
                 // Od 0.9.20: polecenie z `opens` – widok od razu, wtyczka go wypełni.
                 if let Some(o) = data.as_object_mut().and_then(|d| d.remove("opens"))
                     && self.v3()
@@ -1416,6 +1432,13 @@ impl Session {
                 if self.v3() && matches!(name.as_str(), "save-file-reply" | "open-file-reply") =>
             {
                 let Some(ev) = self.user_file_reply(&name, &data) else {
+                    return;
+                };
+                ev
+            }
+            // Zgoda, odmowa albo błąd z okna położenia (od 0.9.25).
+            Command::Plugin { name, data } if self.v3() && name == "location-reply" => {
+                let Some(ev) = self.location_reply(&data) else {
                     return;
                 };
                 ev
@@ -1682,6 +1705,16 @@ impl Session {
                     let ev = self.event(
                         "http-response",
                         json!({ "request": id, "ok": false, "error": contact::clean_text(e, MAX_REASON) }),
+                    );
+                    self.queue.push_back(ev);
+                }
+            }
+            // Odmowa programu wraca do wtyczki jak odpowiedź okna; numer prośby w toku – należy do tamtej.
+            "location-get" if self.v3() => {
+                if let Some(id) = u32_arg(args, "request").filter(|id| self.location != Some(*id)) {
+                    let ev = self.event(
+                        "location-reply",
+                        location::reply(id, &json!({ "error": e })),
                     );
                     self.queue.push_back(ev);
                 }
@@ -2243,6 +2276,7 @@ impl Session {
                 self.emit(Event::Channels { nodes });
             }
             "save-file" | "open-file" => self.user_file_action(name, args)?,
+            "location-get" => self.location_get(args)?,
             "http-request" => self.http_request(args)?,
             "ws-open" | "ws-send" | "ws-close" => self.ws_action(name, args)?,
             "call-incoming" | "call-proceed" | "call-sdp" | "call-candidate" | "call-servers"
@@ -2468,6 +2502,9 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "media": ["message", "room-message", "history-page"],
             // Od 0.9.24: `media` w `message` także przy pustym `body` i razem z `sent: true`.
             "message_media": ["empty", "sent"],
+            // Od 0.9.25: akcja `location-get` (sekcja `location` opisu) i odświeżanie widoków (`refresh`).
+            "location": true,
+            "view_refresh": true,
         },
     })
 }

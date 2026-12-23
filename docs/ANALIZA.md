@@ -3285,3 +3285,19 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   - „Przeglądaj”: dotychczasowa lista pokoi serwera Jabber albo sieci dodatku (wybór serwera, foldery, Dołącz,
     Utwórz, Odśwież) – bez zmian; serwer jest przeglądany dopiero po wejściu w tę zakładkę.
   - Zamknięcie okna rozmów wychodzi ze wszystkich pokoi (jak dotąd) – pokój znika wtedy z „Moje”.
+- Położenie i odświeżanie widoków wtyczek (2026-12-23, od 0.9.25, zlecenie użytkownika; AQQ nie ma obu funkcji):
+  - Położenie mierzy WebView (`navigator.geolocation`), bez własnego kodu na system: GeoClue na Linuksie, usługi
+    systemu na Windows, macOS i Androidzie (tam pytanie systemu o uprawnienie). Na Linuksie zgodę WebKitGTK daje
+    `mic.rs` tylko oknu „Położenie” i oknu głównemu.
+    `Hejka.position` próbuje najpierw szybkiego pomiaru z sieci, potem GPS – telefon bez sieciowej usługi położenia
+    (sprawdzone na emulatorze) na pierwszy nie odpowiada.
+  - Prośba wtyczki liczy się tylko po działaniu użytkownika (sieć 60 s, skrypt 5 s), jedna na działanie. Okno pokazuje,
+    kto i po co prosi; zamknięcie to odmowa. Zaokrągla rdzeń (`hejka_core::location::Position::coarse`), więc
+    dokładne współrzędne nie docierają do wtyczki.
+  - Stała zgoda (`Record.location`) trzyma ostatnie przybliżone położenie i znacznik `measured`. Przy `measured` każda
+    prośba to nowy pomiar w oknie głównym (`location-measure` → `location_measured`, do 18 s), a zapisane położenie jest
+    tylko zapasem; miejsce wpisane ręcznie nie jest mierzone. Zgoda cofnięta w czasie pomiaru nie wraca.
+  - Odnośnik do mapy (OpenStreetMap) w rozmowie to zwykły tekst w polu pisania – wysyła go użytkownik; działa
+    w każdej sieci.
+  - Pociągnięcie w dół działa tylko od góry przewiniętej treści, nie zaczyna się na polu ani suwaku i ma ten sam skutek
+    co przycisk „Odśwież” i F5, żeby funkcja nie zależała od dotyku.

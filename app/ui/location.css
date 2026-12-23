@@ -1,0 +1,16 @@
+/* Okno położenia: kto prosi i po co, pomiar albo wpisane współrzędne, zgoda. */
+body.location-window { display: flex; flex-direction: column; padding: 12px; }
+.location-view { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.location-view p { margin: 0; overflow-wrap: anywhere; }
+.location-view h2 { margin: 0; font-size: 1.15em; overflow-wrap: anywhere; }
+.location-view .reason { padding-left: 10px; border-left: 3px solid var(--hk-accent); }
+.location-view .dim { color: var(--hk-muted); }
+.location-view .measure { align-self: flex-start; }
+.location-view .typed { display: flex; flex-direction: column; gap: 4px; }
+.location-view .typed input { font: inherit; color: var(--hk-fg); background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border);
+  border-radius: 4px; padding: 6px 8px; min-width: 0; }
+.location-view .found { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 1.5em; }
+.location-view .found .link { padding: 0; border: 0; background: none; font: inherit; color: var(--hk-link); cursor: pointer; text-decoration: underline; }
+.location-view .error { color: var(--hk-error); }
+.location-view .check { display: flex; gap: 8px; align-items: flex-start; }
+.location-view .buttons { margin-top: auto; padding-top: 4px; display: flex; justify-content: flex-end; gap: 6px; }

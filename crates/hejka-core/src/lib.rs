@@ -11,6 +11,7 @@ pub mod events;
 pub mod format;
 pub mod i18n;
 pub mod jid;
+pub mod location;
 pub mod media;
 pub mod mp4_flat;
 pub mod plugin_log;

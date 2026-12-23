@@ -316,3 +316,15 @@ commit w programie, potem w `Hejka-GG`):
      w rozmowach), ✅ GG 3.15.1 (czas programu; GG 11 nie ma zmian wiadomości ani rozmów). Dodatki z nowymi
      funkcjami w `protocol.features` wymagają programu 0.9.4 (starszy odrzuci je przy instalacji).
      ☐ Sieci z `../protocols-rs` (VKontakte, Steam, Teams, Telegram, WhatsApp).
+   - ◐ **Położenie i odświeżanie gestem** (zlecenie użytkownika 2026-12-23; program 0.9.25, dodatek GG 3.27.0):
+     - ✅ **Odświeżanie widoku wtyczki** – pole widoku `refresh: true`: pociągnięcie w dół na dotyku
+       (`Hejka.touch.pull`), przycisk „Odśwież” oraz F5/Ctrl+R na komputerze; wtyczka dostaje `view-event`
+       z `action: "refresh"`. Lista kontaktów zostaje bez tego gestu (decyzja z etapu 13).
+     - ✅ **Położenie dla wtyczek** – sekcja `location {reason}` w `addon.json`, akcja `location-get`, zdarzenie
+       `location-reply` (sieci) i `hejka.location()` (JS). Okno „Położenie” samo mierzy położenie urządzenia;
+       wtyczka dostaje współrzędne co 0,01° (ok. 1 km). „Nie pytaj ponownie” – kolejne prośby mierzą bez okna;
+       zgodę cofa się na stronie dodatku.
+     - ✅ „Udostępnij położenie…” w menu rozmowy i pokoju – odnośnik do mapy w polu pisania.
+     - ✅ GG: „W pobliżu” w kryteriach losowania (`lat`, `lng` w zapytaniu), pociągnięcie karty losuje dalej.
+     - ✅ Emulator Androida: gest, pytanie systemu, stała zgoda i nowe położenie po przeniesieniu.
+     - ☐ Pomiar na prawdziwym urządzeniu (GeoClue, Windows, macOS, telefon) i losowanie w pobliżu na prawdziwym serwerze GG.

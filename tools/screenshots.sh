@@ -48,6 +48,7 @@ wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświe
 wtyczki-api3|Wtyczki API 3: konta, prośba o uwagę („Konta i uwaga”), niewysłany tekst, informacja i znaczek karty („Niewysłane”)
 wtyczki-polecenia|Wtyczki API 3: ikony i podmenu poleceń, kilka zaznaczonych kontaktów, menu tekstu, znaczek kontaktu („Gwiazdki”)
 wtyczki-otwieranie|Wtyczki API 3: okna programu i strona po poleceniu („Otwieranie okien”)
+wtyczki-polozenie|Wtyczki API 3: położenie za zgodą i odświeżanie widoku („Gdzie jestem”), odnośnik do mapy w rozmowie
 wtyczki-odnosniki|Wtyczki API 3: własne odnośniki w treści rozmowy („Numery zgłoszeń”)
 wtyczki-stany|Wtyczki API 3: słuchany utwór, filtr opisu stanu („Słuchany utwór”)
 wtyczki-xmpp|Wtyczki API 3: własne rozszerzenie XMPP („Pukanie”)
@@ -2084,6 +2085,99 @@ wait "$pid" 2>/dev/null || true
 python3 -I -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d["plugins"]["gwiazdki"]["enabled"]=False; json.dump(d, open(f,"w"))' \
     "$HEJKA_DATA_DIR/plugins.json"
 start_app
+}
+
+# Wtyczki API 3 (od 0.9.25) – położenie użytkownika i odświeżanie widoku (przykład Hejka-IM-SDK examples/polozenie).
+sc_wtyczki_polozenie() {
+echo "Wtyczki API 3: położenie za zgodą i odświeżanie widoku"
+python3 -I "$root/tools/pack-addon.py" "$sdk/examples/polozenie" "$out/polozenie.hjk" >/dev/null
+from=$(($(wc -l <"$out/app.log" 2>/dev/null || echo 0) + 1))
+logged() { tail -n "+$from" "$out/app.log" | grep -c "wtyczka polozenie: $1"; }
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/polozenie.hjk"
+wait_window "Instalator dodatków"
+shot 79a-polozenie-instalator
+click 160 120
+$X key Return
+sleep 3
+[ "$(logged 'uruchomiona')" = 1 ] || fail "wtyczka „Gdzie jestem” nie uruchomiła się"
+[ "$(logged 'położenie: błąd')" = 1 ] || fail "prośba o położenie bez działania użytkownika nie została odrzucona"
+wait_window "Hejka IM"
+click 30 10
+sleep 0.5
+shot 79b-polozenie-menu-program
+click 100 177                    # „Gdzie jestem…”
+wait_window "Gdzie jestem"
+sleep 1
+shot 79c-polozenie-widok
+$X key F5
+sleep 1
+[ "$(logged 'odświeżenie')" = 1 ] || fail "F5 nie odświeżyło widoku"
+click 494 29                     # „Odśwież”
+sleep 1
+[ "$(logged 'odświeżenie')" = 2 ] || fail "przycisk „Odśwież” nie odświeżył widoku"
+click 475 165                    # „Podaj położenie” – okno zgody
+wait_window "Położenie"
+shot 79d-polozenie-zgoda
+click 290 356                    # „Odmów” – zamknięcie okna = odmowa
+sleep 1
+[ "$(logged 'położenie: odmowa')" = 1 ] || fail "zamknięcie okna zgody nie jest odmową"
+wait_window "Gdzie jestem"
+click 475 165
+wait_window "Położenie"
+click 200 175                    # pole współrzędnych
+$X type "52.22967, 21.0122"
+sleep 1
+shot 79e-polozenie-wpisane
+click 20 237                     # „Używaj tego położenia przy następnych prośbach…”
+click 380 356                    # „Udostępnij”
+sleep 1
+[ "$(logged 'położenie: 52.23 21.01')" = 1 ] || fail "wtyczka nie dostała przybliżonego położenia"
+python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]["polozenie"]["location"]; sys.exit(p != {"lat": 52.23, "lon": 21.01, "measured": False})' \
+    "$HEJKA_DATA_DIR/plugins.json" || fail "położenie nie zapamiętane dla wtyczki"
+wait_window "Gdzie jestem"
+shot 79f-polozenie-wynik
+click 475 165                    # zapamiętane – bez pytania
+sleep 1
+[ "$(logged 'położenie: 52.23 21.01')" = 2 ] || fail "zapamiętane położenie nie działa"
+locate "Położenie" && fail "okno zgody mimo zapamiętanego położenia"
+wait_window "Gdzie jestem"
+$X key Escape
+sleep 1
+wait_window "Hejka IM"
+click 30 10
+click 60 200                     # „Dodatki…”
+wait_window "Dodatki"
+click 255 18                     # zakładka „Wtyczki”
+sleep 0.5
+click 60 67                      # „Gdzie jestem”
+sleep 0.5
+shot 79j-polozenie-strona-dodatku
+click 490 443                    # „Cofnij zgodę”
+sleep 1
+python3 -I -c 'import json,sys; sys.exit("location" in json.load(open(sys.argv[1]))["plugins"]["polozenie"])' \
+    "$HEJKA_DATA_DIR/plugins.json" || fail "„Cofnij zgodę” nie usunęło położenia"
+$X key Escape
+sleep 1
+wait_window "Hejka IM"
+$X dclick $((WX + 80)) $((WY + 176))
+wait_window "ola"
+click 437 19                     # „⋯” – „Udostępnij położenie…”
+sleep 0.5
+shot 79g-polozenie-menu-rozmowy
+click 360 188
+wait_window "Położenie"
+click 200 134                    # pole współrzędnych (bez powodu wtyczki – wyżej)
+$X type "geo:52.22967,21.0122"
+sleep 1
+shot 79h-polozenie-rozmowa
+$X key Return                    # „Wstaw do rozmowy”
+wait_window "ola"
+shot 79i-polozenie-odnosnik
+$X key Return
+sleep 2
+grep -rqa "openstreetmap.org/?mlat=52.22967&mlon=21.0122" "$HEJKA_DATA_DIR" || fail "odnośnik do mapy nie trafił do rozmowy"
 }
 
 # Wtyczki API 3 – otwieranie okien i stron (przykład Hejka-IM-SDK examples/otwieranie): „open” ze stałą listą okien,

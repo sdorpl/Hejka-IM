@@ -1179,6 +1179,7 @@ mod tests {
             protocol: None,
             network: Vec::new(),
             http: Vec::new(),
+            location: None,
             links: Vec::new(),
             xmpp: Vec::new(),
             warnings: Vec::new(),

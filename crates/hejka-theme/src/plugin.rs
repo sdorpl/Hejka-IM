@@ -825,6 +825,28 @@ pub struct Plugin {
     /// Własna forma doręczenia plików (`plugin.upload`, API 3, od 0.9.10) – razem z `files.upload`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upload: Option<UploadForm>,
+    /// Położenie użytkownika (sekcja `location` na najwyższym poziomie opisu, API 3, od 0.9.25): powód
+    /// pokazywany w instalatorze i w oknie zgody; `None` – wtyczka o położenie nie poprosi.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+}
+
+/// Najdłuższy powód prośby o położenie (`location.reason`).
+pub const MAX_LOCATION_REASON: usize = 160;
+
+/// Sprawdza `location` z opisu dodatku (od 0.9.25).
+fn location(v: &serde_json::Value) -> Result<String, Error> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Raw {
+        reason: String,
+    }
+    let raw: Raw = serde_json::from_value(v.clone()).map_err(|e| bad(format!("location: {e}")))?;
+    let reason = clean_text(&raw.reason, MAX_LOCATION_REASON, false);
+    if reason.is_empty() {
+        return Err(bad(tr!("location: brak powodu („reason”)")));
+    }
+    Ok(reason)
 }
 
 /// Forma doręczenia wtyczki w oknie „Forma doręczenia”: napis przycisku i podpowiedź.
@@ -1494,6 +1516,10 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             _ => return Err(bad(tr!("voice – tylko dla sieci z funkcją „files”"))),
         }
     }
+    let location = m.section("location").map(location).transpose()?;
+    if location.is_some() && raw.api < 3 {
+        return Err(bad(tr!("location wymaga API w wersji 3")));
+    }
     let mut permissions = Vec::new();
     for p in &raw.permissions {
         let perm = Permission::ALL
@@ -1917,6 +1943,7 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     }
     let plugin = Plugin {
         upload,
+        location,
         xmpp,
         links,
         icons,
@@ -2672,6 +2699,38 @@ mod tests {
                 .to_string()
                 .contains("send_limits")
         );
+    }
+
+    /// Od 0.9.25: `location` poza `plugin` – starszy program sekcję pomija.
+    #[test]
+    fn location_section() {
+        let load_with = |api: u32, section: &str| {
+            let m = Manifest::parse(
+                format!(
+                    r#"{{"format":1,"kind":"plugin","id":"p","name":"P"{section},
+                    "plugin":{{"api":{api},"script":"plugin.js"}}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            let files = Mem(BTreeMap::from([("plugin.js".to_owned(), b"1".to_vec())]));
+            load(&m, &files)
+        };
+        assert_eq!(load_with(3, "").unwrap().0.location, None);
+        let ok = r#","location":{"reason":" Osoby z okolicy "}"#;
+        assert_eq!(
+            load_with(3, ok).unwrap().0.location.as_deref(),
+            Some("Osoby z okolicy")
+        );
+        for (api, section) in [
+            (2, ok),
+            (3, r#","location":{"reason":"  "}"#),
+            (3, r#","location":{}"#),
+            (3, r#","location":true"#),
+            (3, r#","location":{"reason":"x","exact":true}"#),
+        ] {
+            assert!(load_with(api, section).is_err(), "{api} {section}");
+        }
     }
 
     /// Od 0.9.22: `voice` i `impexp` poza `plugin` – starszy program je pomija.

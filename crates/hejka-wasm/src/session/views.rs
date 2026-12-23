@@ -269,6 +269,8 @@ pub struct View {
     save: bool,
     /// Podstrona z powrotem (`back`) – okno może wysłać `action: "back"`.
     back: bool,
+    /// Treść można odświeżyć (`refresh: true`, od 0.9.25) – okno może wysłać `action: "refresh"`.
+    refresh: bool,
     /// Liczba zakładek podstrony (`tabs`) – okno może wysłać `tab` z numerem.
     tabs: usize,
     /// Liczba działów (bloki `section`) – okno może wysłać `section` z numerem.
@@ -1323,6 +1325,15 @@ impl View {
             cx.v.back = true;
             view["back"] = json!(back);
         }
+        // Od 0.9.25: odświeżanie gestem (telefon), przyciskiem i klawiszem F5.
+        match args.get("refresh") {
+            None | Some(Value::Null | Value::Bool(false)) => {}
+            Some(Value::Bool(true)) => {
+                cx.v.refresh = true;
+                view["refresh"] = json!(true);
+            }
+            Some(_) => return Err("widok: „refresh” – true albo false".into()),
+        }
         if !tabs.is_empty() {
             cx.v.tabs = tabs.len();
             view["tabs"] = json!(tabs);
@@ -1356,7 +1367,7 @@ impl View {
     }
 
     /// Działanie z okna → dane `view-event`. Okno podaje `values` i jedno z: `field` (pole z
-    /// `send`), `action` (przycisk, od 0.9.20 też `save` i `back`), `tab` (zakładka), `section` (dział),
+    /// `send`), `action` (przycisk, od 0.9.20 też `save` i `back`, od 0.9.25 `refresh`), `tab` (zakładka), `section` (dział),
     /// `block` + `item` (wybór elementu),
     /// `block` + `item` + `value` (przełącznik w wierszu), `block` + `item` + `menu` (pozycja menu
     /// „⋮” – do wtyczki jako `action` z numerem), `block` + `order` (nowa kolejność).
@@ -1512,6 +1523,7 @@ impl View {
                 if !has("block")
                     && ((self.buttons.contains(a) && !self.file_buttons.contains_key(a))
                         || (a == "save" && self.save)
+                        || (a == "refresh" && self.refresh)
                         || (a == "back"
                             && (self.back || self.wizard.is_some_and(|(n, _)| n > 0)))
                         || (a == "next" && self.wizard.is_some_and(|(n, all)| n + 1 < all))
@@ -1695,6 +1707,7 @@ impl Session {
             Ok(ev) => {
                 if name == "view-event" {
                     self.gesture = Some(tokio::time::Instant::now());
+                    self.location_grant = self.gesture;
                 }
                 Some(self.event(name, ev))
             }
@@ -1848,6 +1861,32 @@ mod api3_views2 {
         ] {
             assert!(view(bad.clone()).is_err(), "{bad}");
         }
+    }
+
+    /// Odświeżanie (od 0.9.25): `action: "refresh"` tylko dla widoku z `refresh: true`.
+    #[test]
+    fn refresh_only_when_view_allows() {
+        let parse = |r: Value| {
+            View::parse_ui(&json!({ "view": "s", "refresh": r, "blocks": [] }), None)
+                .map(|(_, v)| v)
+        };
+        let v = parse(json!(true)).unwrap();
+        assert_eq!(v.view["refresh"], true);
+        assert_eq!(
+            v.event("s", &json!({ "action": "refresh", "values": {} }))
+                .unwrap(),
+            json!({ "view": "s", "action": "refresh", "values": {} })
+        );
+        assert!(
+            v.event("s", &json!({ "action": "refresh", "tab": 0 }))
+                .is_err()
+        );
+        for off in [json!(false), Value::Null] {
+            let v = parse(off).unwrap();
+            assert!(v.view.get("refresh").is_none());
+            assert!(v.event("s", &json!({ "action": "refresh" })).is_err());
+        }
+        assert!(parse(json!("tak")).is_err());
     }
 
     /// A3: pasek zapisu – `commit: "bar"` i zdarzenie `save`; A12: przycisk główny.

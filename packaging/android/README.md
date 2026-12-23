@@ -90,6 +90,7 @@ Manifest (dopisuje skrypt): `INTERNET` (szablon), `ACCESS_NETWORK_STATE`, `POST_
 `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `VIBRATE` (gesty
 nowego interfejsu telefonu, `navigator.vibrate`), `RECORD_AUDIO` i `MODIFY_AUDIO_SETTINGS` (nagranie wiadomości głosowej
 w oknie rozmowy i rozmowy audio/video – Android pyta o zgodę przy pierwszym użyciu), `CAMERA` (rozmowy wideo),
+`ACCESS_COARSE_LOCATION` i `ACCESS_FINE_LOCATION` (położenie dla wtyczki albo do rozmowy – za zgodą w oknie „Położenie”),
 `USE_FULL_SCREEN_INTENT` (ekran przychodzącej rozmowy na zablokowanym telefonie) i usługa
 `ConnectionService`. Ikony – `app/icons/android/` (z `app/icons/src/make_icon.py`; mała ikona powiadomień
 `drawable-*/ic_stat_hejka.png` – `make_icon.py --status app/icons/android`). Identyfikator `pl.hejka.im`, nazwa i wersja –

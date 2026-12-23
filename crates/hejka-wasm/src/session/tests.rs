@@ -59,6 +59,7 @@ struct TestHost {
     ends: Mutex<Vec<(u32, Result<(), String>)>>,
     /// Pliki użytkownika: zapisy (prośba, nazwa, tekst) i okna wyboru (prośba, tytuł).
     saves: Mutex<Vec<(u32, String, String)>>,
+    locations: Mutex<Vec<u32>>,
     opens: Mutex<Vec<(u32, String)>>,
     /// Strony i okna programu otwarte przez wtyczkę.
     shown: Mutex<Vec<Open>>,
@@ -174,6 +175,10 @@ impl PluginHost for TestHost {
             .lock()
             .unwrap()
             .push((request, name.into(), text.into()));
+        Ok(())
+    }
+    fn location(&self, request: u32) -> Result<(), String> {
+        self.locations.lock().unwrap().push(request);
         Ok(())
     }
     fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
@@ -2337,6 +2342,46 @@ async fn api3_own_avatar() {
     );
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// API 3 (od 0.9.25): położenie tylko po działaniu użytkownika, jedna prośba na działanie; odmowa programu
+/// i odpowiedź okna wracają jako `location-reply`.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_location() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    let (handle, _rx, mut peer) = online(cfg).await;
+    peer.act("location-get", json!({ "request": 1 }));
+    let refused = peer.event("location-reply").await;
+    assert_eq!(refused["request"], 1);
+    assert!(refused["error"].is_string() && host.locations.lock().unwrap().is_empty());
+
+    handle.send(Command::Plugin {
+        name: "command".into(),
+        data: json!({ "command": "losuj" }),
+    });
+    peer.event("command").await;
+    peer.act("location-get", json!({ "request": 2 }));
+    peer.act("location-get", json!({ "request": 3 })); // okno już czeka
+    let busy = peer.event("location-reply").await;
+    assert!(busy["request"] == 3 && busy["error"].is_string());
+    assert_eq!(*host.locations.lock().unwrap(), [2]);
+    // Odpowiedź na inną prośbę przepada; właściwa jest przybliżona i tylko raz.
+    for request in [9, 2, 2] {
+        handle.send(Command::Plugin {
+            name: "location-reply".into(),
+            data: json!({ "request": request, "lat": 52.2297, "lon": 21.0122 }),
+        });
+    }
+    assert_eq!(
+        peer.event("location-reply").await,
+        json!({ "request": 2, "lat": 52.23, "lon": 21.01 })
+    );
+    // Jedno działanie – jedna prośba.
+    peer.act("location-get", json!({ "request": 4 }));
+    let again = peer.event("location-reply").await;
+    assert!(again["request"] == 4 && again["error"].is_string());
 }
 
 /// API 3: pliki użytkownika – okno zapisu i wyboru tylko po poleceniu, jedno naraz, odpowiedź

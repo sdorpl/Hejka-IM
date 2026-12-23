@@ -138,6 +138,10 @@ function pluginPage(a, p) {
     ${(p.news || []).length ? card("Źródła powiadomień", html`<div class="rows">${p.news.map((n) => html`<label
       class="row toggle"><span class="label">${n.name}</span><input type="checkbox" class="switch" data-news=${n.id}
       .checked=${live(!!n.enabled)} @change=${(ev) => setNews(a, n.id, ev.currentTarget.checked)}></label>`)}</div>`) : nothing}
+    ${a.location ? card(tr("Położenie"), html`${meta(a.location)}${p.location
+    ? html`<div class="rows"><div class="row"><span class="label">${consentText(p.location)}</span><button type="button" class="button"
+      @click=${() => invoke("plugin_location_forget", { id: a.id }).catch(notice)}>${tr("Cofnij zgodę")}</button></div></div>`
+    : meta(tr("Program pyta o zgodę przy każdej prośbie."))}`) : nothing}
     <details class="card more"><summary>Szczegóły i uprawnienia</summary>
       ${facts([["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id],
     ["Rodzaj", p.wasm ? "wtyczka sieci (WASM)" : "skrypt JS"], ["API", p.api ? String(p.api) : ""]])}
@@ -154,6 +158,12 @@ function pluginPage(a, p) {
     </details>
     ${logCard(a)}
     ${a.ui ? contractCard(a) : nothing}`;
+}
+
+/** Stała zgoda na położenie: urządzenie mierzone przy każdej prośbie albo miejsce wpisane ręcznie. */
+function consentText({ lat, lon, measured }) {
+  const at = { lat: lat.toFixed(2), lon: lon.toFixed(2) };
+  return measured ? tr("Bez pytania: położenie urządzenia (ostatnio {lat}, {lon})", at) : tr("Bez pytania: zawsze {lat}, {lon}", at);
 }
 
 // Dziennik wtyczki: wpisy z rdzenia od startu programu. Czytany tylko przy rozwiniętej karcie, co 2 s.

@@ -414,6 +414,24 @@ html.touch-modern[data-hk-low] .m-bar { min-height: 44px; }
   overscroll-behavior: contain; }
 .m-level.m-over { position: absolute; inset: 0; z-index: 1; background: var(--hk-bg); }
 
+/* location.css (location) */
+html.touch-modern .m-level > .location-view { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+html.touch-modern .location-view input[type="text"] { min-height: 48px; }
+html.touch-modern .location-view .measure { align-self: stretch; }
+html.touch-modern .location-view .check { min-height: 44px; align-items: center; }
+html.touch-modern .location-view .buttons .button { flex: 1; min-height: 48px; }
+
+/* Pociągnięcie w dół (`Hejka.touch.pull`): znaczek nad treścią; `--pull` 0–1 – droga do progu. */
+.pull-badge { position: absolute; top: 0; left: 50%; z-index: 6; width: 40px; height: 40px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--hk-card); border: 1px solid var(--hk-card-border);
+  box-shadow: 0 2px 8px var(--hk-shadow); opacity: calc(0.3 + 0.7 * var(--pull, 1)); pointer-events: none; }
+.pull-badge[hidden] { display: none; }
+.pull-badge > span { width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--hk-card-border);
+  border-top-color: var(--hk-muted); transform: rotate(calc(270deg * var(--pull, 0))); }
+.pull-badge:is(.ready, .busy) > span { border-top-color: var(--hk-accent); }
+.pull-badge.busy > span { animation: hk-spin 0.9s linear infinite; }
+html[data-hk-opt-animations="off"] .pull-badge.busy > span { animation-duration: 3s; }
+
 /* K2 – lista: wiersze 56–72 px (ikona albo awatar, tytuł, podtytuł, przełącznik, „⋮”, „›”). */
 .m-list { flex: none; margin: 0; padding: 4px 0; list-style: none; }
 .m-row { display: flex; align-items: center; gap: 14px; box-sizing: border-box;

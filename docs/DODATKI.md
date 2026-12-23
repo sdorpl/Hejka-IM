@@ -353,6 +353,7 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 | edytor własnego awatara | `avatar` | `.avatar-window` |
 | własne awatary kont | `profile-avatar` | `.profile-avatar-window` |
 | widoki dodatków (ustawienia, listy, kreatory) | `plugin-view` | `.plugin-view-window` |
+| zgoda na położenie dla dodatku i odnośnik do mapy w rozmowie | `location` | `.location-window` |
 
 **Części:**
 

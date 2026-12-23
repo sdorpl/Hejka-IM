@@ -20,6 +20,7 @@ mod impexp;
 #[cfg(target_os = "linux")]
 mod layer_shell;
 mod links;
+mod location;
 #[cfg(target_os = "linux")]
 mod media;
 mod mic;
@@ -82,6 +83,7 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "console" => net::set_console(app, false),
         "transfers" => files::transfers_closed(app),
         "call" => calls::window_closed(app),
+        location::WINDOW => location::window_closed(app),
         "plugin-dialog" => protocols::dialog_window_closed(app),
         l if protocols::is_view_window(l) => protocols::view_window_closed(app, l),
         prompts::OFFERS | prompts::INVITATION | prompts::AUTH => prompts::window_closed(app, label),
@@ -159,6 +161,7 @@ pub fn run() {
             app.manage(news::News::default());
             news::start(app.handle());
             app.manage(links::Links::default());
+            app.manage(location::Locations::default());
             app.manage(platform::Views::default());
             platform::ask_notifications(app.handle());
             platform::init_dns();
@@ -186,7 +189,12 @@ pub fn run() {
             } else {
                 main
             };
-            main.build()?;
+            let main = main.build()?;
+            // Pomiar położenia przy stałej zgodzie dla wtyczki (`location.rs`) działa w oknie głównym.
+            #[cfg(desktop)]
+            mic::allow_microphone(&main);
+            #[cfg(mobile)]
+            let _ = main;
 
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(desktop)]
@@ -404,6 +412,12 @@ pub fn run() {
             omemo::omemo_devices,
             omemo::omemo_trust,
             omemo::open_omemo,
+            location::open_location,
+            location::location_target,
+            location::location_read,
+            location::location_share,
+            location::location_measured,
+            location::plugin_location_forget,
             omemo::omemo_target,
             files::image_preview,
             files::image_thumb,

@@ -13,6 +13,7 @@
     "vcard",
     "blocked",
     "omemo",
+    "location",
     "room-join",
     "room-create",
     "room-config",

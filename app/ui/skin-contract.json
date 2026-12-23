@@ -131,6 +131,11 @@
       "file": "plugin-view.html",
       "alias": "plugin-view-window",
       "description": "widoki dodatków (ustawienia, listy, kreatory)"
+    },
+    "location": {
+      "file": "location.html",
+      "alias": "location-window",
+      "description": "zgoda na położenie dla dodatku i odnośnik do mapy w rozmowie"
     }
   },
   "parts": {

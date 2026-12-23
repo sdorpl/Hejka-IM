@@ -95,9 +95,9 @@ gen="gen/android"
 
 # Uprawnienia: sieć (XMPP), powiadomienia (Android 13+; zgodę pobiera tauri-plugin-notification),
 # usługa pierwszoplanowa utrzymująca połączenie w tle (typ specialUse od Androida 14) i pytanie
-# o wyjątek od oszczędzania baterii; krótka wibracja przy gestach nowego interfejsu telefonu (etap 13). Mikrofon (RECORD_AUDIO, MODIFY_AUDIO_SETTINGS) – nagranie wiadomości głosowej w oknie rozmowy i rozmowy audio/video; kamera (CAMERA) – rozmowy wideo; system pyta o zgodę przy pierwszym użyciu. Ekran przychodzącej rozmowy na zablokowanym telefonie (USE_FULL_SCREEN_INTENT, CallNotifier.kt).
+# o wyjątek od oszczędzania baterii; krótka wibracja przy gestach nowego interfejsu telefonu (etap 13). Mikrofon (RECORD_AUDIO, MODIFY_AUDIO_SETTINGS) – nagranie wiadomości głosowej w oknie rozmowy i rozmowy audio/video; kamera (CAMERA) – rozmowy wideo; położenie (ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION) – okno „Położenie”; system pyta o zgodę przy pierwszym użyciu. Ekran przychodzącej rozmowy na zablokowanym telefonie (USE_FULL_SCREEN_INTENT, CallNotifier.kt).
 manifest="$gen/app/src/main/AndroidManifest.xml"
-for p in ACCESS_NETWORK_STATE POST_NOTIFICATIONS FOREGROUND_SERVICE FOREGROUND_SERVICE_SPECIAL_USE \
+for p in ACCESS_NETWORK_STATE ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION POST_NOTIFICATIONS FOREGROUND_SERVICE FOREGROUND_SERVICE_SPECIAL_USE \
          REQUEST_IGNORE_BATTERY_OPTIMIZATIONS VIBRATE RECORD_AUDIO MODIFY_AUDIO_SETTINGS CAMERA \
          USE_FULL_SCREEN_INTENT; do
     if ! grep -q "android.permission.$p" "$manifest"; then

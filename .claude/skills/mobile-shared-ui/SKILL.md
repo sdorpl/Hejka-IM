@@ -25,7 +25,8 @@ Wzorce okien, wspólne funkcje i kolory: skill `ui-dev`. Tu tylko telefon i ró�
 
 - Nowe układy telefonu **wyłącznie** pod `html.touch-modern` (opcja `touch.modern`, domyślnie wyłączona).
   Domyślne UI telefonu i wygląd na PC bez zmian.
-- Pasek widoków na dole; menu kompaktowe jako rozwijane sekcje; bez „pociągnij, by odświeżyć”;
+- Pasek widoków na dole; menu kompaktowe jako rozwijane sekcje; bez „pociągnij, by odświeżyć”
+  na liście kontaktów (mają je tylko widoki wtyczek z `refresh`, `Hejka.touch.pull`);
   przesunięcie kontaktu w prawo = Napisz, w lewo = wizytówka.
 - Ustawienia na telefonie zapisują się od razu (bez OK/Zastosuj). Wstecz na dnie stosu = ekran główny,
   połączenie zostaje; wyjście tylko przez „Zakończ”.
