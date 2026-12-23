@@ -23,16 +23,16 @@ pub fn encrypt(data: &mut Vec<u8>) -> Result<String> {
     Aes256Gcm::new_from_slice(key)
         .map_err(|_| err("AES"))?
         .encrypt_in_place(Nonce::from_slice(iv), b"", data)
-        .map_err(|_| err("Nie udało się zaszyfrować pliku"))?;
+        .map_err(|_| err(tr_mark!("Nie udało się zaszyfrować pliku")))?;
     Ok(secret.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Odszyfrowuje plik w miejscu kluczem z fragmentu adresu (wektor 12 B, w starszych programach 16 B).
 /// Przy błędzie zawartość `data` jest bez wartości.
 pub fn decrypt(data: &mut Vec<u8>, fragment: &str) -> Result<()> {
-    let secret = parse(fragment).ok_or_else(|| err("Nieprawidłowy klucz pliku"))?;
+    let secret = parse(fragment).ok_or_else(|| err(tr_mark!("Nieprawidłowy klucz pliku")))?;
     let (iv, key) = secret.split_at(secret.len() - KEY_LEN);
-    let bad = |_| -> Error { err("Nie udało się odszyfrować pliku") };
+    let bad = |_| -> Error { err(tr_mark!("Nie udało się odszyfrować pliku")) };
     if iv.len() == 12 {
         Aes256Gcm::new_from_slice(key)
             .map_err(|_| err("AES"))?

@@ -32,6 +32,14 @@ use libsignal_protocol::{
 use rand::{Rng, RngCore};
 use serde::{Deserialize, Serialize};
 
+/// Oznacza tekst dla `tools/i18n.py` (jak `hejka_core::tr_mark!`; ta skrzynka nie zależy od `hejka-core`).
+/// Tłumaczy go ten, kto pokazuje błąd: `hejka_core::i18n::tr(&błąd.to_string())`.
+macro_rules! tr_mark {
+    ($text:literal) => {
+        $text
+    };
+}
+
 pub mod file;
 
 /// Ile jednorazowych kluczy wstępnych publikujemy (XEP-0384 0.3: co najmniej 20; Conversations – 100).
@@ -60,8 +68,10 @@ pub enum Error {
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Duplicate => f.write_str("Wiadomość została już odszyfrowana"),
-            Error::NotForUs => f.write_str("Wiadomość nie jest zaszyfrowana dla tego urządzenia"),
+            Error::Duplicate => f.write_str(tr_mark!("Wiadomość została już odszyfrowana")),
+            Error::NotForUs => f.write_str(tr_mark!(
+                "Wiadomość nie jest zaszyfrowana dla tego urządzenia"
+            )),
             Error::Other(s) => f.write_str(s),
         }
     }
@@ -472,10 +482,10 @@ impl Omemo {
 
     /// Stan zapisany przez [`Omemo::save`].
     pub fn load(data: &[u8]) -> Result<Self> {
-        let state: State =
-            serde_json::from_slice(data).map_err(|_| err("Uszkodzony zapis kluczy OMEMO"))?;
+        let state: State = serde_json::from_slice(data)
+            .map_err(|_| err(tr_mark!("Uszkodzony zapis kluczy OMEMO")))?;
         if state.device_id == 0 || state.device_id > i32::MAX as u32 {
-            return Err(err("Uszkodzony zapis kluczy OMEMO"));
+            return Err(err(tr_mark!("Uszkodzony zapis kluczy OMEMO")));
         }
         let pair = IdentityKeyPair::try_from(state.identity.as_slice())?;
         let mut me = Omemo { state, pair };
@@ -596,13 +606,13 @@ impl Omemo {
         let mut rng = rand::rng();
         let identity = IdentityKey::try_from(bundle.identity_key.as_slice())?;
         let spk = PublicKey::deserialize(&bundle.signed_pre_key)
-            .map_err(|_| err("Nieprawidłowy klucz w pakiecie OMEMO"))?;
+            .map_err(|_| err(tr_mark!("Nieprawidłowy klucz w pakiecie OMEMO")))?;
         let pre = if bundle.pre_keys.is_empty() {
             None
         } else {
             let (id, k) = &bundle.pre_keys[rng.random_range(0..bundle.pre_keys.len())];
             let k = PublicKey::deserialize(k)
-                .map_err(|_| err("Nieprawidłowy klucz w pakiecie OMEMO"))?;
+                .map_err(|_| err(tr_mark!("Nieprawidłowy klucz w pakiecie OMEMO")))?;
             Some((PreKeyId::from(*id), k))
         };
         let pb = PreKeyBundle::new(
@@ -656,7 +666,7 @@ impl Omemo {
                 let cipher = Aes128Gcm::new_from_slice(&key).map_err(|_| err("AES"))?;
                 let mut out = cipher
                     .encrypt(Nonce::from_slice(&iv), p)
-                    .map_err(|_| err("Nie udało się zaszyfrować treści"))?;
+                    .map_err(|_| err(tr_mark!("Nie udało się zaszyfrować treści")))?;
                 let tag = out.split_off(out.len() - 16);
                 let mut m = key.to_vec();
                 m.extend_from_slice(&tag);
@@ -701,7 +711,9 @@ impl Omemo {
             });
         }
         if keys.is_empty() {
-            return Err(err("Brak sesji OMEMO z żadnym urządzeniem odbiorcy"));
+            return Err(err(tr_mark!(
+                "Brak sesji OMEMO z żadnym urządzeniem odbiorcy"
+            )));
         }
         Ok(Encrypted {
             sid: self.state.device_id,
@@ -720,7 +732,7 @@ impl Omemo {
             .find(|k| k.rid == me)
             .ok_or(Error::NotForUs)?;
         if msg.payload.as_ref().is_some_and(|p| p.len() > MAX_PAYLOAD) {
-            return Err(err("Zaszyfrowana wiadomość jest za duża"));
+            return Err(err(tr_mark!("Zaszyfrowana wiadomość jest za duża")));
         }
         let addr = address(jid, msg.sid);
         let mut rng = rand::rng();
@@ -876,9 +888,9 @@ fn open_payload(material: &[u8], iv: &[u8], payload: &[u8]) -> Result<Vec<u8>> {
             (&material[..16], d)
         }
         16 => (material, payload.to_vec()),
-        _ => return Err(err("Nieprawidłowy klucz treści OMEMO")),
+        _ => return Err(err(tr_mark!("Nieprawidłowy klucz treści OMEMO"))),
     };
-    let bad = || err("Nie udało się odszyfrować treści OMEMO");
+    let bad = || err(tr_mark!("Nie udało się odszyfrować treści OMEMO"));
     match iv.len() {
         12 => Aes128Gcm::new_from_slice(key)
             .map_err(|_| bad())?

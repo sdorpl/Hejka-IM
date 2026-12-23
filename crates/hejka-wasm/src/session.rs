@@ -90,6 +90,7 @@ use hejka_core::account::Secret;
 use hejka_core::contact::{
     self, Availability, ChatState, Contact, MAX_CONTACTS, Subscription, clean_message, clean_status,
 };
+use hejka_core::tr;
 use hejka_xmpp::stream::{self, OpenError};
 use hejka_xmpp::{Command, Event, Handle, Network};
 use serde_json::{Value, json};
@@ -147,7 +148,7 @@ pub trait PluginHost: Send + Sync {
     /// zamknij je. Odpowiedź wraca poleceniem [`Command::Plugin`] `dialog-reply`.
     fn dialog(&self, dialog: Option<&Dialog>) -> Result<(), String> {
         let _ = dialog;
-        Err("okna wtyczki niedostępne".into())
+        Err(tr!("okna wtyczki niedostępne"))
     }
     /// Widok wtyczki (API 3, od 0.9.8; treść sprawdzona w [`views`]): `Some` – otwórz albo podmień
     /// treść widoku `id` tej sesji, `None` – zamknij go. Działania wracają poleceniem
@@ -223,27 +224,27 @@ pub trait PluginHost: Send + Sync {
     /// [`Command::Plugin`] `save-file-reply` (`request`, `saved`, `error`).
     fn save_file(&self, request: u32, name: &str, text: &str) -> Result<(), String> {
         let _ = (request, name, text);
-        Err("pliki użytkownika niedostępne".into())
+        Err(tr!("pliki użytkownika niedostępne"))
     }
     /// Wybór pliku przez użytkownika (API 3, `open-file`); treść wraca poleceniem
     /// [`Command::Plugin`] `open-file-reply` (`request`, `name`, `data` w base64 albo `error`;
     /// bez `data` i `error` – rezygnacja).
     fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
         let _ = (request, title);
-        Err("pliki użytkownika niedostępne".into())
+        Err(tr!("pliki użytkownika niedostępne"))
     }
     /// Prośba wtyczki o położenie użytkownika (API 3, `location-get`, od 0.9.25): program sprawdza sekcję
     /// `location` opisu i pyta o zgodę. Wynik wraca poleceniem [`Command::Plugin`] `location-reply`
     /// (`request` i `lat`, `lon` albo `error`; bez nich – odmowa).
     fn location(&self, request: u32) -> Result<(), String> {
         let _ = request;
-        Err("położenie niedostępne".into())
+        Err(tr!("położenie niedostępne"))
     }
     /// Strona w przeglądarce albo okno programu dla kontaktu tej sieci (API 3, `open-url`,
     /// `open`) – sesja przepuszcza je tylko po poleceniu użytkownika ([`Open`]).
     fn open(&self, target: &Open) -> Result<(), String> {
         let _ = target;
-        Err("okna programu niedostępne".into())
+        Err(tr!("okna programu niedostępne"))
     }
     /// Wpis albo źródło w widoku „Powiadomienia” (API 3, `news-source`, `news-item`, od 0.9.3) –
     /// argumenty i uprawnienie `news` sprawdza program (te same zasady co dla wtyczek JS).
@@ -424,14 +425,20 @@ impl Config {
             return if tls || is_local(host) {
                 Ok(())
             } else {
-                Err("bez szyfrowania tylko z serwerem na tym komputerze".into())
+                Err(tr!("bez szyfrowania tylko z serwerem na tym komputerze"))
             };
         }
         match self.allow.iter().find(|a| a.matches(host, port)) {
             Some(a) if tls || a.plain => Ok(()),
-            Some(_) => Err(format!("{host}:{port} – tylko połączenie szyfrowane")),
-            None => Err(format!(
-                "{host}:{port} spoza listy dozwolonych adresów wtyczki"
+            Some(_) => Err(tr!(
+                "{host}:{port} – tylko połączenie szyfrowane",
+                host = host,
+                port = port
+            )),
+            None => Err(tr!(
+                "{host}:{port} spoza listy dozwolonych adresów wtyczki",
+                host = host,
+                port = port
             )),
         }
     }
@@ -580,9 +587,11 @@ pub type Events = mpsc::UnboundedReceiver<Event>;
 /// Uruchamia sesję na bieżącym środowisku tokio. Błąd – moduł się nie wczytał.
 pub fn spawn(cfg: Config) -> Result<(Handle, Events), PluginError> {
     if !(MIN_API..=API).contains(&cfg.api) {
-        return Err(PluginError::Load(format!(
-            "wtyczka wymaga API w wersji {}, program zna wersje {MIN_API}–{API}",
-            cfg.api
+        return Err(PluginError::Load(tr!(
+            "wtyczka wymaga API w wersji {version}, program zna wersje {min}–{max}",
+            version = cfg.api,
+            min = MIN_API,
+            max = API
         )));
     }
     let instance = Instance::new(&cfg.module, cfg.limits)?;
@@ -897,7 +906,7 @@ impl Session {
             for (call, _) in std::mem::take(&mut self.calls) {
                 self.emit(Event::CallEnded {
                     call,
-                    reason: "Połączenie z siecią zostało zakończone.".into(),
+                    reason: tr!("Połączenie z siecią zostało zakończone."),
                 });
             }
             self.close_dialog();
@@ -949,7 +958,11 @@ impl Session {
                     }
                 }
                 Err(e) => {
-                    self.emit(Event::Error(format!("Wtyczka „{}”: {e}", self.cfg.name)));
+                    self.emit(Event::Error(tr!(
+                        "Wtyczka „{name}”: {error}",
+                        name = self.cfg.name,
+                        error = e
+                    )));
                     self.queue.clear();
                     return self.finish();
                 }
@@ -968,9 +981,9 @@ impl Session {
                     .then(|| hejka_core::media::check_avatar(&img.data))
                     .flatten();
                 let Some(kind) = kind else {
-                    self.emit(Event::Error(
-                        "Awatar nie jest obrazkiem PNG, JPEG, GIF ani WebP w limicie".into(),
-                    ));
+                    self.emit(Event::Error(tr!(
+                        "Awatar nie jest obrazkiem PNG, JPEG, GIF ani WebP w limicie"
+                    )));
                     return None;
                 };
                 json!({
@@ -986,9 +999,9 @@ impl Session {
     }
 
     fn unsupported(&self) {
-        self.emit(Event::Error(format!(
-            "Konto sieci {}: ta funkcja nie jest jeszcze dostępna",
-            self.cfg.name
+        self.emit(Event::Error(tr!(
+            "Konto sieci {name}: ta funkcja nie jest jeszcze dostępna",
+            name = self.cfg.name
         )));
     }
 
@@ -1010,9 +1023,9 @@ impl Session {
     fn target(&self, jid: &str) -> Option<String> {
         let id = self.local(jid).map(str::to_owned);
         if id.is_none() {
-            self.emit(Event::Error(format!(
-                "Nieprawidłowy adres: {}",
-                contact::clean_text(jid, 80)
+            self.emit(Event::Error(tr!(
+                "Nieprawidłowy adres: {jid}",
+                jid = contact::clean_text(jid, 80)
             )));
         }
         id
@@ -1086,9 +1099,9 @@ impl Session {
                 availability: Availability::Invisible,
                 ..
             } if !v2 => {
-                return self.emit(Event::Error(format!(
-                    "Sieć {} nie ma stanu „Niewidoczny”",
-                    self.cfg.name
+                return self.emit(Event::Error(tr!(
+                    "Sieć {name} nie ma stanu „Niewidoczny”",
+                    name = self.cfg.name
                 )));
             }
             Command::SetPresence {
@@ -1168,9 +1181,9 @@ impl Session {
             // Sieć API 3 bez powiadomień o pisaniu – stan pisania nie idzie do wtyczki.
             Command::SendChatState { .. } if self.lacks("typing") => return,
             Command::SetBlocked { .. } if self.lacks("blocking") => {
-                return self.emit(Event::Error(format!(
-                    "Sieć {} nie ma blokowania kontaktów",
-                    self.cfg.name
+                return self.emit(Event::Error(tr!(
+                    "Sieć {name} nie ma blokowania kontaktów",
+                    name = self.cfg.name
                 )));
             }
             Command::SendChatState { to, state } => {
@@ -1458,7 +1471,7 @@ impl Session {
                 if let Command::RequestUploadSlot { id, .. } = &cmd {
                     self.emit(Event::UploadFailed {
                         id: id.clone(),
-                        reason: "Ta sieć nie obsługuje wysyłania plików".into(),
+                        reason: tr!("Ta sieć nie obsługuje wysyłania plików"),
                     });
                 }
                 return self.unsupported();
@@ -1611,7 +1624,7 @@ impl Session {
             return Err(format!("gniazdo {id} jest już otwarte"));
         }
         if self.open_count() >= MAX_SOCKETS {
-            return Err(format!("najwięcej {MAX_SOCKETS} połączeń naraz"));
+            return Err(tr!("najwięcej {max} połączeń naraz", max = MAX_SOCKETS));
         }
         let (tx, rx) = mpsc::unbounded_channel::<Vec<u8>>();
         let events = self.sock_tx.clone();
@@ -1619,7 +1632,7 @@ impl Session {
         // sieci programu (pośrednik nie sięga do sieci domowej).
         if let Some(ip) = self.lan_target(&host, port) {
             if tls {
-                return Err("w sieci lokalnej – tylko połączenie bez szyfrowania".into());
+                return Err(tr!("w sieci lokalnej – tylko połączenie bez szyfrowania"));
             }
             let task = tokio::spawn(async move {
                 let addr = std::net::SocketAddr::from((ip, port));
@@ -1637,7 +1650,7 @@ impl Session {
                         return;
                     }
                     Err(_) => {
-                        let err = "przekroczony czas połączenia".to_owned();
+                        let err = tr!("przekroczony czas połączenia");
                         let _ = events.send(SocketEvent::Closed(id, Some(err))).await;
                         return;
                     }
@@ -1720,10 +1733,10 @@ impl Session {
                 }
             }
             "dialog" | "open" | "open-url" | "save-file" | "open-file" if self.v3() => {
-                self.emit(Event::Error(format!(
-                    "Wtyczka „{}”: {}",
-                    self.cfg.name,
-                    contact::clean_text(e, MAX_REASON)
+                self.emit(Event::Error(tr!(
+                    "Wtyczka „{name}”: {error}",
+                    name = self.cfg.name,
+                    error = contact::clean_text(e, MAX_REASON)
                 )));
             }
             _ => {}
@@ -2113,11 +2126,17 @@ impl Session {
             }
             "keypair-drop" => self.keys.drop_key(args)?,
             "dialog" => {
-                let host = self.cfg.host.clone().ok_or("okna wtyczki niedostępne")?;
+                let host = self
+                    .cfg
+                    .host
+                    .clone()
+                    .ok_or_else(|| tr!("okna wtyczki niedostępne"))?;
                 let d = Dialog::parse(args)?;
                 // Nowe okno tylko po zamknięciu poprzedniego; ten sam `request` – odświeżenie.
                 if self.dialog.as_ref().is_some_and(|o| o.request != d.request) {
-                    return Err("okno wtyczki już jest otwarte (najpierw „dialog-close”)".into());
+                    return Err(tr!(
+                        "okno wtyczki już jest otwarte (najpierw „dialog-close”)"
+                    ));
                 }
                 host.dialog(Some(&d))?;
                 self.dialog = Some(d);
@@ -2231,9 +2250,13 @@ impl Session {
                 let text = reason(args, "text");
                 // Na razie komunikat programu – okno rozmowy nie ma błędów przy pojedynczych wiadomościach.
                 self.emit(Event::Error(if text.is_empty() {
-                    format!("Wiadomość do {to} nie została wysłana")
+                    tr!("Wiadomość do {jid} nie została wysłana", jid = to)
                 } else {
-                    format!("Wiadomość do {to} nie została wysłana: {text}")
+                    tr!(
+                        "Wiadomość do {jid} nie została wysłana: {error}",
+                        jid = to,
+                        error = text
+                    )
                 }));
             }
             "attention" => {
@@ -2315,35 +2338,39 @@ impl Session {
     /// przychodzi później jako `http-response` z tym samym `request`. `http-post` wysyła tekst
     /// `body` (do [`HTTP_POST_MAX`] bajtów) z typem `type` (domyślnie zwykły tekst w UTF-8).
     fn http(&mut self, args: &Value, post: bool) -> Result<(), String> {
-        let id = u32_arg(args, "request").ok_or("brak „request”")?;
+        let id = u32_arg(args, "request").ok_or_else(|| tr!("brak „request”"))?;
         let body = if post { Some(post_body(args)?) } else { None };
         let url = args
             .get("url")
             .and_then(Value::as_str)
             .filter(|u| u.len() <= hejka_xmpp::http::MAX_URL)
-            .ok_or("zły „url”")?;
+            .ok_or_else(|| tr!("zły „url”"))?;
         let max = match args.get("max") {
             None | Some(Value::Null) => HTTP_DEFAULT,
             Some(v) => v
                 .as_u64()
                 .filter(|n| (1..=HTTP_MAX as u64).contains(n))
-                .ok_or_else(|| format!("„max”: od 1 do {HTTP_MAX} bajtów"))?
+                .ok_or_else(|| tr!("„max”: od 1 do {max} bajtów", max = HTTP_MAX))?
                 as usize,
         };
         let (host, plain) = url_host(url)?;
         if !self.cfg.http.iter().any(|p| host_matches(p, &host)) {
-            return Err(format!("serwer „{host}” nie jest na liście „http” wtyczki"));
+            return Err(tr!(
+                "serwer „{host}” nie jest na liście „http” wtyczki",
+                host = host
+            ));
         }
         if plain && !self.cfg.http_plain.iter().any(|p| host_matches(p, &host)) {
-            return Err(format!(
-                "z serwera „{host}” tylko przez https:// (bez „plain” w opisie wtyczki)"
+            return Err(tr!(
+                "z serwera „{host}” tylko przez https:// (bez „plain” w opisie wtyczki)",
+                host = host
             ));
         }
         if self.http.contains(&id) {
-            return Err(format!("prośba {id} już trwa"));
+            return Err(tr!("prośba {id} już trwa", id = id));
         }
         if self.http.len() >= MAX_HTTP {
-            return Err(format!("najwięcej {MAX_HTTP} pobrań naraz"));
+            return Err(tr!("najwięcej {max} pobrań naraz", max = MAX_HTTP));
         }
         self.http.push(id);
         let tx = self.sock_tx.clone();
@@ -2400,14 +2427,14 @@ pub(crate) fn post_body(args: &Value) -> Result<(String, String), String> {
         None | Some(Value::Null) => String::new(),
         Some(Value::String(b)) if b.len() <= HTTP_POST_MAX => b.clone(),
         Some(Value::String(_)) => {
-            return Err(format!("„body”: najwięcej {HTTP_POST_MAX} bajtów"));
+            return Err(tr!("„body”: najwięcej {max} bajtów", max = HTTP_POST_MAX));
         }
-        Some(_) => return Err("„body” musi być tekstem".into()),
+        Some(_) => return Err(tr!("„body” musi być tekstem")),
     };
     let kind = match args.get("type") {
         None | Some(Value::Null) => POST_TYPE.to_owned(),
         Some(Value::String(t)) if hejka_xmpp::http::content_type_ok(t) => t.clone(),
-        Some(_) => return Err("zły „type” (typ/podtyp, opcjonalnie „; charset=…”)".into()),
+        Some(_) => return Err(tr!("zły „type” (typ/podtyp, opcjonalnie „; charset=…”)")),
     };
     Ok((body, kind))
 }
@@ -2585,11 +2612,11 @@ fn url_host(url: &str) -> Result<(String, bool), String> {
     } else if let Some(r) = url.strip_prefix("http://") {
         (r, true)
     } else {
-        return Err("tylko adresy https:// (albo http:// z hostów „plain”)".into());
+        return Err(tr!("tylko adresy https:// (albo http:// z hostów „plain”)"));
     };
     let auth = rest.split(['/', '?', '#']).next().unwrap_or("");
     if auth.contains('@') || auth.contains('[') || (plain && auth.contains(':')) {
-        return Err("zły host w adresie".into());
+        return Err(tr!("zły host w adresie"));
     }
     let host = auth.split(':').next().unwrap_or("").to_ascii_lowercase();
     let ok = !host.is_empty()
@@ -2602,7 +2629,7 @@ fn url_host(url: &str) -> Result<(String, bool), String> {
     if ok {
         Ok((host, plain))
     } else {
-        Err("zły host w adresie".into())
+        Err(tr!("zły host w adresie"))
     }
 }
 

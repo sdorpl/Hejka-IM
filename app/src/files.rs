@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use hejka_core::account::{AccountId, TlsMode};
+use hejka_core::i18n;
 use hejka_core::media::{self, AvatarStore};
 use hejka_xmpp::http::{self, Cancel, Options};
 use hejka_xmpp::{AvatarImage, Command, Event};
@@ -705,7 +706,8 @@ async fn put_secret(
                 limit = media::human_size(MAX_SEND)
             ));
         }
-        let key = hejka_xmpp::omemo_file::encrypt(&mut data).map_err(|e| e.to_string())?;
+        let key =
+            hejka_xmpp::omemo_file::encrypt(&mut data).map_err(|e| i18n::tr(&e.to_string()))?;
         std::fs::write(&to, &data).map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
         Ok((key, data.len() as u64))
     })
@@ -736,7 +738,7 @@ async fn fetch_link(url: &str, max: usize, opts: &Options) -> Result<Vec<u8>, St
     let (address, key) = secret?;
     let (mut data, _) = http::fetch(&address, max + SECRET_EXTRA as usize, opts).await?;
     blocking(move || {
-        hejka_xmpp::omemo_file::decrypt(&mut data, &key).map_err(|e| e.to_string())?;
+        hejka_xmpp::omemo_file::decrypt(&mut data, &key).map_err(|e| i18n::tr(&e.to_string()))?;
         Ok(data)
     })
     .await
@@ -766,7 +768,7 @@ async fn download_link(
     let (from, to) = (sealed.clone(), dest.to_owned());
     let res = blocking(move || {
         let mut data = std::fs::read(&from).map_err(|e| tr!("Błąd odczytu: {error}", error = e))?;
-        hejka_xmpp::omemo_file::decrypt(&mut data, &key).map_err(|e| e.to_string())?;
+        hejka_xmpp::omemo_file::decrypt(&mut data, &key).map_err(|e| i18n::tr(&e.to_string()))?;
         if to.exists() {
             return Err(tr!("Plik o tej nazwie już istnieje"));
         }
