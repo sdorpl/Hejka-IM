@@ -257,6 +257,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 network: crate::services::network(app),
                 roster,
                 omemo: crate::omemo::load_state(app, account),
+                login: state.saved_login(account, &acc.jid),
             };
             // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
             let rt = tauri::async_runtime::handle();
@@ -386,6 +387,13 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
                 hejka_xmpp::Event::OmemoState(blob) => {
                     crate::omemo::save_state(&app, account, &blob.0);
+                    continue;
+                }
+                hejka_xmpp::Event::LoginState(login) => {
+                    // Błąd zapisu nie przeszkadza: następnym razem wystarczy hasło.
+                    let _ = app
+                        .state::<AppState>()
+                        .save_login(account, login.as_ref().clone());
                     continue;
                 }
                 hejka_xmpp::Event::OmemoDevices { jid, devices } => {

@@ -80,7 +80,11 @@ pub(crate) fn choose(
     })
 }
 
-fn mechanism(choice: &Choice, creds: Credentials, cb: ChannelBinding) -> Result<Boxed, XError> {
+pub(crate) fn mechanism(
+    choice: &Choice,
+    creds: Credentials,
+    cb: ChannelBinding,
+) -> Result<Boxed, XError> {
     let creds = creds.with_channel_binding(match choice.binding {
         Binding::Plus => cb,
         Binding::Unsupported => ChannelBinding::Unsupported,

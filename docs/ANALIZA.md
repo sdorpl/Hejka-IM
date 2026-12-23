@@ -2124,7 +2124,26 @@ gdy serwer w `sasl-channel-binding` – XEP-0440 – ogłasza ten typ albo nie o
 SCRAM-SHA-1 (nagłówek GS2 `y`, gdy program umie wiązać, a serwer nie ogłasza `-PLUS` – serwer wykryje usunięcie
 `-PLUS` po drodze), PLAIN. Używany jest pierwszy ogłoszony; odmowa serwera kończy próby (stan „błąd logowania”),
 bez przechodzenia na słabszy mechanizm. Odpowiedź sukcesu SCRAM musi zawierać poprawny podpis serwera – inaczej
-logowanie się nie udaje (serwer nie znał hasła). SASL2, Bind2 i FAST – jeszcze nie (PLAN, etap 8b E).
+logowanie się nie udaje (serwer nie znał hasła).
+
+### Szybkie logowanie XMPP (ponad AQQ – etap 8b, część E, 2026-12-23)
+
+Gdy serwer ogłasza SASL2 (XEP-0388), program loguje się nim – chyba że SASL2 ma tylko PLAIN, a zwykłe logowanie SCRAM.
+Razem z `<authenticate/>` idą prośby, które serwer dopuszcza: wznowienie poprzedniej sesji (XEP-0198 §9), związanie
+zasobu z włączeniem Stream Management (Bind 2, XEP-0386) i wydanie tokenu (FAST, XEP-0484). Czego serwer nie ma,
+to po staremu osobnym zapytaniem.
+
+- **Token** zastępuje hasło przy następnych połączeniach (HT-SHA-256: skrót tokenu związany z kanałem TLS 1.3, a bez
+  niego wariant NONE); jeden przebieg w obie strony. Serwer musi udowodnić, że zna token. Odrzucony token program
+  usuwa i w tym samym połączeniu loguje się hasłem; przeterminowanego nie wysyła. Nowy token z odpowiedzi serwera
+  zastępuje stary.
+- **Zapis:** `secrets.json` (plik tylko dla właściciela), razem z losowym identyfikatorem programu, który serwer dostaje
+  jako `user-agent` (obok nazwy „Hejka IM”; bez nazwy urządzenia). Tylko dla kont z zapamiętanym hasłem; zmiana albo
+  usunięcie hasła i zmiana adresu konta unieważniają zapis. Token nie trafia do logów ani konsoli XML.
+- **Zasób** przy Bind 2 nadaje serwer: „zasób z ustawień/dopisek serwera”, np. `Hejka/ab12cd34`.
+- **Błąd w środku** (zerwanie, przekroczony czas, niezgodna odpowiedź): następna próba zwykłym SASL, potem znowu SASL2.
+  Odmowa hasła kończy próby jak dotąd. Dodatkowy krok logowania (np. kod 2FA) – nieobsługiwany.
+- **Nagłówek strumienia** po włączeniu TLS zawiera adres konta (`from`), którego żąda XEP-0484.
 
 ### Szyfrowanie OMEMO (ponad AQQ – etap 8b, część E, 2026-12-19)
 

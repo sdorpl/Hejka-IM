@@ -1725,6 +1725,7 @@ impl Model {
             | Event::PluginIqResult { .. }
             | Event::PluginExtension { .. }
             | Event::OmemoState(_)
+            | Event::LoginState(_)
             | Event::OmemoDevices { .. }
             | Event::RosterCache(_) => {}
             Event::Push(state) => {

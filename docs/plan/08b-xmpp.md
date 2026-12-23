@@ -174,19 +174,22 @@ zasobów (przeniesiony), reszta – własna.
   nie odtworzyło, przyczyna nieznana.
   ✖ OMEMO 2 (`urn:xmpp:omemo:2`) – inny protokół sesji niż w libsignal; własnej kryptografii nie piszemy (decyzja
   użytkownika 2026-12-19).
-- ◐ Logowanie: SCRAM z wiązaniem kanału (`-PLUS`), SASL2 + Bind2 (XEP-0388, XEP-0386) i szybkie ponowne logowanie
+- ✅ Logowanie: SCRAM z wiązaniem kanału (`-PLUS`), SASL2 + Bind2 (XEP-0388, XEP-0386) i szybkie ponowne logowanie
   (FAST, XEP-0484). ✅ SCRAM-PLUS (2026-12-16, `hejka-xmpp/src/sasl_login.rs`): własny wybór mechanizmu zamiast
   `client_login` z `tokio-xmpp` – `-PLUS` z wiązaniem `tls-exporter` (TLS 1.3), gdy serwer ogłasza ten typ
   (XEP-0440), potem SCRAM bez wiązania (flaga `y`, gdy serwer nie ogłasza `-PLUS`), na końcu PLAIN; wcześniej przy
   TLS 1.3 serwer z samym SCRAM (bez `-PLUS`) dostawał hasło przez PLAIN. Podpis serwera SCRAM sprawdzany. Serwer
   testowy loguje SCRAM-SHA-1/256 (serwerowa część `sasl`) i – na życzenie – tylko PLAIN (test
   `login_prefers_scram_and_falls_back_to_plain`); prawdziwe konta (test `live_login`, `--ignored`, 2026-12-16):
-  jix.im (ejabberd, TLS 1.3, SCRAM-SHA-1-PLUS) i jabster.pl (tylko PLAIN) – logowanie działa. ☐ SASL2, Bind2,
-  FAST: `tokio-xmpp` 6 (najnowszy) nie ma klienta SASL2, a `StanzaStream` sam wiąże zasób i wznawia sesję po
-  restarcie strumienia – SASL2 bez restartu i Bind2 wymagają zmian w bibliotece (łata/rozwidlenie `tokio-xmpp`
-  albo czekanie na wydanie z SASL2 – decyzja użytkownika); `xmpp-parsers` ma już elementy `sasl2`, `bind2`,
-  `fast`. Serwery kont użytkownika (jix.im, jabster.pl) SASL2 nie ogłaszają (sprawdzone 2026-12-16), więc
-  korzyść dziś – żadna.
+  jix.im (ejabberd, TLS 1.3, SCRAM-SHA-1-PLUS) i jabster.pl (tylko PLAIN) – logowanie działa. ✅ SASL2, Bind 2,
+  FAST (2026-12-23, `hejka-xmpp/src/sasl2_login.rs`, zlecenie użytkownika): logowanie, zasób, Stream Management albo
+  wznowienie sesji i token w jednej wymianie, bez restartu strumienia. Działa samo, gdy serwer to ogłasza – bez
+  nowej opcji. `tokio-xmpp` 6 nie ma klienta SASL2, więc w `vendor/tokio-xmpp` jest kopia z małymi zmianami (opis:
+  `HEJKA.md`, licencja MPL-2.0; ścieżka zamiast `[patch]`, bo dodatki budują się z tych samych skrzynek). Testy na
+  serwerze testowym (`TestServer::set_fast`): token, odrzucony i przeterminowany token, wznowienie, nowa sesja, Bind 2
+  bez Stream Management, serwer zrywający SASL2. ☐ Prawdziwy serwer z SASL2 niesprawdzony: jix.im i jabster.pl go nie
+  ogłaszają (2026-12-16), więc tam nic się nie zmienia; niesprawdzone też HT-SHA-256-EXPR na żywym TLS (tylko test
+  jednostkowy).
 
 ### F. Uzupełnienie po przeglądzie XEP-ów (zlecenie użytkownika 2026-12-23) ✅
 

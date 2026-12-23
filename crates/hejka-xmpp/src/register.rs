@@ -122,6 +122,7 @@ impl Registration {
             network,
             roster: None,
             omemo: None,
+            login: None,
         }
         .validate()
         .map_err(|e| e.0)?;

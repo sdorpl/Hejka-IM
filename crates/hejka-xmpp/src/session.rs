@@ -303,6 +303,7 @@ pub(crate) async fn run(
                     s.online = false;
                     s.emit(Event::Connecting);
                 }
+                Status::Login(login) => s.emit(Event::LoginState(login)),
                 Status::Conflict(reason) => {
                     s.emit(Event::ResourceConflict { reason });
                     return s.close().await;

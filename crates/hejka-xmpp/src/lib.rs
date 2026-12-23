@@ -13,6 +13,7 @@ pub mod dns;
 pub mod http;
 pub mod news;
 pub mod register;
+mod sasl2_login;
 mod sasl_login;
 pub mod sdp;
 mod session;
@@ -29,7 +30,7 @@ use std::fmt;
 use std::net::IpAddr;
 use std::time::Duration;
 
-use hejka_core::account::Secret;
+use hejka_core::account::{SavedLogin, Secret};
 use hejka_core::contact::{Availability, ChatState, Contact};
 use hejka_core::jid;
 use hejka_core::room::{Affiliation, Form, Occupant};
@@ -86,6 +87,8 @@ pub struct Config {
     /// Zapisane klucze i sesje OMEMO tego konta – z ostatniego [`Event::OmemoState`]; `None` –
     /// nowe urządzenie OMEMO.
     pub omemo: Option<Vec<u8>>,
+    /// Zapamiętane szybkie logowanie (XEP-0484) – z ostatniego [`Event::LoginState`].
+    pub login: Option<SavedLogin>,
 }
 
 /// Sieć: serwer pośredniczący i zaufane certyfikaty (wspólne dla kont).
@@ -848,6 +851,9 @@ pub enum Event {
     /// Klucze i sesje OMEMO się zmieniły – aplikacja zapisuje je (plik prywatny) i podaje
     /// w [`Config::omemo`] przy następnym połączeniu.
     OmemoState(OmemoBlob),
+    /// Zapamiętane logowanie się zmieniło (nowy albo odrzucony token) – aplikacja zapisuje je
+    /// z hasłami i podaje w [`Config::login`] przy następnym połączeniu.
+    LoginState(Box<SavedLogin>),
     /// Urządzenia OMEMO adresu (odpowiedź na [`Command::OmemoDevices`] i po zmianie zaufania).
     OmemoDevices {
         jid: String,
@@ -1307,6 +1313,7 @@ mod tests {
             network: Network::default(),
             roster: None,
             omemo: None,
+            login: None,
         }
     }
 

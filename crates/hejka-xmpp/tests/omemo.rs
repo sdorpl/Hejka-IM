@@ -36,6 +36,7 @@ fn config(server: &TestServer, local: &str, omemo: Option<Vec<u8>>) -> Config {
         network: Default::default(),
         roster: None,
         omemo,
+        login: None,
     }
 }
 

@@ -36,6 +36,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
         network: Default::default(),
         roster: None,
         omemo: None,
+        login: None,
     }
 }
 
@@ -213,6 +214,7 @@ async fn unreachable_server_reports_retry_and_disconnect_stops() {
         network: Default::default(),
         roster: None,
         omemo: None,
+        login: None,
     };
     let (h, mut rx) = spawn(cfg).unwrap();
     let ev = wait_for(&mut rx, "Retrying", |e| matches!(e, Event::Retrying { .. })).await;
@@ -2151,4 +2153,169 @@ async fn login_prefers_scram_and_falls_back_to_plain() {
     server.set_plain_only(true);
     let (_jan, _rx) = login(&server, "jan", "tajne").await;
     assert_eq!(server.login_mechanisms("jan"), ["SCRAM-SHA-256", "PLAIN"]);
+}
+
+/// Czeka na zapisane szybkie logowanie z tokenem.
+async fn saved_login(rx: &mut UnboundedReceiver<Event>) -> hejka_core::account::SavedLogin {
+    let ev = wait_for(
+        rx,
+        "token",
+        |e| matches!(e, Event::LoginState(l) if !l.token.is_empty()),
+    )
+    .await;
+    let Event::LoginState(login) = ev else {
+        unreachable!()
+    };
+    *login
+}
+
+#[tokio::test]
+async fn fast_login_uses_token_and_falls_back_to_password() {
+    let server = server().await;
+    server.set_fast(true);
+    // Pierwszy raz – hasło (SCRAM) i nowy token; zasób związany razem z logowaniem.
+    let (jan, mut rx) = spawn(config(&server, "jan", "tajne")).unwrap();
+    let login = saved_login(&mut rx).await;
+    let Event::Online { jid } =
+        wait_for(&mut rx, "Online", |e| matches!(e, Event::Online { .. })).await
+    else {
+        unreachable!()
+    };
+    assert!(jid.starts_with("jan@hejka.test/Test/"), "{jid}");
+    wait_for(&mut rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    // Stream Management i CSI działają bez osobnego zapytania o zasób.
+    jan.send(Command::SetInactive(true));
+    until("CSI", || server.inactive("jan") == [true]).await;
+    jan.send(Command::Disconnect);
+    wait_for(&mut rx, "Closed", |e| *e == Event::Closed).await;
+
+    // Drugi raz – sam token; hasło nie jest potrzebne (tu nawet błędne).
+    let with = |login: &hejka_core::account::SavedLogin, password: &str| {
+        let mut cfg = config(&server, "jan", password);
+        cfg.login = Some(login.clone());
+        cfg
+    };
+    let (jan, mut rx) = spawn(with(&login, "inne")).unwrap();
+    wait_for(&mut rx, "Online", |e| matches!(e, Event::Online { .. })).await;
+    jan.send(Command::Disconnect);
+    wait_for(&mut rx, "Closed", |e| *e == Event::Closed).await;
+    assert_eq!(
+        server.login_mechanisms("jan"),
+        ["2:SCRAM-SHA-256", "2:HT-SHA-256-NONE"]
+    );
+
+    // Token unieważniony – hasło w tym samym połączeniu, bez ponawiania, i nowy token.
+    server.revoke_tokens();
+    let (jan, mut rx) = spawn(with(&login, "tajne")).unwrap();
+    let mut fresh = None;
+    loop {
+        match wait_for(&mut rx, "Online", |_| true).await {
+            Event::LoginState(l) if !l.token.is_empty() => fresh = Some(*l),
+            Event::Retrying { reason, .. } => panic!("{reason}"),
+            Event::Online { .. } => break,
+            _ => {}
+        }
+    }
+    let fresh = fresh.expect("nowy token");
+    assert_ne!(fresh.token, login.token);
+    assert_eq!(fresh.client_id, login.client_id);
+    jan.send(Command::Disconnect);
+    wait_for(&mut rx, "Closed", |e| *e == Event::Closed).await;
+
+    // Przeterminowany token nie jest wysyłany; błędne hasło kończy próby.
+    let mut old = fresh;
+    old.expiry = 1;
+    let (_jan, mut rx) = spawn(with(&old, "inne")).unwrap();
+    wait_for(&mut rx, "AuthFailed", |e| {
+        matches!(e, Event::AuthFailed { .. })
+    })
+    .await;
+    assert_eq!(server.login_mechanisms("jan").len(), 3);
+}
+
+#[tokio::test]
+async fn fast_login_resumes_or_replaces_the_session() {
+    let server = server().await;
+    server.set_fast(true);
+    let (jan, mut jan_rx) = login(&server, "jan", "tajne").await;
+    let (ola, mut ola_rx) = login(&server, "ola", "haslo").await;
+    wait_for(
+        &mut jan_rx,
+        "stan Oli",
+        |e| matches!(e, Event::Presence { jid, .. } if jid == "ola@hejka.test"),
+    )
+    .await;
+    // Zerwanie: token i wznowienie w jednej wymianie, wiadomości z obu kolejek dochodzą.
+    assert_eq!(server.cut("jan", true), 1);
+    wait_for(&mut jan_rx, "Suspended", |e| *e == Event::Suspended).await;
+    ola.send(message("jan@hejka.test", "Jesteś?", "o1"));
+    jan.send(message("ola@hejka.test", "Wracam", "j1"));
+    let ev = wait_for(&mut jan_rx, "Resumed", |e| {
+        matches!(e, Event::Resumed { .. } | Event::Online { .. })
+    })
+    .await;
+    assert!(matches!(ev, Event::Resumed { .. }), "{ev:?}");
+    wait_for(
+        &mut jan_rx,
+        "wiadomość z kolejki serwera",
+        |e| matches!(e, Event::Message { body, .. } if body == "Jesteś?"),
+    )
+    .await;
+    wait_for(
+        &mut ola_rx,
+        "wiadomość z kolejki klienta",
+        |e| matches!(e, Event::Message { body, .. } if body == "Wracam"),
+    )
+    .await;
+    assert_eq!(server.sessions_of("jan"), 1);
+    assert_eq!(
+        server.login_mechanisms("jan"),
+        ["2:SCRAM-SHA-256", "2:HT-SHA-256-NONE"]
+    );
+
+    // Serwer nie zna już sesji – nowa, w tej samej wymianie.
+    server.cut("jan", false);
+    jan.send(message("ola@hejka.test", "Nowa sesja", "j2"));
+    wait_for(&mut jan_rx, "nowa sesja", |e| {
+        matches!(e, Event::Online { .. })
+    })
+    .await;
+    wait_for(
+        &mut ola_rx,
+        "wiadomość w nowej sesji",
+        |e| matches!(e, Event::Message { body, .. } if body == "Nowa sesja"),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn fast_login_without_inline_stream_management() {
+    let server = server().await;
+    server.set_fast(true);
+    server.set_fast_basic(true);
+    let (jan, mut rx) = login(&server, "jan", "tajne").await;
+    wait_for(&mut rx, "Roster", |e| matches!(e, Event::Roster(_))).await;
+    // Stream Management włączone po zalogowaniu – sesję da się wznowić zwykłą drogą.
+    assert_eq!(server.cut("jan", true), 1);
+    let ev = wait_for(&mut rx, "Resumed", |e| {
+        matches!(e, Event::Resumed { .. } | Event::Online { .. })
+    })
+    .await;
+    assert!(matches!(ev, Event::Resumed { .. }), "{ev:?}");
+    assert_eq!(
+        server.login_mechanisms("jan"),
+        ["2:SCRAM-SHA-256", "2:HT-SHA-256-NONE"]
+    );
+    drop(jan);
+}
+
+#[tokio::test]
+async fn broken_fast_login_falls_back_to_the_ordinary_one() {
+    let server = server().await;
+    server.set_fast(true);
+    server.set_fast_broken(true);
+    let (_jan, mut rx) = spawn(config(&server, "jan", "tajne")).unwrap();
+    wait_for(&mut rx, "Retrying", |e| matches!(e, Event::Retrying { .. })).await;
+    wait_for(&mut rx, "Online", |e| matches!(e, Event::Online { .. })).await;
+    assert_eq!(server.login_mechanisms("jan"), ["SCRAM-SHA-256"]);
 }

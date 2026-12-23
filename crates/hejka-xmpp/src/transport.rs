@@ -174,18 +174,15 @@ impl TlsServerConnector {
         &self,
         mut tcp: TcpStream,
         direct: bool,
-        domain: &str,
+        jid: &Jid,
         ns: &'static str,
         timeouts: Timeouts,
     ) -> Result<(PendingFeaturesRecv<TlsIo>, ChannelBinding), Error> {
-        let header = || StreamHeader {
-            to: Some(Cow::Owned(domain.to_owned())),
-            from: None,
-            id: None,
-        };
+        let domain = jid.domain().as_str();
         if !direct {
             // STARTTLS: strumień otwarty jawnie, przejście na TLS po <proceed/>.
-            let stream = initiate_stream(BufStream::new(tcp), ns, header(), timeouts).await?;
+            let stream =
+                initiate_stream(BufStream::new(tcp), ns, header(jid, false), timeouts).await?;
             let (features, mut stream) = stream.recv_features().await?;
             if !features.can_starttls() {
                 return Err(Error::Protocol(ProtocolError::NoTls));
@@ -215,7 +212,7 @@ impl TlsServerConnector {
         let (tls, binding) = self.tls(domain, tcp, direct).await?;
         let tls = Tap::new(tls, self.tap.clone());
         Ok((
-            initiate_stream(BufStream::new(tls), ns, header(), timeouts).await?,
+            initiate_stream(BufStream::new(tls), ns, header(jid, true), timeouts).await?,
             binding,
         ))
     }
@@ -224,7 +221,7 @@ impl TlsServerConnector {
     async fn try_target(
         &self,
         t: Target,
-        domain: &str,
+        jid: &Jid,
         ns: &'static str,
         timeouts: Timeouts,
     ) -> Result<(PendingFeaturesRecv<TlsIo>, ChannelBinding), Failure> {
@@ -239,7 +236,7 @@ impl TlsServerConnector {
             .await
             .map_err(|_| late())?
             .map_err(Failure::Next)?;
-        let stream = self.establish(tcp, t.direct, domain, ns, timeouts);
+        let stream = self.establish(tcp, t.direct, jid, ns, timeouts);
         match tokio::time::timeout(TARGET_TLS_TIMEOUT, stream).await {
             Err(_) => Err(late()),
             Ok(Ok(x)) => Ok(x),
@@ -252,6 +249,16 @@ impl TlsServerConnector {
                 })
             }
         }
+    }
+}
+
+/// Nagłówek strumienia. `with_from` – z adresem konta (bez zasobu), którego żąda logowanie tokenem
+/// (XEP-0484); tylko w szyfrowanym strumieniu, żeby adresu nie widział nikt po drodze.
+fn header(jid: &Jid, with_from: bool) -> StreamHeader<'static> {
+    StreamHeader {
+        to: Some(Cow::Owned(jid.domain().as_str().to_owned())),
+        from: (with_from && jid.node().is_some()).then(|| Cow::Owned(jid.to_bare().to_string())),
+        id: None,
     }
 }
 
@@ -300,8 +307,7 @@ impl ServerConnector for TlsServerConnector {
             match crate::srv::lookup(domain).await {
                 Plan::Targets(targets) => {
                     *self.untrusted.lock().unwrap_or_else(|p| p.into_inner()) = None;
-                    return first_working(targets, |t| self.try_target(t, domain, ns, timeouts))
-                        .await;
+                    return first_working(targets, |t| self.try_target(t, jid, ns, timeouts)).await;
                 }
                 Plan::Off => {
                     return Err(Error::Io(io::Error::new(
@@ -313,12 +319,12 @@ impl ServerConnector for TlsServerConnector {
                     let tcp = DnsConfig::no_srv(&self.target.0, self.target.1)
                         .resolve()
                         .await?;
-                    return self.establish(tcp, self.direct, domain, ns, timeouts).await;
+                    return self.establish(tcp, self.direct, jid, ns, timeouts).await;
                 }
             }
         }
         let tcp = self.tcp().await?;
-        self.establish(tcp, self.direct, domain, ns, timeouts).await
+        self.establish(tcp, self.direct, jid, ns, timeouts).await
     }
 }
 
@@ -339,14 +345,9 @@ impl ServerConnector for PlainServerConnector {
         timeouts: Timeouts,
     ) -> Result<(PendingFeaturesRecv<Self::Stream>, ChannelBinding), Error> {
         let tcp = self.dns.resolve().await?;
-        let header = StreamHeader {
-            to: Some(Cow::Owned(jid.domain().as_str().to_owned())),
-            from: None,
-            id: None,
-        };
         let io = BufStream::new(Tap::new(tcp, self.tap.clone()));
         Ok((
-            initiate_stream(io, ns, header, timeouts).await?,
+            initiate_stream(io, ns, header(jid, true), timeouts).await?,
             ChannelBinding::None,
         ))
     }
@@ -901,7 +902,12 @@ mod tests {
                 direct,
             };
             let r = c
-                .try_target(t, "hejka.test", "jabber:client", Timeouts::tight())
+                .try_target(
+                    t,
+                    &"jan@hejka.test".parse().unwrap(),
+                    "jabber:client",
+                    Timeouts::tight(),
+                )
                 .await;
             errors += usize::from(matches!(r, Err(Failure::Next(_))));
         }
