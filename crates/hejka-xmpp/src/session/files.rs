@@ -535,7 +535,11 @@ impl Session {
     /// Wiadomość z odnośnikiem do pliku: treść to adres, `jabber:x:oob` – ten sam adres (XEP-0066;
     /// tak robią inne programy, więc rozmówca zobaczy obrazek albo odnośnik).
     pub(crate) async fn send_attachment(&mut self, to: &str, url: &str, room: bool) {
-        if crate::http::Url::parse(url).is_err() {
+        let secret = crate::http::secret_link(url);
+        if match &secret {
+            Some(link) => link.is_err(),
+            None => crate::http::Url::parse(url).is_err(),
+        } {
             return self.emit(Event::Error(tr!("Nieprawidłowy adres pliku")));
         }
         let Ok(to) = to.trim().parse::<Jid>() else {
@@ -544,6 +548,12 @@ impl Session {
         if !self.online {
             return self.emit(Event::Error(tr!(
                 "Brak połączenia – wiadomość nie została wysłana"
+            )));
+        }
+        // Klucz pliku jest w adresie – wolno go wysłać tylko w zaszyfrowanej wiadomości.
+        if secret.is_some() && !self.omemo_ready_for(&to.to_bare()) {
+            return self.emit(Event::Error(tr!(
+                "Plik nie został wysłany: szyfrowanie OMEMO tej rozmowy zostało wyłączone"
             )));
         }
         let oob = Element::builder("x", NS_OOB)
@@ -558,7 +568,9 @@ impl Session {
             tokio_xmpp::parsers::message::Lang(String::new()),
             url.to_owned(),
         );
-        msg.payloads.push(oob);
+        if secret.is_none() {
+            msg.payloads.push(oob);
+        }
         if room {
             self.send(msg).await;
         } else {

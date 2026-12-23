@@ -32,6 +32,8 @@ use libsignal_protocol::{
 use rand::{Rng, RngCore};
 use serde::{Deserialize, Serialize};
 
+pub mod file;
+
 /// Ile jednorazowych kluczy wstępnych publikujemy (XEP-0384 0.3: co najmniej 20; Conversations – 100).
 pub const PREKEYS: usize = 100;
 /// Najwięcej urządzeń jednego adresu, dla których szyfrujemy (ochrona przed rozdętą listą).

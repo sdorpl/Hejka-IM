@@ -626,6 +626,7 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
             time: line.time,
             sid: &line.ids.sid,
             mid: &line.ids.mid,
+            encrypted: line.encrypted && !line.untrusted,
         };
         match ar.append(account, &peer, msg) {
             Ok(_) => {
@@ -719,6 +720,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
         body,
         time,
         ids,
+        encrypted,
     } = ev
     else {
         return;
@@ -740,6 +742,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
             time,
             sid: &ids.sid,
             mid: &ids.mid,
+            encrypted,
         };
         if let Err(e) = store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
             lock(&net.sync_failed).insert(account);
@@ -822,6 +825,7 @@ fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
     crate::model::OldLine {
         time: e.time,
         incoming: e.incoming,
+        encrypted: e.encrypted && !e.retracted,
         body: if e.retracted {
             hejka_core::i18n::tr(RETRACTED)
         } else {

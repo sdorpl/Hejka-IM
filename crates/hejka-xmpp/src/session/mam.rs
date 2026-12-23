@@ -169,12 +169,11 @@ impl Session {
         }
         let sender = from.to_bare();
         let peer = peer.clone();
-        if matches!(
-            self.omemo_open(&mut m, &sender, true),
-            super::omemo::Opened::Drop
-        ) {
+        let opened = self.omemo_open(&mut m, &sender, true);
+        if matches!(opened, super::omemo::Opened::Drop) {
             return;
         }
+        let (encrypted, untrusted) = opened.marks();
         let peer = &peer;
         let Some((body, _)) = message_body(&m) else {
             return;
@@ -199,6 +198,7 @@ impl Session {
             body,
             time: time.min(now),
             ids,
+            encrypted: encrypted && !untrusted,
         });
     }
 

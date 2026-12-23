@@ -2125,19 +2125,30 @@ tylko górne).
   bez nich). Zużyty klucz wstępny jest od razu zastępowany i pakiet publikowany ponownie.
 - **Włączenie.** Kłódka na pasku rozmowy i w nagłówku (nowy widok), w „⋯” – „Klucze OMEMO…”. Tylko rozmowy
   z kontaktami kont Jabbera (bez pokojów, sieci wtyczek i rozmów z jednym zasobem). Lista rozmów z szyfrowaniem:
-  `omemo/rozmowy.json`. Domyślnie wyłączone.
+  `omemo/rozmowy.json`. Domyślnie wyłączone; Ustawienia → Rozmowy → „Szyfrowanie OMEMO” włącza je samo, gdy
+  rozmówca ma klucze, a użytkownik nie zdecydował inaczej w tej rozmowie.
+- **Usunięcie konta** kasuje jego klucze prywatne i listę rozmów z szyfrowaniem.
 - **Wysyłanie.** Wiadomość do rozmówcy z szyfrowaniem czeka, aż przyjdą listy urządzeń (jego i własna) oraz
   pakiety kluczy urządzeń bez sesji (do 30 s). Szyfrowana jest dla zaufanych urządzeń rozmówcy i własnych innych;
   treść zastępcza: „Ta wiadomość jest zaszyfrowana OMEMO – Twój program jej nie odczyta.”, z `<encryption>`
   (XEP-0380) i `<store/>` (XEP-0334). Bez sesji z żadnym urządzeniem rozmówcy – komunikat „Wiadomość do … nie
   została wysłana…” i wiadomość **nie wychodzi** jawnie. Odpowiedzi i poprawki są szyfrowane tak samo;
   reakcje, wycofania i znaczniki – nie (jak w Conversations). Odnośnik do pliku (HTTP File Upload) idzie
-  w zaszyfrowanej treści, bez jawnego `jabber:x:oob`; sam plik na serwerze nie jest jeszcze szyfrowany.
+  w zaszyfrowanej treści, bez jawnego `jabber:x:oob`.
+- **Pliki (XEP-0454).** Przy włączonym szyfrowaniu plik jest przed wysłaniem szyfrowany (AES-256-GCM, klucz
+  jednorazowy) i trafia na serwer pod losową nazwą; odnośnik `aesgcm://…#klucz` idzie tylko w wiadomości OMEMO.
+  Gdy szyfrowanie zostało w międzyczasie wyłączone, odnośnik nie wychodzi. Wysyłanie bezpośrednie (Jingle)
+  w takiej rozmowie jest niedostępne. Klucza nie widać w oknach: na liście ostatnich rozmów jest „🔒 nazwa”.
 - **Odbiór.** Odszyfrowanie na żywo, w kopiach z innych połączeń konta (carbons) i w archiwum serwera (MAM).
   Wiadomości już odszyfrowane (archiwum powtarza je po połączeniu), własne z tego urządzenia i wymiany kluczy
   bez treści są pomijane. Wiadomość bez klucza dla tego urządzenia albo nie do odszyfrowania – wiersz
   „🔒 Nie udało się odszyfrować wiadomości OMEMO: …” (w archiwum serwera – pomijana). Wiersz odszyfrowanej
-  wiadomości ma kłódkę przy czasie; z niezaufanego urządzenia – „🔓⚠” i podkreślenie.
+  wiadomości ma kłódkę przy czasie (także w archiwum programu); z niezaufanego urządzenia – „🔓⚠”
+  i podkreślenie.
+- **Sesje.** Po wiadomości zakładającej sesję program odsyła pustą wiadomość OMEMO, więc rozmówca przestaje
+  zużywać klucze wstępne. Gdy wiadomości nie da się odszyfrować (np. rozmówca przywrócił kopię), program raz na
+  połączenie zakłada nową sesję z tym urządzeniem i następne wiadomości są czytelne. Odpowiada tak tylko własnym
+  urządzeniom, kontaktom widzącym jego stan i rozmówcom z szyfrowaniem – obcy nie sprawdzi, czy konto jest połączone.
 - **Zaufanie (BTBV, jak Conversations).** Nowe urządzenie jest zaufane, dopóki kontakt nie ma żadnego
   sprawdzonego. Okno „Klucze OMEMO”: przełącznik szyfrowania, urządzenia rozmówcy i własne z odciskami
   (64 znaki szesnastkowe w grupach po 8 – jak w Conversations), „Sprawdzone” / „Odrzuć” / „Bez oceny”.

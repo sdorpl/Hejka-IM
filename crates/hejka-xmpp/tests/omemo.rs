@@ -63,8 +63,9 @@ async fn login(
     local: &str,
     omemo: Option<Vec<u8>>,
 ) -> (Handle, UnboundedReceiver<Event>, Vec<u8>) {
-    let (h, mut rx) = spawn(config(server, local, omemo)).unwrap();
-    let mut state = Vec::new();
+    let (h, mut rx) = spawn(config(server, local, omemo.clone())).unwrap();
+    // Bez zapisanego stanu program wysyła go (nowe klucze) – czasem dopiero po `Online`.
+    let mut state = omemo.unwrap_or_default();
     wait_for(&mut rx, "Online", |e| {
         if let Event::OmemoState(s) = e {
             state = s.0.clone();
@@ -74,9 +75,14 @@ async fn login(
     .await;
     let me = format!("{local}@hejka.test");
     h.send(Command::OmemoDevices { jid: me.clone() });
-    wait_for(&mut rx, "własne urządzenia", |e| {
-        matches!(e, Event::OmemoDevices { jid, devices } if *jid == me
-            && devices.iter().any(|d| d.own && d.active))
+    let mut listed = false;
+    wait_for(&mut rx, "własne urządzenia i stan kluczy", |e| {
+        if let Event::OmemoState(s) = e {
+            state = s.0.clone();
+        }
+        listed |= matches!(e, Event::OmemoDevices { jid, devices } if *jid == me
+            && devices.iter().any(|d| d.own && d.active));
+        listed && !state.is_empty()
     })
     .await;
     (h, rx, state)
@@ -226,4 +232,115 @@ async fn no_plaintext_without_recipient_keys() {
     assert!(text.contains("nie została wysłana"), "{text}");
     assert!(server.archived_xml("ewa").is_empty());
     assert!(server.archived_xml("jan").is_empty());
+}
+
+/// Wiadomość od `from` u odbiorcy `rx`.
+async fn message(rx: &mut UnboundedReceiver<Event>, from: &str) -> (String, bool) {
+    let ev = wait_for(
+        rx,
+        "wiadomość",
+        |e| matches!(e, Event::Message { from: f, .. } if f == from),
+    )
+    .await;
+    let Event::Message { body, extra, .. } = ev else {
+        unreachable!()
+    };
+    (body, extra.encrypted)
+}
+
+fn send(h: &Handle, to: &str, body: &str) {
+    h.send(Command::SendMessage {
+        to: to.into(),
+        body: body.into(),
+        id: None,
+    });
+}
+
+/// Czeka, aż na serwerze będzie tyle zaszyfrowanych wiadomości bez treści w archiwum `user`.
+async fn key_transports(server: &TestServer, user: &str, at_least: usize) {
+    let ends = tokio::time::Instant::now() + WAIT;
+    loop {
+        let n = server
+            .routed_xml(user)
+            .iter()
+            .filter(|x| {
+                x.contains("axolotl") && x.contains("<encrypted") && !x.contains("<payload")
+            })
+            .count();
+        if n >= at_least {
+            return;
+        }
+        assert!(tokio::time::Instant::now() < ends, "brak odpowiedzi: {n}");
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+}
+
+#[tokio::test]
+async fn new_session_is_answered_and_broken_one_repaired() {
+    let server = server().await;
+    let (jan, _jan_rx, _) = login(&server, "jan", None).await;
+    let (ola, mut ola_rx, old_state) = login(&server, "ola", None).await;
+    jan.send(Command::SetOmemo(vec!["ola@hejka.test".into()]));
+    ola.send(Command::SetOmemo(vec!["jan@hejka.test".into()]));
+    send(&jan, "ola@hejka.test", "pierwsza");
+    assert_eq!(
+        message(&mut ola_rx, "jan@hejka.test").await,
+        ("pierwsza".into(), true)
+    );
+    // Ola nic nie pisze, a jej program i tak domyka sesję pustą wiadomością.
+    key_transports(&server, "jan", 1).await;
+    send(&jan, "ola@hejka.test", "druga");
+    assert_eq!(
+        message(&mut ola_rx, "jan@hejka.test").await,
+        ("druga".into(), true)
+    );
+
+    // Ola wraca z kopią sprzed rozmowy – nie ma sesji z Janem. Pierwsza wiadomość przepada (z komunikatem),
+    // program Oli zakłada nową sesję i następna jest już czytelna.
+    ola.send(Command::Disconnect);
+    wait_for(&mut ola_rx, "koniec", |e| matches!(e, Event::Closed)).await;
+    let (ola, mut ola_rx, _) = login(&server, "ola", Some(old_state)).await;
+    ola.send(Command::SetOmemo(vec!["jan@hejka.test".into()]));
+    send(&jan, "ola@hejka.test", "stracona");
+    let (body, encrypted) = message(&mut ola_rx, "jan@hejka.test").await;
+    assert!(!encrypted && body.starts_with('🔒'), "{body}");
+    key_transports(&server, "jan", 2).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    send(&jan, "ola@hejka.test", "naprawiona");
+    assert_eq!(
+        message(&mut ola_rx, "jan@hejka.test").await,
+        ("naprawiona".into(), true)
+    );
+}
+
+#[tokio::test]
+async fn file_key_never_leaves_without_encryption() {
+    let server = server().await;
+    let (jan, mut jan_rx, _) = login(&server, "jan", None).await;
+    let (_ola, mut ola_rx, _) = login(&server, "ola", None).await;
+    let link = format!("aesgcm://pliki.hejka.test/a/b.jpg#{}", "0a".repeat(44));
+    let attach = || Command::SendAttachment {
+        to: "ola@hejka.test".into(),
+        url: link.clone(),
+        room: false,
+    };
+    jan.send(attach());
+    let Event::Error(text) =
+        wait_for(&mut jan_rx, "odmowa", |e| matches!(e, Event::Error(_))).await
+    else {
+        unreachable!()
+    };
+    assert!(text.contains("nie został wysłany"), "{text}");
+    jan.send(Command::SetOmemo(vec!["ola@hejka.test".into()]));
+    jan.send(attach());
+    assert_eq!(
+        message(&mut ola_rx, "jan@hejka.test").await,
+        (link.clone(), true)
+    );
+    assert!(
+        !server
+            .routed_xml("ola")
+            .iter()
+            .any(|x| x.contains("aesgcm"))
+    );
 }

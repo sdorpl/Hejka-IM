@@ -110,6 +110,9 @@ pub struct Transfer {
     /// Forma doręczenia wtyczki (od 0.9.10): jej identyfikator – „Ponów” wysyła tą samą formą.
     #[serde(skip)]
     via: Option<String>,
+    /// Rozmowa z szyfrowaniem OMEMO: na serwer plików idzie zaszyfrowana kopia, a klucz w wiadomości.
+    #[serde(skip)]
+    secret: bool,
 }
 
 /// Krok wysyłki formą doręczenia wtyczki.
@@ -627,20 +630,26 @@ fn upload(app: &AppHandle, id: u64, put: String, get: String, headers: Vec<(Stri
         }
         let path = PathBuf::from(t.path.clone().unwrap_or_default());
         let progress = |n: u64| progress(&app, id, n);
-        let ct = content_type(&t.name, media::sniff(&file_head(&path)));
-        let res =
-            http::put_file(&put, &headers, &path, t.size, ct, &opts, &cancel, &progress).await;
+        let res = if t.secret {
+            put_secret(&path, &put, &get, &headers, &opts, &cancel, &progress).await
+        } else {
+            let ct = content_type(&t.name, media::sniff(&file_head(&path)));
+            http::put_file(&put, &headers, &path, t.size, ct, &opts, &cancel, &progress)
+                .await
+                .map(|()| get)
+        };
         let files = app.state::<Files>();
         lock(&files.cancels).remove(&id);
         match res {
-            Ok(()) => {
+            Ok(link) => {
                 let t = files.update(id, |t| {
                     t.state = TransferState::Finished;
                     t.done = t.size;
+                    t.url = Some(link.clone());
                 });
                 if let Some(t) = t {
                     cleanup(&t);
-                    send_link(&app, &t, &get);
+                    send_link(&app, &t, &link);
                 }
                 changed(&app);
             }
@@ -657,6 +666,117 @@ fn upload(app: &AppHandle, id: u64, put: String, get: String, headers: Vec<(Stri
             Err(e) => fail(&app, id, &e),
         }
     });
+}
+
+/// O ile zaszyfrowany plik jest dłuższy od jawnego.
+const SECRET_EXTRA: u64 = hejka_xmpp::omemo_file::TAG_LEN as u64;
+
+/// Nazwa zaszyfrowanego pliku na serwerze: losowa, z samym rozszerzeniem (rozmówca poznaje po nim rodzaj).
+fn secret_name(name: &str) -> String {
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .filter(|e| (1..=8).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_alphanumeric()))
+        .unwrap_or("bin");
+    format!(
+        "{}.{}",
+        hejka_xmpp::omemo_file::random_name(),
+        ext.to_ascii_lowercase()
+    )
+}
+
+/// Szyfruje plik do kopii tymczasowej i wysyła ją; wynik – odnośnik `aesgcm://` z kluczem.
+async fn put_secret(
+    path: &Path,
+    put: &str,
+    get: &str,
+    headers: &[(String, String)],
+    opts: &Options,
+    cancel: &Cancel,
+    progress: &(dyn Fn(u64) + Send + Sync),
+) -> Result<String, String> {
+    let sealed = path.with_extension("aesgcm");
+    let (from, to) = (path.to_owned(), sealed.clone());
+    let key = blocking(move || {
+        let mut data = std::fs::read(&from).map_err(|e| tr!("Błąd odczytu: {error}", error = e))?;
+        if data.len() as u64 > MAX_SEND {
+            return Err(tr!(
+                "Plik jest za duży – limit to {limit}",
+                limit = media::human_size(MAX_SEND)
+            ));
+        }
+        let key = hejka_xmpp::omemo_file::encrypt(&mut data).map_err(|e| e.to_string())?;
+        std::fs::write(&to, &data).map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
+        Ok((key, data.len() as u64))
+    })
+    .await;
+    let res = match key {
+        Ok((key, size)) => match http::make_secret_link(get, &key) {
+            Some(link) => {
+                let ct = "application/octet-stream";
+                http::put_file(put, headers, &sealed, size, ct, opts, cancel, progress)
+                    .await
+                    .map(|()| link)
+            }
+            None => Err(tr!(
+                "Serwer plików nie używa HTTPS – zaszyfrowanego pliku nie można wysłać"
+            )),
+        },
+        Err(e) => Err(e),
+    };
+    let _ = std::fs::remove_file(&sealed);
+    res
+}
+
+/// Treść odnośnika do pamięci (do `max` bajtów); `aesgcm://` – odszyfrowana.
+async fn fetch_link(url: &str, max: usize, opts: &Options) -> Result<Vec<u8>, String> {
+    let Some(secret) = http::secret_link(url) else {
+        return Ok(http::fetch(url, max, opts).await?.0);
+    };
+    let (address, key) = secret?;
+    let (mut data, _) = http::fetch(&address, max + SECRET_EXTRA as usize, opts).await?;
+    blocking(move || {
+        hejka_xmpp::omemo_file::decrypt(&mut data, &key).map_err(|e| e.to_string())?;
+        Ok(data)
+    })
+    .await
+}
+
+/// Odnośnik do pliku `dest`; `aesgcm://` – pobrany obok, odszyfrowany w pamięci (do [`MAX_SEND`]) i dopiero
+/// po sprawdzeniu całości zapisany pod właściwą nazwą.
+async fn download_link(
+    url: &str,
+    dest: &Path,
+    opts: &Options,
+    cancel: &Cancel,
+    progress: &(dyn Fn(u64) + Send + Sync),
+) -> Result<u64, String> {
+    let Some(secret) = http::secret_link(url) else {
+        return http::download(url, dest, MAX_DOWNLOAD, opts, cancel, progress)
+            .await
+            .map(|f| f.size);
+    };
+    let (address, key) = secret?;
+    let sealed = dest.with_file_name(format!(
+        "{}.aesgcm",
+        dest.file_name().and_then(|n| n.to_str()).unwrap_or("plik")
+    ));
+    let max = MAX_SEND + SECRET_EXTRA;
+    http::download(&address, &sealed, max, opts, cancel, progress).await?;
+    let (from, to) = (sealed.clone(), dest.to_owned());
+    let res = blocking(move || {
+        let mut data = std::fs::read(&from).map_err(|e| tr!("Błąd odczytu: {error}", error = e))?;
+        hejka_xmpp::omemo_file::decrypt(&mut data, &key).map_err(|e| e.to_string())?;
+        if to.exists() {
+            return Err(tr!("Plik o tej nazwie już istnieje"));
+        }
+        hejka_core::store::write_atomic(&to, &data)
+            .map_err(|e| tr!("Błąd zapisu: {error}", error = e))?;
+        Ok(data.len() as u64)
+    })
+    .await;
+    let _ = std::fs::remove_file(&sealed);
+    res
 }
 
 /// Początek pliku (do 16 bajtów) – do rozpoznania rodzaju bez czytania całego pliku (do 100 MiB).
@@ -708,6 +828,11 @@ fn send_link(app: &AppHandle, t: &Transfer, url: &str) {
     let account = AccountId(t.account);
     let room = net.model().is_room(account, &t.jid);
     let cmd = match t.delivery {
+        _ if t.secret => Command::SendAttachment {
+            to: t.jid.clone(),
+            url: url.to_owned(),
+            room,
+        },
         Some(Delivery::Url) if room => Command::SendRoomMessage {
             room: t.jid.clone(),
             body: url.to_owned(),
@@ -736,14 +861,18 @@ fn send_link(app: &AppHandle, t: &Transfer, url: &str) {
 
 /// Wiersz wysłanej wiadomości w rozmowie i archiwum (pokój dostaje go z kopii od serwera).
 fn outgoing_line(app: &AppHandle, account: AccountId, jid: &str, body: &str) {
-    let (line, _) = app.state::<Net>().model().push_line(
-        account,
-        jid,
-        false,
-        body.to_owned(),
-        String::new(),
-        now(),
-    );
+    let net = app.state::<Net>();
+    let (mut line, _) =
+        net.model()
+            .push_line(account, jid, false, body.to_owned(), String::new(), now());
+    if app
+        .state::<crate::omemo::Omemo>()
+        .enabled(app, account, jid)
+    {
+        net.model()
+            .change_line_by_id(account, jid, line.id, |l| l.encrypted = true);
+        line.encrypted = true;
+    }
     crate::net::archive_outgoing(app, account, jid, &line);
     let _ = app.emit(
         "chat-line",
@@ -1047,6 +1176,19 @@ pub fn file_send(
         };
     }
     let max = lock(&files.upload).get(&account).copied();
+    // Rozmowa szyfrowana: Jingle nie szyfruje pliku OMEMO, więc zamiast cichego wysłania bez szyfrowania – odmowa.
+    if app
+        .state::<crate::omemo::Omemo>()
+        .enabled(&app, account_id, &jid)
+        && (delivery == Delivery::Direct
+            || !max.is_some_and(|m| m.is_none_or(|m| staged.size + SECRET_EXTRA <= m)))
+    {
+        let _ = std::fs::remove_file(&staged.path);
+        return Err(tr!(
+            "Rozmowa jest szyfrowana, a ten plik można wysłać tylko bez szyfrowania (serwer plików go nie \
+             przyjmie albo wybrano wysyłanie bezpośrednie). Wyłącz szyfrowanie OMEMO, aby go wysłać."
+        ));
+    }
     // Bez serwera plików albo plik ponad jego limit – plik i obrazek idą bezpośrednio (Jingle);
     // sam adres (URL) wymaga serwera.
     let fits = max.is_some_and(|m| m.is_none_or(|m| staged.size <= m));
@@ -1073,6 +1215,9 @@ pub fn file_send(
             limit = media::human_size(max.unwrap_or_default())
         ));
     }
+    let secret = app
+        .state::<crate::omemo::Omemo>()
+        .enabled(&app, account_id, &jid);
     let t = Transfer {
         id,
         incoming: false,
@@ -1093,6 +1238,7 @@ pub fn file_send(
         clock: None,
         temp: true,
         via: None,
+        secret,
     };
     files.push(t);
     changed(&app);
@@ -1100,9 +1246,17 @@ pub fn file_send(
         account_id,
         Command::RequestUploadSlot {
             id: format!("t{id}"),
-            name: staged.name.clone(),
-            size: staged.size,
-            content_type: content_type(&staged.name, staged.image).into(),
+            name: if secret {
+                secret_name(&staged.name)
+            } else {
+                staged.name.clone()
+            },
+            size: staged.size + if secret { SECRET_EXTRA } else { 0 },
+            content_type: if secret {
+                "application/octet-stream".into()
+            } else {
+                content_type(&staged.name, staged.image).into()
+            },
         },
     );
     if let Err(e) = res {
@@ -1315,6 +1469,7 @@ pub fn file_send_plugin(
         clock: None,
         temp: true,
         via: Some(plugin.clone()),
+        secret: false,
     });
     lock(&files.upload_queue).push_back(QueuedUpload {
         id,
@@ -1634,7 +1789,10 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
     let state = app.state::<AppState>();
     crate::net::account_id(&state, account)?;
     let jid = crate::net::peer_jid(&jid)?;
-    let parsed = http::Url::parse(&url)?;
+    let parsed = http::Url::parse(&match http::secret_link(&url) {
+        Some(link) => link?.0,
+        None => url.clone(),
+    })?;
     let dir = incoming_dir(&app)?;
     let name = media::safe_file_name(&parsed.file_name());
     let dest = media::free_path(&dir, &name);
@@ -1663,6 +1821,7 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
         clock: Some(Instant::now()),
         temp: false,
         via: None,
+        secret: false,
     });
     let cancel = lock(&files.cancels).entry(id).or_default().clone();
     changed(&app);
@@ -1671,11 +1830,11 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let progress = |n: u64| progress(&app, id, n);
-        let res = http::download(&url, &dest, MAX_DOWNLOAD, &opts, &cancel, &progress).await;
+        let res = download_link(&url, &dest, &opts, &cancel, &progress).await;
         let files = app.state::<Files>();
         lock(&files.cancels).remove(&id);
         match res {
-            Ok(f) => {
+            Ok(size) => {
                 // Android: plik z katalogu programu do systemowych Pobranych (tam go widać i otworzy go
                 // inny program); nieudane przeniesienie zostawia plik w programie.
                 let name = lock(&files.transfers)
@@ -1695,8 +1854,8 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
                 }
                 files.update(id, |t| {
                     t.state = TransferState::Finished;
-                    t.size = f.size;
-                    t.done = f.size;
+                    t.size = size;
+                    t.done = size;
                     if let Ok(Some(uri)) = &published {
                         t.path = Some(uri.clone());
                     }
@@ -2218,6 +2377,7 @@ fn file_offer(
         clock: None,
         temp: true,
         via: None,
+        secret: false,
     });
     lock(&files.plugin).insert((account, transfer), id);
     if !ask {
@@ -2873,6 +3033,7 @@ fn send_plugin_file(
         clock: None,
         temp: true,
         via: None,
+        secret: false,
     });
     lock(&files.plugin).insert((account, transfer), id);
     changed(app);
@@ -2921,6 +3082,7 @@ fn send_direct_file(
         clock: None,
         temp: true,
         via: None,
+        secret: false,
     });
     lock(&files.plugin).insert((account, transfer), id);
     changed(app);
@@ -2966,7 +3128,7 @@ pub async fn image_preview(app: AppHandle, account: u32, url: String) -> Result<
         return Ok(d.clone());
     }
     let opts = options(&app, account);
-    let (data, _) = http::fetch(&url, MAX_PREVIEW, &opts).await?;
+    let data = fetch_link(&url, MAX_PREVIEW, &opts).await?;
     let kind = media::sniff(&data).ok_or_else(|| tr!("To nie jest obrazek"))?;
     let d = data_url(kind, &data);
     let mut p = lock(&files.previews);
@@ -2987,7 +3149,7 @@ pub async fn audio_preview(app: AppHandle, account: u32, url: String) -> Result<
         return Ok(d.clone());
     }
     let opts = options(&app, account);
-    let (data, _) = http::fetch(&url, MAX_VOICE_PREVIEW, &opts).await?;
+    let data = fetch_link(&url, MAX_VOICE_PREVIEW, &opts).await?;
     let d = audio_data_url(&data, &url).ok_or_else(|| tr!("To nie jest nagranie"))?;
     let mut p = lock(&files.previews);
     if p.len() >= MAX_PREVIEWS {
@@ -3260,6 +3422,7 @@ mod tests {
             clock: None,
             temp: true,
             via: None,
+            secret: false,
         }
     }
 
@@ -3381,6 +3544,16 @@ mod tests {
             assert!(plugin_out_id(id) >= base, "{id}");
         }
         assert_ne!(plugin_out_id(1), plugin_out_id(2));
+    }
+
+    #[test]
+    fn secret_file_name_hides_the_real_one() {
+        let n = super::secret_name("Umowa Jana.PDF");
+        assert!(n.ends_with(".pdf") && n.len() == 36 && !n.contains("Umowa"));
+        assert_ne!(n, super::secret_name("Umowa Jana.PDF"));
+        for odd in ["bez", "x.ż", "a.toolongext"] {
+            assert!(super::secret_name(odd).ends_with(".bin"), "{odd}");
+        }
     }
 
     #[test]

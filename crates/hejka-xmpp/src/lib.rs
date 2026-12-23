@@ -556,6 +556,8 @@ pub struct MessageExtra {
 
 /// Zaufanie do urządzenia OMEMO.
 pub use hejka_omemo::Trust as OmemoTrust;
+/// Zaszyfrowane pliki (XEP-0454).
+pub use hejka_omemo::file as omemo_file;
 
 /// Zapis kluczy OMEMO ([`Event::OmemoState`]) – w `Debug` bez treści (klucze prywatne nie trafiają
 /// do logów).
@@ -896,6 +898,8 @@ pub enum Event {
         body: String,
         time: i64,
         ids: MessageIds,
+        /// Szyfrowana OMEMO, z zaufanego urządzenia.
+        encrypted: bool,
     },
     /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
     /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.

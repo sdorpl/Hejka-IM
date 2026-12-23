@@ -300,6 +300,7 @@ impl Session {
                         sid: id.clone(),
                         mid: id,
                     },
+                    encrypted: false,
                 });
             }
             "history-done" => {

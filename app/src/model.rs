@@ -132,6 +132,8 @@ pub struct OldLine {
     pub body: String,
     /// Identyfikatory z archiwum – granica strony historii z sieci i zmiany wiadomości.
     pub ids: hejka_xmpp::MessageIds,
+    /// Szyfrowana OMEMO (kłódka).
+    pub encrypted: bool,
 }
 
 impl From<(i64, bool, String)> for OldLine {
@@ -152,6 +154,7 @@ impl From<OldLine> for ChatLine {
             incoming: l.incoming,
             body: l.body,
             ids: l.ids,
+            encrypted: l.encrypted,
             history: true,
             ..Self::default()
         }
@@ -3954,12 +3957,14 @@ mod tests {
                     incoming: false,
                     body: "ja".into(),
                     ids: ids("program-1"),
+                    encrypted: false,
                 },
                 OldLine {
                     time: 101,
                     incoming: true,
                     body: "ok".into(),
                     ids: ids("n-5"),
+                    encrypted: false,
                 },
             ],
         );

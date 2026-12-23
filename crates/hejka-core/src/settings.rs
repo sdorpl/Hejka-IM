@@ -1136,6 +1136,9 @@ pub struct ChatSettings {
     pub replies: bool,
     pub reactions: bool,
     pub retraction: bool,
+    /// Szyfrowanie OMEMO włącza się samo w rozmowie, w której użytkownik jeszcze nie wybrał, a rozmówca
+    /// udostępnia klucze (etap 8b E; domyślnie wyłączone).
+    pub omemo_default: bool,
     /// Etap 11 (ponad wzór): nieprzeczytane pamiętane po zamknięciu programu.
     pub remember_unread: bool,
     /// Widok „Powiadomienia” (ostatnie rozmowy i zdarzenia) na pasku widoków.
@@ -1200,6 +1203,7 @@ impl Default for ChatSettings {
             replies: true,
             reactions: true,
             retraction: true,
+            omemo_default: false,
             remember_unread: true,
             notifications_view: true,
             recent_chats: 50,
@@ -1531,6 +1535,7 @@ mod tests {
         assert!(c.read_markers && c.corrections && c.replies && c.reactions && c.retraction);
         let old: Settings = serde_json::from_str(r#"{"chat":{"send_on_enter":true}}"#).unwrap();
         assert!(old.chat.read_markers && old.chat.retraction);
+        assert!(!c.omemo_default && !old.chat.omemo_default);
         let off: Settings = serde_json::from_str(r#"{"chat":{"reactions":false}}"#).unwrap();
         assert!(!off.chat.reactions && off.chat.replies);
     }

@@ -135,6 +135,7 @@ pub fn account_remove(app: AppHandle, id: u32) -> Result<(), String> {
         .account_with_password(AccountId(id))
         .is_some_and(|(a, _)| a.protocol.is_some());
     app.state::<AppState>().remove_account(id)?;
+    crate::omemo::remove_account(&app, AccountId(id));
     match app.state::<net::Net>().handle(AccountId(id)) {
         Some(h) if plugin => {
             let _ = h.send(hejka_xmpp::Command::Plugin {

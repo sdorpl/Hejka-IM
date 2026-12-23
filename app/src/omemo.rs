@@ -23,9 +23,61 @@ const MAX_CHATS: usize = 4096;
 /// Największy zapis kluczy konta (sesje z wieloma urządzeniami mieszczą się w kilkuset KB).
 const MAX_STATE: u64 = 16 * 1024 * 1024;
 
-/// Rozmowy z włączonym szyfrowaniem: konto → adresy bez zasobu.
+/// Wybór szyfrowania w rozmowach: konto → adresy bez zasobu. Starszy zapis to sama mapa `on`.
 #[derive(Default, Serialize, Deserialize)]
-struct Chats(BTreeMap<u32, BTreeSet<String>>);
+struct Chats {
+    #[serde(default)]
+    on: BTreeMap<u32, BTreeSet<String>>,
+    /// Szyfrowanie wyłączone przez użytkownika – opcja „Włączaj szyfrowanie samo” tych rozmów nie rusza.
+    #[serde(default)]
+    off: BTreeMap<u32, BTreeSet<String>>,
+}
+
+impl Chats {
+    fn parse(data: &[u8]) -> Option<Self> {
+        let v: serde_json::Value = serde_json::from_slice(data).ok()?;
+        if v.get("on").is_some() || v.get("off").is_some() {
+            return serde_json::from_value(v).ok();
+        }
+        Some(Self {
+            on: serde_json::from_value(v).ok()?,
+            off: BTreeMap::new(),
+        })
+    }
+
+    fn has(map: &BTreeMap<u32, BTreeSet<String>>, account: u32, jid: &str) -> bool {
+        map.get(&account).is_some_and(|s| s.contains(jid))
+    }
+
+    /// Użytkownik (albo opcja) już wybrał dla tej rozmowy.
+    fn decided(&self, account: u32, jid: &str) -> bool {
+        Self::has(&self.on, account, jid) || Self::has(&self.off, account, jid)
+    }
+
+    /// Nowy wybór; `false` – za dużo rozmów.
+    fn set(&mut self, account: u32, jid: &str, on: bool) -> bool {
+        let (to, from) = if on {
+            (&mut self.on, &mut self.off)
+        } else {
+            (&mut self.off, &mut self.on)
+        };
+        let set = to.entry(account).or_default();
+        if !set.contains(jid) && set.len() >= MAX_CHATS {
+            // Pełna lista wyłączonych: wyłączenie i tak musi się udać, wypada pierwszy wpis.
+            if on {
+                return false;
+            }
+            set.pop_first();
+        }
+        set.insert(jid.to_owned());
+        if let Some(s) = from.get_mut(&account) {
+            s.remove(jid);
+        }
+        self.on.retain(|_, s| !s.is_empty());
+        self.off.retain(|_, s| !s.is_empty());
+        true
+    }
+}
 
 #[derive(Default)]
 pub struct Omemo {
@@ -81,7 +133,7 @@ impl Omemo {
         let chats = g.get_or_insert_with(|| {
             std::fs::read(chats_path(app))
                 .ok()
-                .and_then(|b| serde_json::from_slice(&b).ok())
+                .and_then(|b| Chats::parse(&b))
                 .unwrap_or_default()
         });
         f(chats)
@@ -90,16 +142,14 @@ impl Omemo {
     /// Adresy z szyfrowaniem na koncie.
     pub(crate) fn peers(&self, app: &AppHandle, account: AccountId) -> Vec<String> {
         self.with(app, |c| {
-            c.0.get(&account.0)
+            c.on.get(&account.0)
                 .map(|s| s.iter().cloned().collect())
                 .unwrap_or_default()
         })
     }
 
     pub(crate) fn enabled(&self, app: &AppHandle, account: AccountId, jid: &str) -> bool {
-        self.with(app, |c| {
-            c.0.get(&account.0).is_some_and(|s| s.contains(jid))
-        })
+        self.with(app, |c| Chats::has(&c.on, account.0, jid))
     }
 
     /// Zmiana dla rozmowy; zapis listy (atomowo). `Ok(lista konta)` do wysłania sesji.
@@ -111,26 +161,53 @@ impl Omemo {
         on: bool,
     ) -> Result<Vec<String>, String> {
         self.with(app, |c| {
-            let set = c.0.entry(account.0).or_default();
-            if on && !set.contains(jid) && set.len() >= MAX_CHATS {
+            if !c.set(account.0, jid, on) {
                 return Err(tr!("Za dużo rozmów z szyfrowaniem"));
             }
-            if on {
-                set.insert(jid.to_owned());
-            } else {
-                set.remove(jid);
-            }
-            let list = set.iter().cloned().collect();
-            c.0.retain(|_, s| !s.is_empty());
-            let body = serde_json::to_vec(&*c).map_err(|e| e.to_string())?;
-            let path = chats_path(app);
-            if let Some(dir) = path.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-            }
-            hejka_core::store::write_atomic(&path, &body).map_err(|e| e.to_string())?;
-            Ok(list)
+            write_chats(app, c)?;
+            Ok(c.on
+                .get(&account.0)
+                .map(|s| s.iter().cloned().collect())
+                .unwrap_or_default())
         })
     }
+}
+
+fn write_chats(app: &AppHandle, chats: &Chats) -> Result<(), String> {
+    let body = serde_json::to_vec(chats).map_err(|e| e.to_string())?;
+    let path = chats_path(app);
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    hejka_core::store::write_atomic(&path, &body).map_err(|e| e.to_string())
+}
+
+/// Usunięte konto: klucze prywatne i wybór rozmów znikają z dysku. Numer konta może dostać następne konto,
+/// a ono nie może przejąć cudzej tożsamości OMEMO.
+pub(crate) fn remove_account(app: &AppHandle, account: AccountId) {
+    let path = state_path(app, account);
+    if path.exists()
+        && let Err(e) = std::fs::remove_file(&path)
+    {
+        let _ = app.emit(
+            "notice",
+            tr!("Nie usunięto kluczy OMEMO konta: {error}", error = e),
+        );
+    }
+    app.state::<Omemo>().with(app, |c| {
+        let had = c.on.remove(&account.0).is_some() | c.off.remove(&account.0).is_some();
+        if had && let Err(e) = write_chats(app, c) {
+            eprintln!("Hejka IM: lista rozmów OMEMO: {e}");
+        }
+    });
+}
+
+/// Opcja „Włączaj szyfrowanie samo”: rozmowa bez wyboru użytkownika.
+fn auto_wanted(app: &AppHandle, account: AccountId, jid: &str) -> bool {
+    app.state::<AppState>().chat_settings().omemo_default
+        && !app
+            .state::<Omemo>()
+            .with(app, |c| c.decided(account.0, jid))
 }
 
 /// Po uruchomieniu sesji konta: lista rozmów z szyfrowaniem.
@@ -141,8 +218,19 @@ pub(crate) fn session_started(app: &AppHandle, account: AccountId) {
     }
 }
 
-/// Urządzenia adresu od sesji – do okien (rozmowa, „Klucze OMEMO”).
+/// Urządzenia adresu od sesji – do okien (rozmowa, „Klucze OMEMO”). Rozmówca z działającym urządzeniem
+/// w rozmowie bez wyboru – szyfrowanie włącza się samo (gdy użytkownik tak ustawił).
 pub(crate) fn devices_in(app: &AppHandle, account: AccountId, jid: &str, devices: &[OmemoDevice]) {
+    let usable = devices
+        .iter()
+        .any(|d| !d.own && d.active && d.trusted && !d.fingerprint.is_empty());
+    let own = app
+        .state::<AppState>()
+        .account_with_password(account)
+        .is_some_and(|(a, _)| a.jid.eq_ignore_ascii_case(jid));
+    if usable && !own && auto_wanted(app, account, jid) {
+        let _ = switch(app, account, jid, true);
+    }
     let _ = app.emit(
         "omemo-devices",
         serde_json::json!({ "account": account.0, "jid": jid, "devices": devices }),
@@ -167,25 +255,36 @@ fn chat_target(app: &AppHandle, account: u32, jid: &str) -> Result<(AccountId, S
 /// Czy rozmowa jest szyfrowana.
 #[tauri::command]
 pub fn omemo_chat_get(app: AppHandle, omemo: State<'_, Omemo>, account: u32, jid: String) -> bool {
-    chat_target(&app, account, &jid).is_ok_and(|(a, j)| omemo.enabled(&app, a, &j))
+    let Ok((account, jid)) = chat_target(&app, account, &jid) else {
+        return false;
+    };
+    let on = omemo.enabled(&app, account, &jid);
+    // Rozmowa bez wyboru: pytanie o urządzenia rozmówcy, dalej [`devices_in`].
+    if !on
+        && auto_wanted(&app, account, &jid)
+        && let Some(h) = app.state::<Net>().handle(account)
+    {
+        h.send(Command::OmemoDevices { jid });
+    }
+    on
 }
 
 /// Włączenie albo wyłączenie szyfrowania rozmowy; włączenie pobiera też urządzenia rozmówcy.
 #[tauri::command]
-pub fn omemo_chat_set(
-    app: AppHandle,
-    omemo: State<'_, Omemo>,
-    account: u32,
-    jid: String,
-    on: bool,
-) -> Result<(), String> {
+pub fn omemo_chat_set(app: AppHandle, account: u32, jid: String, on: bool) -> Result<(), String> {
     let (account, jid) = chat_target(&app, account, &jid)?;
-    let list = omemo.set(&app, account, &jid, on)?;
+    switch(&app, account, &jid, on)?;
+    if on && let Some(h) = app.state::<Net>().handle(account) {
+        h.send(Command::OmemoDevices { jid });
+    }
+    Ok(())
+}
+
+/// Zmiana wyboru: zapis, lista do sesji, zdarzenie do okien.
+fn switch(app: &AppHandle, account: AccountId, jid: &str, on: bool) -> Result<(), String> {
+    let list = app.state::<Omemo>().set(app, account, jid, on)?;
     if let Some(h) = app.state::<Net>().handle(account) {
         h.send(Command::SetOmemo(list));
-        if on {
-            h.send(Command::OmemoDevices { jid: jid.clone() });
-        }
     }
     let _ = app.emit(
         "omemo-chat",
@@ -301,11 +400,18 @@ mod tests {
     #[test]
     fn chats_file_round_trip() {
         let mut c = Chats::default();
-        c.0.entry(3).or_default().insert("ola@x".into());
+        assert!(!c.decided(3, "ola@x"));
+        assert!(c.set(3, "ola@x", true) && c.set(3, "ewa@x", true));
+        assert!(c.set(3, "ewa@x", false));
         let b = serde_json::to_vec(&c).unwrap();
-        let back: Chats = serde_json::from_slice(&b).unwrap();
-        assert!(back.0[&3].contains("ola@x"));
+        let back = Chats::parse(&b).unwrap();
+        assert!(back.on[&3].contains("ola@x") && !back.on[&3].contains("ewa@x"));
+        // Wyłączone przez użytkownika to też wybór – opcja domyślna go nie zmieni.
+        assert!(back.decided(3, "ewa@x") && !back.decided(4, "ola@x"));
+        // Starszy zapis: sama mapa rozmów z szyfrowaniem.
+        let old = Chats::parse(br#"{"3":["ola@x"]}"#).unwrap();
+        assert!(old.on[&3].contains("ola@x") && old.off.is_empty());
         // Uszkodzony plik – pusta lista (bez szyfrowania), program działa dalej.
-        assert!(serde_json::from_slice::<Chats>(b"[1,2").is_err());
+        assert!(Chats::parse(b"[1,2").is_none());
     }
 }

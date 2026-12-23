@@ -66,6 +66,14 @@ pub(super) struct State {
     /// Stan do zapisania ([`Event::OmemoState`]); pakiet do ponownej publikacji.
     dirty: bool,
     republish: bool,
+    /// Urządzenia, którym trzeba odpowiedzieć pustą wiadomością: ich wiadomość wstępna założyła sesję,
+    /// a do naszej odpowiedzi wysyłałyby kolejne wstępne (XEP-0384 0.3 §4.6).
+    answer: HashSet<(BareJid, u32)>,
+    /// Urządzenia z zepsutą sesją: do pobrania nowy pakiet kluczy; `repaired` – już raz naprawiane w tym
+    /// połączeniu (bez pętli, gdy to nie pomaga).
+    repair: HashSet<(BareJid, u32)>,
+    repairing: HashSet<(BareJid, u32)>,
+    repaired: HashSet<(BareJid, u32)>,
 }
 
 /// Wynik odszyfrowania wiadomości.
@@ -245,6 +253,10 @@ impl State {
                 queue: VecDeque::new(),
                 dirty: fresh,
                 republish: false,
+                answer: HashSet::new(),
+                repair: HashSet::new(),
+                repairing: HashSet::new(),
+                repaired: HashSet::new(),
             },
             note,
         )
@@ -263,6 +275,8 @@ impl Session {
         o.asked_lists.clear();
         o.asked_bundles.clear();
         o.failed.clear();
+        o.repairing.clear();
+        o.repaired.clear();
         let me = self.me.clone();
         self.omemo_fetch_list(&me).await;
         self.omemo_publish_bundle().await;
@@ -403,8 +417,12 @@ impl Session {
                 .start_session(jid.as_str(), device, &b)
                 .is_ok()
         });
+        let repairing = self.omemo.repairing.remove(&(jid.clone(), device));
         if ok {
             self.omemo.dirty = true;
+            if repairing {
+                self.omemo.answer.insert((jid, device));
+            }
         } else {
             self.omemo.failed.insert((jid, device));
         }
@@ -412,6 +430,7 @@ impl Session {
     }
 
     pub(super) async fn omemo_bundle_error(&mut self, jid: BareJid, device: u32) {
+        self.omemo.repairing.remove(&(jid.clone(), device));
         self.omemo.failed.insert((jid, device));
         self.omemo_progress().await;
     }
@@ -542,6 +561,11 @@ impl Session {
         self.omemo_flush().await;
     }
 
+    /// Wiadomości do adresu idą zaszyfrowane.
+    pub(super) fn omemo_ready_for(&self, jid: &BareJid) -> bool {
+        self.omemo.enabled_for(jid)
+    }
+
     /// Wiadomość z treścią do rozmówcy z szyfrowaniem – do kolejki OMEMO. `false` – nie dotyczy
     /// (wysłać zwykle).
     pub(super) async fn omemo_send(&mut self, msg: &Message) -> bool {
@@ -589,6 +613,18 @@ impl Session {
 
     /// Zapis stanu i ponowna publikacja pakietu (po zużyciu klucza wstępnego).
     pub(super) async fn omemo_flush(&mut self) {
+        if self.online {
+            let repair: Vec<_> = self.omemo.repair.drain().collect();
+            for (jid, device) in repair {
+                self.omemo.asked_bundles.remove(&(jid.clone(), device));
+                self.omemo.repairing.insert((jid.clone(), device));
+                self.omemo_fetch_bundle(&jid, device).await;
+            }
+            let answer: Vec<_> = self.omemo.answer.drain().collect();
+            for (jid, device) in answer {
+                self.omemo_key_transport(jid, device).await;
+            }
+        }
         if self.omemo.republish && self.online {
             self.omemo_publish_bundle().await;
         }
@@ -596,6 +632,25 @@ impl Session {
             self.omemo.dirty = false;
             self.emit(Event::OmemoState(crate::OmemoBlob(self.omemo.dev.save())));
         }
+    }
+
+    /// Wiadomość bez treści (sama wymiana kluczy) do jednego urządzenia – domyka albo odnawia sesję.
+    async fn omemo_key_transport(&mut self, jid: BareJid, device: u32) {
+        let Ok(enc) = self.omemo.dev.encrypt(&[(jid.to_string(), device)], None) else {
+            return;
+        };
+        self.omemo.dirty = true;
+        let mut msg = Message::chat(Jid::from(jid));
+        msg.payloads.push(encrypted_element(enc));
+        msg.payloads
+            .push(Element::builder("store", NS_HINTS).build());
+        self.send(msg).await;
+    }
+
+    /// Czy wolno odpowiadać adresowi samemu z siebie (jak przy potwierdzeniach doręczenia): obcy
+    /// nie dowie się w ten sposób, że konto jest połączone.
+    fn omemo_may_answer(&self, jid: &BareJid) -> bool {
+        *jid == self.me || self.subscribers.contains(jid) || self.omemo.peers.contains(jid)
     }
 
     /// Nowa lista rozmówców z szyfrowaniem; nowym od razu pobieramy listy urządzeń.
@@ -762,6 +817,9 @@ impl Session {
                 self.omemo.dirty = true;
                 if d.bundle_changed {
                     self.omemo.republish = true;
+                    if self.omemo_may_answer(sender) {
+                        self.omemo.answer.insert((sender.clone(), enc.sid));
+                    }
                 }
                 match d.plaintext {
                     Some(p) => {
@@ -776,6 +834,16 @@ impl Session {
             Err(OmemoError::Duplicate) => Opened::Drop,
             Err(OmemoError::NotForUs) if archive || enc.payload.is_none() => Opened::Drop,
             Err(e) => {
+                // Zepsuta sesja (np. rozmówca przywrócił kopię): nowa z jego pakietu kluczy – następne
+                // wiadomości już się odczytają.
+                let who = (sender.clone(), enc.sid);
+                if !archive
+                    && !matches!(e, OmemoError::NotForUs)
+                    && self.omemo_may_answer(sender)
+                    && self.omemo.repaired.insert(who.clone())
+                {
+                    self.omemo.repair.insert(who);
+                }
                 if enc.payload.is_none() {
                     return Opened::Drop;
                 }

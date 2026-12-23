@@ -86,6 +86,8 @@ struct Shared {
     /// Archiwa wiadomości (XEP-0313) według nazwy użytkownika: identyfikator, czas, wiadomość.
     archives: HashMap<String, Vec<(String, i64, Message)>>,
     next_archive: u64,
+    /// Wszystkie przekazane wiadomości, także bez treści i do pokojów: nazwa adresata (pokoju) i XML.
+    routed: Vec<(String, String)>,
     /// Zakładki pokojów (XEP-0402, XEP-0048).
     bookmarks: bookmarks::Store,
     /// Wersje list kontaktów (XEP-0237) i liczba wysłanych pełnych list.
@@ -280,6 +282,16 @@ impl TestServer {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// Wiadomości przekazane do użytkownika albo pokoju `target` jako XML, także bez treści.
+    pub fn routed_xml(&self, target: &str) -> Vec<String> {
+        lock(&self.shared)
+            .routed
+            .iter()
+            .filter(|(t, _)| t == target)
+            .map(|(_, x)| x.clone())
+            .collect()
     }
 
     /// Rejestracja nowego konta i w bramce GG z obrazkiem do przepisania (odpowiedź
@@ -919,6 +931,11 @@ fn handle(shared: &Mutex<Shared>, me: &FullJid, el: Element) -> Option<Element> 
         let to = m.to.clone()?;
         {
             let mut st = lock(shared);
+            if st.routed.len() < 1000 {
+                let xml = String::from(&Element::from(m.clone()));
+                let target = to.node().map(|n| n.to_string()).unwrap_or_default();
+                st.routed.push((target, xml));
+            }
             if muc::is_service(&st, &to) {
                 muc::message(&mut st, me, m);
                 return None;

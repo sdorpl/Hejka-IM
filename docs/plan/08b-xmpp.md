@@ -165,9 +165,11 @@ zasobów (przeniesiony), reszta – własna.
   w zaszyfrowanej treści; test `tests/omemo.rs`); ✅ program: klucze w `omemo/<konto>.json` (plik prywatny),
   przełącznik kłódki w rozmowie (pasek i nagłówek), kłódka przy wiadomościach, okno „Klucze OMEMO” (odciski,
   Sprawdzone / Odrzuć / Bez oceny), scenariusz zrzutów `omemo` z rozmówcą `examples/omemo-peer.rs`.
-  ☐ Sprawdzenie z prawdziwym Conversations/Gajimem; ☐ pliki zaszyfrowane (`aesgcm://`); ☐ OMEMO w pokojach
-  (MUC); ☐ domknięcie sesji pustą wiadomością po kluczu wstępnym; ☐ kłódka w archiwum programu; ☐ OMEMO 2
-  (`urn:xmpp:omemo:2`); ☐ szyfrowanie domyślnie dla nowych rozmów (opcja).
+  ✅ (2026-12-23) pliki zaszyfrowane (`aesgcm://`, XEP-0454); domknięcie sesji pustą wiadomością po kluczu
+  wstępnym i naprawa zepsutej sesji; kłódka w archiwum programu; opcja szyfrowania domyślnie; usunięcie konta
+  kasuje jego klucze. ☐ Sprawdzenie z prawdziwym Conversations/Gajimem; ☐ OMEMO w pokojach (MUC).
+  ✖ OMEMO 2 (`urn:xmpp:omemo:2`) – inny protokół sesji niż w libsignal; własnej kryptografii nie piszemy (decyzja
+  użytkownika 2026-12-19).
 - ◐ Logowanie: SCRAM z wiązaniem kanału (`-PLUS`), SASL2 + Bind2 (XEP-0388, XEP-0386) i szybkie ponowne logowanie
   (FAST, XEP-0484). ✅ SCRAM-PLUS (2026-12-16, `hejka-xmpp/src/sasl_login.rs`): własny wybór mechanizmu zamiast
   `client_login` z `tokio-xmpp` – `-PLUS` z wiązaniem `tls-exporter` (TLS 1.3), gdy serwer ogłasza ten typ

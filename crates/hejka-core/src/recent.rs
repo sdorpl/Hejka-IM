@@ -145,12 +145,30 @@ pub fn valid_peer(peer: &str) -> bool {
     }
 }
 
+/// Nazwa pliku z wiadomości będącej samym odnośnikiem `aesgcm://` (XEP-0454).
+fn secret_file_name(body: &str) -> Option<&str> {
+    let body = body.trim();
+    let rest = body
+        .get(.."aesgcm://".len())
+        .filter(|p| p.eq_ignore_ascii_case("aesgcm://"))
+        .map(|p| &body[p.len()..])?;
+    if rest.contains(char::is_whitespace) {
+        return None;
+    }
+    let path = rest.split(['#', '?']).next()?;
+    path.rsplit('/').next().filter(|n| !n.is_empty())
+}
+
 /// Znaczniki obrazków sieci z wtyczki (`{image:<SHA-1>.<rozszerzenie>}`, API 3 `images`) jako
 /// „[obrazek]” – podgląd, powiadomienie i dymek nie pokazują nazwy pliku z katalogu danych. Tak samo
 /// znaczniki obrazków jeszcze w drodze (`{image-wait:<nazwa>}`, od 0.9.11). Emoji sieci wtyczek
 /// (`{emoji:<id>:<nazwa>}`, od 0.9.23) – `:nazwa:`. Wiersz z odebranym plikiem
-/// ([`crate::media::MediaMark`]) – „[obrazek]” albo „[nagranie]”.
+/// ([`crate::media::MediaMark`]) – „[obrazek]” albo „[nagranie]”. Odnośnik do zaszyfrowanego pliku – sama
+/// nazwa: adres zawiera klucz, który nie może trafić do powiadomienia ani na ekran blokady.
 pub fn image_marks_as_text(body: &str) -> String {
+    if let Some(name) = secret_file_name(body) {
+        return format!("🔒 {name}");
+    }
     const OPEN: &str = "{image:";
     if let Some(text) = media_mark_as_text(body) {
         return text;
@@ -519,6 +537,17 @@ mod tests {
     }
 
     #[test]
+    fn secret_link_never_shows_its_key() {
+        assert_eq!(
+            image_marks_as_text(" aesgcm://pliki.x/a/kot.jpg#0a0b0c "),
+            "🔒 kot.jpg"
+        );
+        for other in ["aesgcm://x/a.jpg#00 i tekst", "https://x/a.jpg", "ż"] {
+            assert_eq!(image_marks_as_text(other), other);
+        }
+    }
+
+    #[test]
     fn note_orders_counts_and_reads() {
         let mut r = Recent::default();
         assert!(r.note(A, "ola@x", chat(100, "cześć", Bump::Count)));
@@ -768,6 +797,7 @@ mod tests {
             time,
             sid: "",
             mid: "",
+            encrypted: false,
         };
         ar.append(A, "ola@x", m(Kind::Chat, true, "", "pierwsza", 10))
             .unwrap();

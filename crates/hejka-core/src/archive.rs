@@ -69,6 +69,9 @@ pub struct Entry {
     /// Wiadomość wycofana przez nadawcę (XEP-0424) – bez treści.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retracted: bool,
+    /// Wiadomość szyfrowana OMEMO (z zaufanego urządzenia) – kłódka w archiwum i historii rozmowy.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub encrypted: bool,
 }
 
 /// Zmiana zapisanej wiadomości.
@@ -96,6 +99,7 @@ pub struct Message<'a> {
     /// Stałe identyfikatory (jak w [`Entry`]); nieprawidłowe są pomijane.
     pub sid: &'a str,
     pub mid: &'a str,
+    pub encrypted: bool,
 }
 
 /// Najdłuższy stały identyfikator wiadomości.
@@ -394,6 +398,7 @@ impl Archive {
             time,
             sid,
             mid,
+            encrypted,
         } = msg;
         let _writing = lock(&self.write);
         let key = file_key(jid);
@@ -415,6 +420,7 @@ impl Archive {
             mid: clean_id(mid),
             edited: false,
             retracted: false,
+            encrypted,
         };
         let mut line = Vec::new();
         let mut f = OpenOptions::new()
@@ -768,6 +774,7 @@ impl Archive {
                     time: e.time,
                     sid: &e.sid,
                     mid: &e.mid,
+                    encrypted: e.encrypted,
                 });
             },
         )?;
@@ -1385,6 +1392,7 @@ mod tests {
             time,
             sid: "",
             mid: "",
+            encrypted: false,
         }
     }
 

@@ -144,6 +144,28 @@ impl Url {
     }
 }
 
+/// Odnośnik do zaszyfrowanego pliku (XEP-0454, `aesgcm://host/ścieżka#klucz`): adres `https` treści
+/// zaszyfrowanej i klucz. `None` – zwykły odnośnik; `Err` – `aesgcm` z błędnym adresem albo kluczem.
+pub fn secret_link(url: &str) -> Option<Result<(String, String), String>> {
+    let rest = strip_prefix_ci(url.trim(), "aesgcm://")?;
+    Some((|| {
+        let (address, key) = rest
+            .split_once('#')
+            .filter(|(_, k)| hejka_omemo::file::valid_fragment(k))
+            .ok_or_else(|| tr!("Nieprawidłowy klucz pliku"))?;
+        let https = Url::parse(&format!("https://{address}"))?;
+        Ok((https.to_string(), key.to_owned()))
+    })())
+}
+
+/// Odnośnik do zaszyfrowanego pliku z adresu `https` i klucza ([`hejka_omemo::file::encrypt`]).
+/// Adres bez TLS – `None` (XEP-0454 nie ma dla niego zapisu).
+pub fn make_secret_link(url: &str, key: &str) -> Option<String> {
+    let u = Url::parse(url).ok().filter(|u| u.https)?;
+    let rest = u.to_string();
+    Some(format!("aesgcm://{}#{key}", rest.strip_prefix("https://")?))
+}
+
 impl std::fmt::Display for Url {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let scheme = if self.https { "https" } else { "http" };
@@ -1099,6 +1121,22 @@ mod tests {
         // Bez certyfikatów systemu (rzadkie środowisko testowe) nie ma czego sprawdzać.
         if let Ok(c) = tls_config() {
             assert_eq!(c.alpn_protocols, vec![b"http/1.1".to_vec()]);
+        }
+    }
+
+    #[test]
+    fn secret_links() {
+        let key = "0a".repeat(44);
+        let link = make_secret_link("https://pliki.x:444/a/b.jpg", &key).unwrap();
+        assert_eq!(link, format!("aesgcm://pliki.x:444/a/b.jpg#{key}"));
+        assert_eq!(
+            secret_link(&link),
+            Some(Ok(("https://pliki.x:444/a/b.jpg".into(), key.clone())))
+        );
+        assert_eq!(make_secret_link("http://x/a", &key), None);
+        assert_eq!(secret_link("https://x/a#b"), None);
+        for bad in ["aesgcm://x/a", "aesgcm://x/a#12", "aesgcm:///a#00"] {
+            assert!(matches!(secret_link(bad), Some(Err(_))), "{bad}");
         }
     }
 

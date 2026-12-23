@@ -167,7 +167,7 @@ function lineNode(c, line, prev, link, group) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, tr("Wiadomość wycofana"))]
     : group ? [galleryNode(group), reactionsNode(c, line)]
-    : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(c, ...quoteless(line), line) : bodyNodes(c, line.reply && line.reply.text ? withoutQuote(line.body) : line.body, link, line)),
+    : [kindNode(line), quoteNode(c, line), ...(SECRET_URL.test((line.body || "").trim()) && LONE_URL.test(line.body.trim()) ? [] : line.styles ? styledNodes(c, ...quoteless(line), line) : bodyNodes(c, line.reply && line.reply.text ? withoutQuote(line.body) : line.body, link, line)),
       attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
@@ -645,7 +645,9 @@ function markLines(account, jid, ids, mark) {
 // ------------------------------------------------------------------ pliki: odnośnik jako załącznik
 
 /** Wiadomość będąca samym odnośnikiem http(s) (wysyłka plików XEP-0363/0066 – adres w treści). */
-const LONE_URL = /^https?:\/\/[^\s<>"]{1,2040}$/i;
+const LONE_URL = /^(?:https?|aesgcm):\/\/[^\s<>"]{1,2040}$/i;
+/** Odnośnik do zaszyfrowanego pliku (OMEMO, XEP-0454) – z kluczem w adresie, więc w dymku sama karta pliku. */
+const SECRET_URL = /^aesgcm:\/\/\S+$/i;
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i;
 const AUDIO_EXT = /\.(m4a|mp3|ogg|oga|opus|wav|aac|webm|weba)$/i;
 /** Ostatni człon ścieżki z rozszerzeniem pliku (1–8 znaków, nie sama kropka). */
@@ -1273,8 +1275,8 @@ function attachmentNode(c, line) {
   } catch {
     return null;
   }
-  if (!fileLikePath(path)) return null;
-  const name = urlFileName(url);
+  if (!fileLikePath(path) && !SECRET_URL.test(url)) return null;
+  const name = SECRET_URL.test(url) ? `🔒 ${urlFileName(url.split("#")[0])}` : urlFileName(url);
   const previews = !view.settings || !view.settings.transfers || view.settings.transfers.image_previews !== false;
   // Nagranie (wiadomość głosowa z serwera plików) – odtwarzacz z falą i „Pobierz”; gdy pobranie albo
   // rozpoznanie zawiedzie – zwykła karta pliku. Bez podglądów w ustawieniach – tylko karta (bez pobierania).
@@ -1294,7 +1296,7 @@ function attachmentNode(c, line) {
 /** Karta pliku z odnośnika: nazwa, „Pobierz” i (obrazek) podgląd. */
 function fileCard(c, url, name, image = false) {
   const card = h("div", { class: "attachment" },
-    h("span", { class: "attachment-name", title: url }, name),
+    h("span", { class: "attachment-name", title: url.split("#")[0] }, name),
     h("button", { type: "button", class: "button attachment-get", title: tr("Pobierz do folderu odebranych"),
       onclick: () => downloadFrom(c, url) }, tr("Pobierz")));
   // Podgląd obrazka – „Pobierz” już jest w karcie, więc ⤓ tylko w powiększeniu.

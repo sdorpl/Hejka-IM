@@ -36,6 +36,7 @@ fn message(body: &str, time: i64) -> Message<'_> {
         time,
         sid: "",
         mid: "",
+        encrypted: false,
     }
 }
 

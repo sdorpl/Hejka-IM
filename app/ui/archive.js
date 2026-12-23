@@ -122,7 +122,7 @@ function entryNode(e, name, peerLabel, found) {
     values: { name: who, jid: "", time: peerLabel ? `${fmtDate(e.time)} ${time(e.time)}` : time(e.time),
       date: Hejka.smartDate(e.time) },
     slots: { text: e.retracted ? tr("(wiadomość wycofana)") : Hejka.emojiText(e.body), peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
-    cls: `msg ${dir}${found ? " found" : ""}`,
+    cls: `msg ${dir}${found ? " found" : ""}${e.encrypted ? " encrypted" : ""}`,
   });
 }
 
