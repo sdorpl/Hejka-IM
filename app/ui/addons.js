@@ -15,10 +15,10 @@ const [hashKind, hashPick] = location.hash.slice(1).split(":");
 const view = { kind: KINDS.includes(hashKind) ? hashKind : "skin", list: [], picked: hashPick || null,
   safe: null };
 
-const STATES = { starting: "uruchamia się", running: "działa", error: "błąd", failed: "błąd przy starcie – zatrzymana", hung: "zawieszona – wyłączona",
-  flood: "zalew wiadomości – wyłączona", stopped: "zatrzymana" };
-const PLACES = { program: "menu Program", contact: "menu kontaktu", chat: "okno rozmów",
-  contacts: "menu zaznaczonych kontaktów", text: "menu tekstu w oknie rozmowy", settings: "strona wtyczki" };
+const STATES = { starting: tr("uruchamia się"), running: tr("działa"), error: tr("błąd"), failed: tr("błąd przy starcie – zatrzymana"),
+  hung: tr("zawieszona – wyłączona"), flood: tr("zalew wiadomości – wyłączona"), stopped: tr("zatrzymana") };
+const PLACES = { program: tr("menu Program"), contact: tr("menu kontaktu"), chat: tr("okno rozmów"),
+  contacts: tr("menu zaznaczonych kontaktów"), text: tr("menu tekstu w oknie rozmowy"), settings: tr("strona wtyczki") };
 
 async function load() {
   try {
@@ -37,9 +37,9 @@ async function load() {
 }
 
 function stateText(p) {
-  if (view.safe) return "tryb awaryjny";
-  if (!p.enabled) return "wyłączona";
-  return STATES[p.state] || "włączona";
+  if (view.safe) return tr("tryb awaryjny");
+  if (!p.enabled) return tr("wyłączona");
+  return STATES[p.state] || tr("włączona");
 }
 
 function render() {
@@ -49,8 +49,8 @@ function render() {
     ? repeat(view.list, (a) => a.id, (a) => html`<li
       class=${classMap({ picked: a.id === view.picked, broken: !!(a.error || a.plugin?.state === "error") })}
       @click=${() => { view.picked = a.id; render(); }}><span>${a.name}</span><span class="ver">${
-      a.builtin ? "wbudowany" : a.plugin ? stateText(a.plugin) : a.version}</span></li>`)
-    : html`<li class="empty">Brak wtyczek. Wtyczkę instaluje się z paczki .hjk.</li>`, $("#list"));
+      a.builtin ? tr("wbudowany") : a.plugin ? stateText(a.plugin) : a.version}</span></li>`)
+    : html`<li class="empty">${tr("Brak wtyczek. Wtyczkę instaluje się z paczki .hjk.")}</li>`, $("#list"));
   const a = view.list.find((x) => x.id === view.picked);
   $("#remove").disabled = !a || a.builtin;
   if (phone) phone.render();
@@ -61,11 +61,11 @@ function render() {
 
 const addonPage = (a) => html`<div class="title">${a.name}</div>
   ${a.error ? html`<div class="error">${a.error}</div>` : nothing}
-  ${facts([["Wersja", a.version], ["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id]])}
+  ${facts([[tr("Wersja"), a.version], [tr("Autor"), a.author], [tr("Licencja"), a.license], [tr("Identyfikator"), a.id]])}
   ${a.description ? html`<p class="desc">${a.description}</p>` : nothing}
   ${view.kind === "skin" && !phone ? html`<button type="button" class="button action"
-    title="Lista wszystkich ikon programu i zainstalowanych dodatków, które skórka może podmienić"
-    @click=${() => invoke("skin_icons_template").catch(notice)}>Zapisz szablon ikon…</button>` : nothing}`;
+    title=${tr("Lista wszystkich ikon programu i zainstalowanych dodatków, które skórka może podmienić")}
+    @click=${() => invoke("skin_icons_template").catch(notice)}>${tr("Zapisz szablon ikon…")}</button>` : nothing}`;
 
 /** Opis dodatku jako pary „nazwa – wartość” (jak w instalatorze); puste wartości pominięte. */
 const facts = (rows) => html`<dl class="facts">${rows.filter(([, v]) => v)
@@ -118,43 +118,43 @@ function pluginPage(a, p) {
   const list = (title, all, sep = ", ") => (all?.length ? meta(`${title}: ${all.join(sep)}`) : nothing);
   return html`<header class="plugin-head">
       <div class="title">${a.name}${a.version ? html`<span class="ver"> ${a.version}</span>` : nothing}</div>
-      <label class="row toggle"><span class="label">Włączona</span><input type="checkbox" class="switch" id="plugin-enabled"
+      <label class="row toggle"><span class="label">${tr("Włączona")}</span><input type="checkbox" class="switch" id="plugin-enabled"
         .checked=${live(!!p.enabled)} ?disabled=${!!a.error} @change=${(ev) => setEnabled(a, ev.currentTarget.checked)}></label>
     </header>
     ${view.safe ? html`<div class="error">${view.safe.reason === "argument"
-      ? "Tryb awaryjny (--bez-wtyczek): wtyczki nie są uruchamiane."
-      : "Tryb awaryjny: wybierz rozwiązanie w oknie „Wykryto problem”."}</div>` : nothing}
+      ? tr("Tryb awaryjny (--bez-wtyczek): wtyczki nie są uruchamiane.")
+      : tr("Tryb awaryjny: wybierz rozwiązanie w oknie „Wykryto problem”.")}</div>` : nothing}
     ${problems.map((t) => html`<div class="error">${t}</div>`)}
-    ${card("Stan", html`${facts([["Wtyczka", stateText(p)]])}
-      ${p.state !== "error" && p.message ? meta(`Ostatni komunikat: ${p.message}`) : nothing}
+    ${card(tr("Stan"), html`${facts([[tr("Wtyczka"), stateText(p)]])}
+      ${p.state !== "error" && p.message ? meta(tr("Ostatni komunikat: {message}", { message: p.message })) : nothing}
       ${status.map((s) => html`<div class="account"><div class="group">${s.account}</div>${facts(s.rows)}</div>`)}
-      ${a.protocol && !status.length ? meta(p.enabled ? `Stan konta pojawi się po połączeniu z siecią ${a.protocol}.`
-    : `Konto sieci ${a.protocol} dodasz w Ustawieniach → Konta.`) : nothing}`)}
-    ${p.fields.length ? card("Ustawienia", html`<div id="plugin-settings" class="rows">${
+      ${a.protocol && !status.length ? meta(p.enabled ? tr("Stan konta pojawi się po połączeniu z siecią {name}.", { name: a.protocol })
+    : tr("Konto sieci {name} dodasz w Ustawieniach → Konta.", { name: a.protocol })) : nothing}`)}
+    ${p.fields.length ? card(tr("Ustawienia"), html`<div id="plugin-settings" class="rows">${
       grouped(p.fields, (f) => settingField(a, p, f))}</div>`) : nothing}
-    ${actions.length || windows.length ? card("Działania", html`${windows.map((c) => action(c, `Otwórz: ${c.label}`))}
+    ${actions.length || windows.length ? card(tr("Działania"), html`${windows.map((c) => action(c, tr("Otwórz: {label}", { label: c.label })))}
       ${grouped(actions, (c) => action(c, c.label))}
-      ${running ? nothing : meta("Działania są dostępne, gdy wtyczka działa.")}`) : nothing}
-    ${(p.news || []).length ? card("Źródła powiadomień", html`<div class="rows">${p.news.map((n) => html`<label
+      ${running ? nothing : meta(tr("Działania są dostępne, gdy wtyczka działa."))}`) : nothing}
+    ${(p.news || []).length ? card(tr("Źródła powiadomień"), html`<div class="rows">${p.news.map((n) => html`<label
       class="row toggle"><span class="label">${n.name}</span><input type="checkbox" class="switch" data-news=${n.id}
       .checked=${live(!!n.enabled)} @change=${(ev) => setNews(a, n.id, ev.currentTarget.checked)}></label>`)}</div>`) : nothing}
     ${a.location ? card(tr("Położenie"), html`${meta(a.location)}${p.location
     ? html`<div class="rows"><div class="row"><span class="label">${consentText(p.location)}</span><button type="button" class="button"
       @click=${() => invoke("plugin_location_forget", { id: a.id }).catch(notice)}>${tr("Cofnij zgodę")}</button></div></div>`
     : meta(tr("Program pyta o zgodę przy każdej prośbie."))}`) : nothing}
-    <details class="card more"><summary>Szczegóły i uprawnienia</summary>
-      ${facts([["Autor", a.author], ["Licencja", a.license], ["Identyfikator", a.id],
-    ["Rodzaj", p.wasm ? "wtyczka sieci (WASM)" : "skrypt JS"], ["API", p.api ? String(p.api) : ""]])}
+    <details class="card more"><summary>${tr("Szczegóły i uprawnienia")}</summary>
+      ${facts([[tr("Autor"), a.author], [tr("Licencja"), a.license], [tr("Identyfikator"), a.id],
+    [tr("Rodzaj"), p.wasm ? tr("wtyczka sieci (WASM)") : tr("skrypt JS")], ["API", p.api ? String(p.api) : ""]])}
       ${a.description ? html`<p class="desc">${a.description}</p>` : nothing}
-      <div class="group">Uprawnienia</div>
+      <div class="group">${tr("Uprawnienia")}</div>
       ${p.permissions.length ? html`<ul class="perms">${p.permissions.map((perm) => html`<li><label class="check"><input
         type="checkbox" data-perm=${perm.id} .checked=${live(!!perm.granted)} @change=${() => grant(a)}>${perm.label}</label></li>`)}</ul>`
-    : meta("Wtyczka nie prosi o żadne uprawnienia.")}
-      ${list("Serwery", a.network)}
-      ${list("Pobieranie i wysyłanie (https)", a.http)}
-      ${list("Odnośniki w rozmowach", a.links, "; ")}
-      ${list("Rozszerzenia XMPP", a.xmpp)}
-      ${list("Polecenia w oknach", elsewhere.map((c) => `${c.label} (${PLACES[c.place]})`))}
+    : meta(tr("Wtyczka nie prosi o żadne uprawnienia."))}
+      ${list(tr("Serwery"), a.network)}
+      ${list(tr("Pobieranie i wysyłanie (https)"), a.http)}
+      ${list(tr("Odnośniki w rozmowach"), a.links, "; ")}
+      ${list(tr("Rozszerzenia XMPP"), a.xmpp)}
+      ${list(tr("Polecenia w oknach"), elsewhere.map((c) => `${c.label} (${PLACES[c.place]})`))}
     </details>
     ${logCard(a)}
     ${a.ui ? contractCard(a) : nothing}`;
@@ -211,7 +211,7 @@ function followLog(id, el) {
   readLog(id).catch(notice);
 }
 
-const VAR_TYPES = { color: "kolor", length: "długość", number: "liczba", font: "czcionka", image: "obrazek" };
+const VAR_TYPES = { color: tr("kolor"), length: tr("długość"), number: tr("liczba"), font: tr("czcionka"), image: tr("obrazek") };
 /** „Dla twórców skórek” (od 0.9.20): kontrakt okien wtyczki – co skórka może zmienić sekcją `plugins`. */
 function contractCard(a) {
   const c = a.ui;
@@ -221,18 +221,18 @@ function contractCard(a) {
       <dd>${typeof v === "string" ? v : v.description}${extra ? extra(v) : nothing}</dd>`)}</dl>` : nothing;
   };
   const names = (o) => Object.keys(o || {});
-  const variable = (v) => html`<div class="meta">${VAR_TYPES[v.type] || v.type}, domyślnie <code>${v.default}</code>${v.runtime
-    ? " – wartość podaje też wtyczka" : ""}</div>`;
+  const variable = (v) => html`<div class="meta">${VAR_TYPES[v.type] || v.type}, ${tr("domyślnie")} <code>${v.default}</code>${v.runtime
+    ? ` – ${tr("wartość podaje też wtyczka")}` : ""}</div>`;
   const hook = (v) => html`<div class="meta">${[
-    ["znaczniki", names(v.markers).map((m) => `{{${m}}}`)], ["miejsca", names(v.slots)], ["akcje", names(v.actions)], ["wymagane", v.required || []],
+    [tr("znaczniki"), names(v.markers).map((m) => `{{${m}}}`)], [tr("miejsca"), names(v.slots)], [tr("akcje"), names(v.actions)], [tr("wymagane"), v.required || []],
   ].filter(([, l]) => l.length).map(([t, l]) => `${t}: ${l.join(", ")}`).join("; ")}</div>`;
-  return html`<div class="contract"><details class="card more"><summary>Dla twórców skórek</summary>
-    <div class="meta">Wersja kontraktu okien: ${c.version}. Skórka zmienia te okna sekcją „plugins” opisu dodatku.</div>
-    ${rows("Zmienne", c.variables, (k) => `--px-${a.id}-${k}`, variable)}
-    ${rows("Części", c.parts, (k) => `${a.id}.${k}`)}
-    ${rows("Stany", c.states, (k) => k)}
-    ${rows("Hooki (szablony)", c.hooks, (k) => k, hook)}
-    <button type="button" class="button action" @click=${() => invoke("plugin_contract_save", { id: a.id }).catch(notice)}>Zapisz kontrakt…</button>
+  return html`<div class="contract"><details class="card more"><summary>${tr("Dla twórców skórek")}</summary>
+    <div class="meta">${tr("Wersja kontraktu okien: {version}. Skórka zmienia te okna sekcją „plugins” opisu dodatku.", { version: c.version })}</div>
+    ${rows(tr("Zmienne"), c.variables, (k) => `--px-${a.id}-${k}`, variable)}
+    ${rows(tr("Części"), c.parts, (k) => `${a.id}.${k}`)}
+    ${rows(tr("Stany"), c.states, (k) => k)}
+    ${rows(tr("Hooki (szablony)"), c.hooks, (k) => k, hook)}
+    <button type="button" class="button action" @click=${() => invoke("plugin_contract_save", { id: a.id }).catch(notice)}>${tr("Zapisz kontrakt…")}</button>
   </details></div>`;
 }
 
@@ -291,33 +291,33 @@ async function saveSettings(a, p) {
 // Układ telefonu (nowy interfejs, etap 12d R2 – mobile.js): poziomy Rodzaje → lista dodatków rodzaju (K2:
 // wtyczka z przełącznikiem „Włączona”, „⋮” – Szczegóły/Usuń) → strona dodatku (ta sama co na komputerze –
 // `#details` przeniesiony na poziom); „Zainstaluj z pliku…” jako akcja główna (K3). Wstecz cofa poziom.
-const KIND_NAMES = { skin: "Skórki", emoticons: "Emotikony", sounds: "Dźwięki", plugin: "Wtyczki" };
+const KIND_NAMES = { skin: tr("Skórki"), emoticons: tr("Emotikony"), sounds: tr("Dźwięki"), plugin: tr("Wtyczki") };
 const KIND_ICONS = { skin: "skin", emoticons: "emoticons", sounds: "sound", plugin: "addons" };
 let phone = null;
 function mobileLayout() {
   const M = Hejka.m;
   const mv = M.view();
-  const install = () => M.primary({ label: "Zainstaluj z pliku…", icon: "open", run: () => Hejka.pickPackage() });
+  const install = () => M.primary({ label: tr("Zainstaluj z pliku…"), icon: "open", run: () => Hejka.pickPackage() });
   const kinds = M.list({
-    label: "Rodzaje dodatków",
+    label: tr("Rodzaje dodatków"),
     row: (k) => ({ title: KIND_NAMES[k], icon: KIND_ICONS[k], open: () => openKind(k) }),
   });
   kinds.update(KINDS);
-  const subOf = (a) => (a.error ? a.error : a.builtin ? "wbudowany" : a.plugin ? `${a.version ? `${a.version} · ` : ""}${stateText(a.plugin)}`
+  const subOf = (a) => (a.error ? a.error : a.builtin ? tr("wbudowany") : a.plugin ? `${a.version ? `${a.version} · ` : ""}${stateText(a.plugin)}`
     : [a.version, a.author].filter(Boolean).join(" · "));
   const menuOf = (a) => [
-    { label: "Szczegóły", icon: "about", bold: true, action: () => openAddon(a) },
-    ...(a.builtin ? [] : [null, { label: "Usuń", icon: "delete", danger: true, action: () => removeAddon(a) }]),
+    { label: tr("Szczegóły"), icon: "about", bold: true, action: () => openAddon(a) },
+    ...(a.builtin ? [] : [null, { label: tr("Usuń"), icon: "delete", danger: true, action: () => removeAddon(a) }]),
   ];
   const addons = M.list({
-    label: "Dodatki",
+    label: tr("Dodatki"),
     row: (a) => ({
       title: a.name, sub: subOf(a), icon: KIND_ICONS[view.kind], cls: a.error || a.plugin?.state === "error" ? "m-row-error" : "",
       open: () => openAddon(a), menu: () => menuOf(a),
       head: { name: a.name, sub: [KIND_NAMES[view.kind], a.version].filter(Boolean).join(" ") },
       toggle: a.plugin ? { checked: a.plugin.enabled, disabled: !!a.error, change: (on) => setEnabled(a, on) } : null,
     }),
-    empty: { text: "Brak dodatków tego rodzaju. Dodatek instaluje się z paczki .hjk." },
+    empty: { text: tr("Brak dodatków tego rodzaju. Dodatek instaluje się z paczki .hjk.") },
   });
   const details = $("#details");
   const home = details.parentNode;
@@ -335,10 +335,10 @@ function mobileLayout() {
       onLeave: () => home.append(details) });
   }
   async function removeAddon(a) {
-    if (!await confirm("Usuń dodatek", `Czy na pewno usunąć „${a.name}”?`, "Usuń", "Anuluj")) return;
+    if (!await confirm(tr("Usuń dodatek"), tr("Czy na pewno usunąć „{name}”?", { name: a.name }), tr("Usuń"), tr("Anuluj"))) return;
     try {
       await invoke("addon_remove", { kind: view.kind, id: a.id });
-      M.snackbar(`Usunięto: ${a.name}`);
+      M.snackbar(tr("Usunięto: {name}", { name: a.name }));
     } catch (e) {
       M.snackbar(String(e));
     }
@@ -360,7 +360,7 @@ function mobileLayout() {
     },
     pending: null,
   };
-  mv.push({ title: "Dodatki", body: [kinds.el, install()] });
+  mv.push({ title: tr("Dodatki"), body: [kinds.el, install()] });
   if (hashKind && KINDS.includes(hashKind)) phone.go(hashKind, hashPick || null);
 }
 
@@ -380,7 +380,7 @@ $("#install").addEventListener("click", () => Hejka.pickPackage());
 $("#remove").addEventListener("click", async () => {
   const a = view.list.find((x) => x.id === view.picked);
   if (!a || a.builtin) return;
-  if (!await confirm("Usuń dodatek", `Czy na pewno usunąć „${a.name}”?`)) return;
+  if (!await confirm(tr("Usuń dodatek"), tr("Czy na pewno usunąć „{name}”?", { name: a.name }))) return;
   try {
     await invoke("addon_remove", { kind: view.kind, id: a.id });
   } catch (e) {
