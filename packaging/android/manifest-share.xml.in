@@ -9,3 +9,12 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
             </intent-filter>
+            <!-- Hejka IM: pliki .hjk z menedżera plików (addons.rs). Dostawcy plików zwykle nie znają typu i podają
+                 application/octet-stream, a adres nie ma nazwy – rozszerzenie sprawdza program. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/x-hejka-addon" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>

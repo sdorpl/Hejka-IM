@@ -87,7 +87,7 @@ fi
 need makensis "pakiet nsis (albo ~/.local/nsis – zob. nagłówek)"
 # Pakowacz Tauri buduje program jeszcze raz w tym samym katalogu (bez zmian – tylko łączy).
 (cd app && cargo tauri build --runner cargo-xwin --target "$target" --bundles nsis \
-    -c '{"bundle":{"active":true}}') >"$dist/windows-nsis.log" 2>&1 || {
+    -c '{"bundle":{"active":true,"fileAssociations":[{"ext":["hjk"],"name":"HejkaIM.Addon","description":"Dodatek Hejka IM"}]}}') >"$dist/windows-nsis.log" 2>&1 || {
     echo "BŁĄD: instalator – zob. $dist/windows-nsis.log" >&2
     tail -30 "$dist/windows-nsis.log" >&2
     exit 1

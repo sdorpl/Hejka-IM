@@ -79,9 +79,11 @@ dist="$root/target/dist"
 pkg="$dist/hejka-im_${version}_amd64"
 rm -rf "$pkg" && mkdir -p "$pkg/DEBIAN" "$pkg/usr/bin" "$pkg/usr/share/applications" \
     "$pkg/usr/share/icons/hicolor/512x512/apps" "$pkg/usr/share/icons/hicolor/128x128/apps" \
-    "$pkg/usr/share/icons/hicolor/32x32/apps" "$pkg/usr/share/doc/hejka-im"
+    "$pkg/usr/share/icons/hicolor/32x32/apps" "$pkg/usr/share/doc/hejka-im" "$pkg/usr/share/mime/packages"
 install -m 755 "$bin" "$pkg/usr/bin/hejka-im"
 install -m 644 packaging/linux/hejka-im.desktop "$pkg/usr/share/applications/hejka-im.desktop"
+# Typ plików .hjk; bazę typów odświeża wyzwalacz pakietu shared-mime-info (deb i rpm).
+install -m 644 packaging/linux/hejka-im-mime.xml "$pkg/usr/share/mime/packages/hejka-im.xml"
 install -m 644 app/icons/icon.png "$pkg/usr/share/icons/hicolor/512x512/apps/hejka-im.png"
 install -m 644 app/icons/128x128.png "$pkg/usr/share/icons/hicolor/128x128/apps/hejka-im.png"
 install -m 644 app/icons/32x32.png "$pkg/usr/share/icons/hicolor/32x32/apps/hejka-im.png"
@@ -137,6 +139,7 @@ if [ -n "$bundles" ]; then
     # Biblioteki zasobnika pakowacz i tak dopisuje jako wymagane (libayatana-appindicator3.so.1).
     # „Recommends” – warstwa powłoki i wtyczki GStreamera do rozmów.
     rpm_conf='"rpm":{"release":"1","desktopTemplate":"../packaging/linux/hejka-im.desktop",
+        "files":{"/usr/share/mime/packages/hejka-im.xml":"../packaging/linux/hejka-im-mime.xml"},
         "depends":["webkit2gtk4.1","gtk3","libayatana-appindicator-gtk3","gstreamer1","gstreamer1-plugins-base",
             "gstreamer1-plugins-bad-free-libs"],
         "recommends":["gtk-layer-shell","gstreamer1-plugins-good",
@@ -148,7 +151,8 @@ if [ -n "$bundles" ]; then
     export LDAI_UPDATE_INFORMATION
     [ -n "$LDAI_UPDATE_INFORMATION" ] || unset LDAI_UPDATE_INFORMATION
     (cd app && NO_STRIP=true cargo tauri build --bundles "$bundles" \
-        --config '{"bundle":{"active":true,"category":"SocialNetworking","linux":{"appimage":{"bundleMediaFramework":true},'"$rpm_conf"'}}}') \
+        --config '{"bundle":{"active":true,"category":"SocialNetworking",
+            "fileAssociations":[{"ext":["hjk"],"mimeType":"application/x-hejka-addon"}],"linux":{"appimage":{"bundleMediaFramework":true},'"$rpm_conf"'}}}') \
         >"$dist/tauri-build.log" 2>&1 || {
         echo "BŁĄD: budowa paczek $bundles – zob. $dist/tauri-build.log" >&2
         tail -20 "$dist/tauri-build.log" >&2
@@ -218,10 +222,12 @@ if [ "$install" = 1 ]; then
     prefix="$HOME/.local"
     install -D -m 755 "$bin" "$prefix/bin/hejka-im"
     install -D -m 644 packaging/linux/hejka-im.desktop "$prefix/share/applications/hejka-im.desktop"
+    install -D -m 644 packaging/linux/hejka-im-mime.xml "$prefix/share/mime/packages/hejka-im.xml"
     install -D -m 644 app/icons/icon.png "$prefix/share/icons/hicolor/512x512/apps/hejka-im.png"
     command -v update-desktop-database >/dev/null && update-desktop-database "$prefix/share/applications" 2>/dev/null || true
+    command -v update-mime-database >/dev/null && update-mime-database "$prefix/share/mime" 2>/dev/null || true
     echo "Zainstalowano: $prefix/bin/hejka-im (menu: Hejka IM)"
-    echo "Usunięcie: rm $prefix/bin/hejka-im $prefix/share/applications/hejka-im.desktop $prefix/share/icons/hicolor/512x512/apps/hejka-im.png"
+    echo "Usunięcie: rm $prefix/bin/hejka-im $prefix/share/applications/hejka-im.desktop $prefix/share/icons/hicolor/512x512/apps/hejka-im.png $prefix/share/mime/packages/hejka-im.xml"
 fi
 
 printf '\nGotowe. Uruchomienie: %s\n' "$bin"

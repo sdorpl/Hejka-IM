@@ -917,11 +917,17 @@ listen("accounts-changed", loadAccounts);
 // ------------------------------------------------------------------ powiązania xmpp:
 
 function renderAssociations(a) {
-  $("#assoc-state").textContent = !a.supported
+  const show = (id, on, text) => {
+    $(`#${id}-state`).textContent = text;
+    $(`#${id}-set`).disabled = !a.supported || on;
+    $(`#${id}-unset`).disabled = !a.supported || !on;
+  };
+  show("assoc", a.addresses, !a.supported
     ? tr("Na tym systemie powiązanie adresów ustawia instalacja programu.")
-    : a.registered ? tr("Adresy xmpp: otwiera Hejka IM.") : tr("Adresy xmpp: otwiera inny program albo żaden.");
-  $("#assoc-set").disabled = !a.supported || a.registered;
-  $("#assoc-unset").disabled = !a.supported || !a.registered;
+    : a.addresses ? tr("Adresy xmpp: otwiera Hejka IM.") : tr("Adresy xmpp: otwiera inny program albo żaden."));
+  show("assoc-hjk", a.packages, !a.supported
+    ? tr("Na tym systemie powiązanie plików ustawia instalacja programu.")
+    : a.packages ? tr("Pliki .hjk otwiera Hejka IM.") : tr("Pliki .hjk otwiera inny program albo żaden."));
 }
 
 async function loadAssociations() {
@@ -932,14 +938,17 @@ async function loadAssociations() {
   }
 }
 
-for (const [id, register] of [["#assoc-set", true], ["#assoc-unset", false]]) {
-  $(id).addEventListener("click", async () => {
-    try {
-      renderAssociations(await invoke("associations_set", { register }));
-    } catch (e) {
-      notice(e);
-    }
-  });
+for (const [id, kind] of [["assoc", "addresses"], ["assoc-hjk", "packages"]]) {
+  for (const [end, register] of [["set", true], ["unset", false]]) {
+    $(`#${id}-${end}`).addEventListener("click", async () => {
+      try {
+        renderAssociations(await invoke("associations_set", { kind, register }));
+      } catch (e) {
+        notice(e);
+        loadAssociations();
+      }
+    });
+  }
 }
 
 // Działanie w tle (Android): wyjątek od oszczędzania baterii; stan odświeżany po powrocie do programu.

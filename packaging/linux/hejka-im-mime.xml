@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-hejka-addon">
+    <comment>Hejka IM add-on</comment>
+    <comment xml:lang="pl">Dodatek Hejka IM</comment>
+    <sub-class-of type="application/zip"/>
+    <icon name="hejka-im"/>
+    <glob pattern="*.hjk"/>
+  </mime-type>
+</mime-info>

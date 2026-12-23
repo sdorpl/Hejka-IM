@@ -137,11 +137,16 @@ fi
 
 # „Udostępnij do Hejki” (etap 12b H): filtry intencji SEND przed końcem aktywności głównej
 # (packaging/android/manifest-share.xml.in).
+# Starszy app/gen/android (bez otwierania plików .hjk) – oba bloki wstawiane od nowa.
+if grep -q "Hejka IM: „Udostępnij do Hejki”" "$manifest" && ! grep -q "Hejka IM: pliki .hjk" "$manifest"; then
+    awk '/<!-- Hejka IM: „Udostępnij do Hejki”/ { skip = 1 } /^ *<\/activity>/ { skip = 0 } !skip' \
+        "$manifest" >"$manifest.tmp" && mv "$manifest.tmp" "$manifest"
+fi
 if ! grep -q "Hejka IM: „Udostępnij do Hejki”" "$manifest"; then
     awk -v f="$root/packaging/android/manifest-share.xml.in" \
         '!done && /^ *<\/activity>/ { while ((getline l < f) > 0) print l; done = 1 } { print }' \
         "$manifest" >"$manifest.tmp" && mv "$manifest.tmp" "$manifest"
-    grep -q "android.intent.action.SEND_MULTIPLE" "$manifest" || {
+    grep -q "Hejka IM: pliki .hjk" "$manifest" || {
         echo "Nie udało się dopisać udostępniania do $manifest" >&2
         exit 1
     }

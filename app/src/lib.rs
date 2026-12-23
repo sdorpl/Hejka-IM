@@ -14,6 +14,7 @@ mod commands;
 mod devices;
 mod emoji;
 mod files;
+mod filetype;
 mod i18n;
 mod impexp;
 #[cfg(target_os = "linux")]
@@ -103,12 +104,12 @@ pub fn run() {
     // do zasobnika; inaczej program „nie startuje”, bo działa w tle bez widocznego okna.
     #[cfg(desktop)]
     if std::env::var_os(DATA_DIR_ENV).is_none_or(|d| d.is_empty()) {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             let args: Vec<std::ffi::OsString> = argv.into_iter().skip(1).map(Into::into).collect();
             if args.is_empty() {
                 tray::show(app);
             }
-            links::handle_args(app, args);
+            links::handle_args(app, args, std::path::Path::new(&cwd));
         }));
     }
     #[cfg(target_os = "android")]
@@ -235,7 +236,8 @@ pub fn run() {
             net::connect_on_start(app.handle());
             auto::start(app.handle());
             // Paczka dodatku albo adres xmpp: podane przy uruchomieniu (otwarcie pliku, odnośnik).
-            links::handle_args(app.handle(), std::env::args_os().skip(1));
+            let cwd = std::env::current_dir().unwrap_or_default();
+            links::handle_args(app.handle(), std::env::args_os().skip(1), &cwd);
             // Adresy xmpp: z systemu na Androidzie (intencja). Na komputerach schemat nie jest
             // w konfiguracji wtyczki – adres przychodzi jako argument (pierwszego albo drugiego
             // uruchomienia) i obsługuje go `links::handle_args`, więc nie jest otwierany dwa razy.

@@ -4,7 +4,7 @@
 //! wejścia do pokoju, dodawanie kontaktu albo wizytówkę.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use hejka_core::account::AccountId;
@@ -113,14 +113,15 @@ fn is_address(app: &AppHandle, text: &str) -> bool {
 
 /// Argumenty uruchomienia (także drugiego – przekazane przez pierwsze okno): adres `xmpp:`
 /// albo paczka dodatku `.hjk`. Pozostałe argumenty są pomijane.
-pub fn handle_args(app: &AppHandle, args: impl IntoIterator<Item = OsString>) {
+/// Ścieżki względne liczą się od `cwd` – katalogu uruchomienia, przy drugim uruchomieniu innego niż nasz.
+pub fn handle_args(app: &AppHandle, args: impl IntoIterator<Item = OsString>, cwd: &Path) {
     for arg in args {
         let text = arg.to_string_lossy().into_owned();
         if is_address(app, &text) {
             open_or_wait(app, &text);
             continue;
         }
-        let path = PathBuf::from(arg);
+        let path = file_arg(arg, cwd);
         if crate::addons::is_package_path(&path) {
             // Okno instalatora – po starcie pętli zdarzeń (utworzone w `setup` zostaje puste).
             let app = app.clone();
@@ -129,6 +130,19 @@ pub fn handle_args(app: &AppHandle, args: impl IntoIterator<Item = OsString>) {
             });
         }
     }
+}
+
+/// Plik z argumentu: ścieżka albo adres `file:` (menedżery plików, `%U` w pliku `.desktop`).
+fn file_arg(arg: OsString, cwd: &Path) -> PathBuf {
+    if let Some(path) = arg
+        .to_str()
+        .filter(|a| a.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("file:")))
+        .and_then(|a| tauri::Url::parse(a).ok())
+        .and_then(|u| u.to_file_path().ok())
+    {
+        return path;
+    }
+    cwd.join(arg)
 }
 
 /// Pierwsze połączone konto (dla akcji wtyczek bez podanego konta).
@@ -406,74 +420,112 @@ pub struct Associations {
     /// Rejestracja w systemie jest możliwa (Windows, Linux).
     supported: bool,
     /// Program obsługuje adresy xmpp: w systemie.
-    registered: bool,
+    addresses: bool,
+    /// Program otwiera paczki dodatków `.hjk`.
+    packages: bool,
 }
 
-/// Stan powiązania adresów `xmpp:` (Ustawienia → Powiązania).
-#[tauri::command]
+/// Rodzaj powiązania zmieniany w Ustawieniach.
+#[derive(Clone, Copy, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssociationKind {
+    Addresses,
+    Packages,
+}
+
+/// Stan powiązań (Ustawienia → Powiązania). Poza wątkiem okna – na Linuksie pyta `xdg-mime`.
+#[tauri::command(async)]
 pub fn associations(app: AppHandle) -> Associations {
     #[cfg(any(target_os = "windows", target_os = "linux"))]
-    {
+    let addresses = {
         use tauri_plugin_deep_link::DeepLinkExt;
-        Associations {
-            supported: true,
-            registered: app.deep_link().is_registered(SCHEME).unwrap_or(false),
-        }
-    }
+        app.deep_link().is_registered(SCHEME).unwrap_or(false)
+    };
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    {
+    let addresses = {
         let _ = app;
-        Associations {
-            supported: false,
-            registered: false,
-        }
+        false
+    };
+    Associations {
+        supported: crate::filetype::SUPPORTED,
+        addresses,
+        packages: crate::filetype::registered(),
     }
 }
 
-/// Ustawia albo zdejmuje program jako obsługę adresów `xmpp:` (tylko na życzenie użytkownika –
-/// zmienia ustawienia systemu: Windows – rejestr użytkownika, Linux – plik `.desktop`).
-#[tauri::command]
-pub fn associations_set(app: AppHandle, register: bool) -> Result<Associations, String> {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    {
-        use tauri_plugin_deep_link::DeepLinkExt;
-        let dl = app.deep_link();
-        // Schemat xmpp: i schematy sieci z wtyczek (`protocol.uri`, API 3).
-        let nets: Vec<String> = net_schemes(&app)
-            .into_iter()
-            .filter_map(|(_, p)| p.uri)
-            .collect();
-        for scheme in std::iter::once(SCHEME).chain(nets.iter().map(String::as_str)) {
-            if register {
-                dl.register(scheme)
-            } else {
-                dl.unregister(scheme)
-            }
-            .map_err(|e| {
-                tr!(
-                    "Nie udało się zmienić powiązania {scheme}: {error}",
-                    scheme = scheme,
-                    error = e
-                )
-            })?;
+/// Ustawia albo zdejmuje program jako obsługę adresów `xmpp:` albo paczek `.hjk` (tylko na życzenie
+/// użytkownika – zmienia ustawienia systemu: Windows – rejestr użytkownika, Linux – plik `.desktop`).
+#[tauri::command(async)]
+pub fn associations_set(
+    app: AppHandle,
+    kind: AssociationKind,
+    register: bool,
+) -> Result<Associations, String> {
+    match kind {
+        AssociationKind::Addresses => set_addresses(&app, register)?,
+        AssociationKind::Packages => crate::filetype::set(register).map_err(|e| {
+            tr!(
+                "Nie udało się zmienić powiązania {scheme}: {error}",
+                scheme = ".hjk",
+                error = e
+            )
+        })?,
+    }
+    Ok(associations(app))
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+fn set_addresses(app: &AppHandle, register: bool) -> Result<(), String> {
+    use tauri_plugin_deep_link::DeepLinkExt;
+    let dl = app.deep_link();
+    // Schemat xmpp: i schematy sieci z wtyczek (`protocol.uri`, API 3).
+    let nets: Vec<String> = net_schemes(app)
+        .into_iter()
+        .filter_map(|(_, p)| p.uri)
+        .collect();
+    for scheme in std::iter::once(SCHEME).chain(nets.iter().map(String::as_str)) {
+        if register {
+            dl.register(scheme)
+        } else {
+            dl.unregister(scheme)
         }
+        .map_err(|e| {
+            tr!(
+                "Nie udało się zmienić powiązania {scheme}: {error}",
+                scheme = scheme,
+                error = e
+            )
+        })?;
     }
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    {
-        Ok(associations(app))
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    {
-        let _ = (app, register);
-        Err(tr!(
-            "Na tym systemie powiązanie ustawia instalator programu"
-        ))
-    }
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+fn set_addresses(_app: &AppHandle, _register: bool) -> Result<(), String> {
+    Err(tr!(
+        "Na tym systemie powiązanie ustawia instalator programu"
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn package_argument_may_be_a_file_address_or_a_relative_path() {
+        let cwd = Path::new("/home/ola");
+        let f = |a: &str| file_arg(a.into(), cwd);
+        #[cfg(unix)]
+        assert_eq!(
+            f("file:///home/ola/Sk%C3%B3rka%20A.hjk"),
+            Path::new("/home/ola/Skórka A.hjk")
+        );
+        assert_eq!(f("paczka.hjk"), cwd.join("paczka.hjk"));
+        assert_eq!(f("/tmp/a.hjk"), Path::new("/tmp/a.hjk"));
+        // Plik z innego komputera nie jest plikiem na dysku.
+        #[cfg(unix)]
+        assert!(!f("file://serwer/a.hjk").exists());
+    }
 
     #[test]
     fn only_xmpp_arguments_are_addresses() {

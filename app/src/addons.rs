@@ -178,6 +178,28 @@ pub fn open_package_file(app: &AppHandle, path: &Path) {
     }
 }
 
+/// Plik otwarty w menedżerze plików Androida (adres `content://`; system podaje też pliki innych typów).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn open_content(app: &AppHandle, uri: &str) {
+    let result =
+        crate::platform::read_content_uri(app, uri, MAX_PACKAGE_BYTES).and_then(|(name, data)| {
+            use base64::Engine;
+            if !is_package_path(Path::new(&name)) {
+                return Err(tr!(
+                    "„{name}” to nie jest paczka dodatku (.hjk)",
+                    name = display_name(&name)
+                ));
+            }
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .map_err(|_| tr!("uszkodzony plik"))?;
+            open_package(app, &name, &bytes)
+        });
+    if let Err(e) = result {
+        crate::links::notice(app, e);
+    }
+}
+
 /// Paczka wybrana w oknie: bajty pliku w treści wywołania, nazwa w nagłówku `x-file-name`.
 #[tauri::command]
 pub fn addon_open_bytes(app: AppHandle, request: Request<'_>) -> Result<(), String> {

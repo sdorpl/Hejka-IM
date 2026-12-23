@@ -59,6 +59,10 @@ notify-rust = "4"
 # Windows: powiadomienia WinRT z obsługą kliknięcia (MIT/Apache-2.0; ta sama wersja co w notify-rust).
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri-winrt-notification = "0.7"
+# Powiązanie plików .hjk (rejestr użytkownika) i zawiadomienie powłoki o zmianie; obie skrzynki są już
+# w drzewie zależności, MIT OR Apache-2.0, https://github.com/microsoft/windows-rs
+windows-registry = "0.5"
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell"] }
 
 # Kontekst Androida (JavaVM + Context) dla `hickory-resolver` – odczyt serwerów DNS systemu (rekordy SRV);
 # Tauri 2.11 / tao 0.35 go nie ustawia. MIT OR Apache-2.0, https://github.com/rust-windowing/android-ndk-rs

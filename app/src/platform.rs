@@ -1443,6 +1443,8 @@ mod android {
                         text: Option<String>,
                         #[serde(default)]
                         uris: Vec<String>,
+                        /// Plik otwarty w menedżerze plików (`ACTION_VIEW`).
+                        open: Option<String>,
                     }
                     if let InvokeResponseBody::Json(json) = body
                         && json.len() <= 256 * 1024
@@ -1450,7 +1452,10 @@ mod android {
                     {
                         let app = share_app.clone();
                         // Odczyt plików czeka na Kotlina – poza wątkiem kanału.
-                        std::thread::spawn(move || crate::share::received(&app, s.text, s.uris));
+                        std::thread::spawn(move || match s.open {
+                            Some(uri) => crate::addons::open_content(&app, &uri),
+                            None => crate::share::received(&app, s.text, s.uris),
+                        });
                     }
                     Ok(())
                 });

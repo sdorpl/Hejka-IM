@@ -144,12 +144,13 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
 
   override fun load(webView: WebView) {
     super.load(webView)
-    activity.intent?.let { onTap(it); onShare(it); onCallAnswer(it) }
+    activity.intent?.let { onTap(it); onShare(it); onOpenFile(it); onCallAnswer(it) }
   }
 
   override fun onNewIntent(intent: Intent) {
     onTap(intent)
     onShare(intent)
+    onOpenFile(intent)
     onCallAnswer(intent)
   }
 
@@ -186,6 +187,18 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.take(10)?.forEach { uris.put(it.toString()) }
     }
     ev.put("uris", uris)
+    sendShare(intent, ev)
+  }
+
+  /** Plik otwarty w menedżerze plików (`ACTION_VIEW`, `.hjk`): sam adres – sprawdza go i czyta rdzeń. */
+  private fun onOpenFile(intent: Intent) {
+    if (intent.action != Intent.ACTION_VIEW || intent.data?.scheme != "content") return
+    val ev = JSObject()
+    ev.put("open", intent.data.toString())
+    sendShare(intent, ev)
+  }
+
+  private fun sendShare(intent: Intent, ev: JSObject) {
     intent.action = Intent.ACTION_MAIN
     val ch = shareChannel
     if (ch == null) pendingShare = ev else ch.send(ev)

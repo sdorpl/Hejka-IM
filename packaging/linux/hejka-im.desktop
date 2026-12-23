@@ -7,5 +7,6 @@ Exec=hejka-im %U
 Icon=hejka-im
 Terminal=false
 Categories=Network;InstantMessaging;
+MimeType=application/x-hejka-addon;
 Keywords=XMPP;Jabber;komunikator;czat;
 StartupWMClass=hejka-im
