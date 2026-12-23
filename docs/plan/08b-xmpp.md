@@ -188,6 +188,41 @@ zasobów (przeniesiony), reszta – własna.
   `fast`. Serwery kont użytkownika (jix.im, jabster.pl) SASL2 nie ogłaszają (sprawdzone 2026-12-16), więc
   korzyść dziś – żadna.
 
-Kolejność: A (zgodność 1:1, najpierw carbons i opóźnione wiadomości), B, C, D, E. Każda pozycja to nowa strofa,
+### F. Uzupełnienie po przeglądzie XEP-ów (zlecenie użytkownika 2026-12-23) ☐
+
+Porównanie kodu z zestawem zgodności XEP-0479 (2023, nowszego nie znaleziono). Kolejność: F1, F2, F3, każdy punkt
+osobnym commitem. Gałąź `xep-uzupelnienie`.
+
+- ☐ **F1 – moderacja w pokojach (XEP-0425, `urn:xmpp:message-moderate:1`).** Dziś wycofanie przyjmujemy tylko od
+  nadawcy wiadomości, więc usunięcie przez moderatora jest pomijane i wiadomość zostaje widoczna.
+  - Odbiór: `<retract>` z `<moderated>` wyłącznie od samego pokoju (adres bez pseudonimu); od uczestnika – odrzucone.
+    `id` to `stanza-id` nadany przez pokój; nieznany – pominięty. Zmienia okno i archiwum programu, z informacją, że
+    usunął moderator, i z powodem (oczyszczonym, z limitem długości).
+  - Historia: nagrobek `<retracted>` z archiwum pokoju (MAM) pokazany jako wiadomość usunięta, także gdy treść mamy już
+    zapisaną.
+  - Akcja „Usuń wiadomość” w menu wiadomości z opcjonalnym powodem: tylko dla moderatora i tylko, gdy pokój ogłasza tę
+    możliwość w `disco#info`. Odmowa pokoju – komunikat, wiadomość zostaje.
+  - Testy na serwerze testowym: usunięcie, podszycie się uczestnika, brak uprawnień, nagrobek w archiwum.
+- ☐ **F2 – TLS od początku połączenia wybierany sam (XEP-0368).** Dziś działa tylko po wybraniu w ustawieniach konta;
+  domyślnie szukane są rekordy `_xmpp-client` (STARTTLS).
+  - Serwer z DNS: rekordy `_xmpps-client` i `_xmpp-client` razem, według wspólnych priorytetów i wag; pierwszy, który
+    się połączy. Cel `.` oznacza brak usługi. Serwer podany ręcznie i jawny wybór w ustawieniach – bez zmian.
+  - Do `_xmpps-client` zawsze TLS od razu, do `_xmpp-client` zawsze STARTTLS; certyfikat sprawdzany tak samo, SNI –
+    domena konta, ALPN `xmpp-client`. Nigdy bez szyfrowania. Błąd certyfikatu lub logowania nie jest powodem do
+    próbowania następnego rekordu.
+  - Testy: kolejność rekordów, przejście do następnego po braku połączenia, cel `.`, brak `_xmpps-client`.
+- ☐ **F3 – formatowanie z innych klientów (XEP-0393, `urn:xmpp:styling:0`).** Dziś `*pogrubienie*` widać jako gwiazdki.
+  - Odbiór w rozmowach i pokojach: `*pogrubienie*`, `_kursywa_`, `~przekreślenie~`, kod w wierszu, blok kodu i cytat
+    zamieniane na istniejące zakresy stylów (`hejka-core::format`, limit `MAX_SPANS`). Reguły parsowania według XEP-a
+    (inne niż `from_markup`); `<unstyled/>` wyłącza formatowanie wiadomości.
+  - Znaki formatujące: XEP zaleca ich zostawienie – w oknie przygaszone; archiwum i kopiowanie zachowują oryginalną
+    treść. Opcja wyłączenia obok „Współczesnych wiadomości”.
+  - Wysyłana treść bez zmian: użytkownik pisze znaczniki sam, inne klienty już je rozumieją.
+  - Testy: przykłady z XEP-a, znaczniki niedomknięte, zagnieżdżone, bardzo długa treść.
+
+Później, bez zlecenia: kolory osób jak w innych klientach (XEP-0392), opis plików z miniaturą (XEP-0385/0447),
+zaproszenia do założenia konta (XEP-0379/0401).
+
+Kolejność: A (zgodność 1:1, najpierw carbons i opóźnione wiadomości), B, C, D, E, F. Każda pozycja to nowa strofa,
 więc w tym samym commicie walidacja na granicy danych, test na serwerze testowym (`testserver`) i wpis w
 `FEATURES` (`session/services.rs`), gdy program ogłasza możliwość.
