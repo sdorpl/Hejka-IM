@@ -117,6 +117,9 @@ async fn run() -> Result<(), String> {
     for (n, t) in &rooms {
         server.add_room(n, t);
     }
+    // Pokój nieanonimowy tylko dla członków – szyfrowanie OMEMO (poza listą pokoi usługi).
+    let members: Vec<&str> = users.iter().map(|(u, _)| u.as_str()).collect();
+    server.add_private_room("zarzad", "Zarząd", &members);
     server.require_captcha(captcha);
     let owner = users.first().map(|(u, _)| u.clone()).unwrap_or_default();
     for i in 1..=roster {

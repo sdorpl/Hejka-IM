@@ -559,8 +559,9 @@ impl Session {
         let oob = Element::builder("x", NS_OOB)
             .append(Element::builder("url", NS_OOB).append(url))
             .build();
+        let to_room = to.to_bare();
         let mut msg = if room {
-            Message::groupchat(Jid::from(to.to_bare()))
+            Message::groupchat(Jid::from(to_room.clone()))
         } else {
             Message::chat(to)
         };
@@ -572,7 +573,8 @@ impl Session {
             msg.payloads.push(oob);
         }
         if room {
-            self.send(msg).await;
+            let to = to_room;
+            self.room_send(&to, msg).await;
         } else {
             // Rozmówca z szyfrowaniem OMEMO – adres w zaszyfrowanej treści.
             self.send_tracked(msg).await;

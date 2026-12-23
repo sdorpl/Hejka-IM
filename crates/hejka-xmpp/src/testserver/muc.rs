@@ -4,7 +4,7 @@
 //! zaproszenia, formularz konfiguracji, przynależności i zniszczenie pokoju; odkrywanie usługi
 //! i pokoi (XEP-0030, dane pokoju XEP-0128: stały, z hasłem, liczba osób).
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap};
 
 use tokio_xmpp::jid::{BareJid, FullJid, Jid};
 use tokio_xmpp::minidom::Element;
@@ -44,7 +44,10 @@ pub(super) struct Room {
     occupants: BTreeMap<String, Occupant>,
     /// Przynależności według adresu bez zasobu.
     affiliations: HashMap<BareJid, &'static str>,
-    history: VecDeque<(String, String, u64)>,
+    /// Nieanonimowy i tylko dla członków – można szyfrować OMEMO.
+    private: bool,
+    /// Archiwum pokoju (XEP-0313).
+    archive: Vec<(String, i64, Message)>,
 }
 
 impl Room {
@@ -91,6 +94,23 @@ pub(super) fn add_room(st: &mut Shared, node: &str, name: &str) {
             ..Default::default()
         },
     );
+}
+
+/// Pokój prywatny (nieanonimowy, tylko dla członków).
+pub(super) fn add_private_room(st: &mut Shared, node: &str, name: &str, members: &[&str]) {
+    add_room(st, node, name);
+    let domain = st.domain.clone();
+    let Ok(jid) = format!("{node}@muc.{domain}").parse::<BareJid>() else {
+        return;
+    };
+    if let Some(r) = st.rooms.get_mut(&jid) {
+        r.private = true;
+        for m in members {
+            if let Ok(j) = format!("{m}@{domain}").parse::<BareJid>() {
+                r.affiliations.insert(j, "member");
+            }
+        }
+    }
 }
 
 pub(super) fn is_service(st: &Shared, to: &Jid) -> bool {
@@ -288,6 +308,8 @@ pub(super) fn presence(st: &mut Shared, me: &FullJid, p: Presence) {
     let aff = room.affiliation(&me_bare);
     let condition = if aff == "outcast" {
         Some(DefinedCondition::Forbidden)
+    } else if room.private && aff == "none" {
+        Some(DefinedCondition::RegistrationRequired)
     } else if room.locked && aff != "owner" {
         Some(DefinedCondition::ItemNotFound)
     } else if room.occupants.contains_key(&nick) {
@@ -308,13 +330,16 @@ pub(super) fn presence(st: &mut Shared, me: &FullJid, p: Presence) {
         let err = presence_error(me, to, c);
         return send(st, me, err);
     }
-    let max = p
+    let asked = p
         .payloads
         .iter()
         .find_map(|e| Muc::try_from(e.clone()).ok())
-        .and_then(|m| m.history)
+        .and_then(|m| m.history);
+    let max = asked
+        .as_ref()
         .and_then(|h| h.maxstanzas)
         .map_or(HISTORY, |m| m as usize);
+    let since = asked.and_then(|h| h.since).map_or(0, |d| d.0.timestamp());
     let role = if matches!(aff, "owner" | "admin") {
         "moderator"
     } else {
@@ -356,17 +381,18 @@ pub(super) fn presence(st: &mut Shared, me: &FullJid, p: Presence) {
     let Some(room) = st.rooms.get(&room_jid) else {
         return;
     };
-    let skip = room.history.len().saturating_sub(max);
-    for (who, body, time) in room.history.iter().skip(skip) {
-        let Some(from) = occupant_jid(&room_jid, who) else {
-            continue;
-        };
-        let mut m = Message::new_with_type(MessageType::Groupchat, Some(Jid::from(me.clone())));
-        m.from = Some(Jid::from(from));
-        m.bodies.insert(Lang(String::new()), body.clone());
+    let skip = room.archive.len().saturating_sub(max);
+    for (_, time, m) in room
+        .archive
+        .iter()
+        .skip(skip)
+        .filter(|(_, t, m)| !m.bodies.is_empty() && *t >= since)
+    {
+        let mut m = m.clone();
+        m.to = Some(Jid::from(me.clone()));
         m.payloads.push(
             Element::builder("delay", ns::DELAY)
-                .attr(xml_ncname!("stamp").into(), stamp(*time))
+                .attr(xml_ncname!("stamp").into(), stamp(*time as u64))
                 .build(),
         );
         send(st, me, m.into());
@@ -402,6 +428,7 @@ pub(super) fn session_gone(st: &mut Shared, me: &FullJid) {
 pub(super) fn message(st: &mut Shared, me: &FullJid, mut m: Message) {
     let Some(to) = m.to.clone() else { return };
     let room_jid = to.to_bare();
+    let mut next = st.next_archive;
     let Some(room) = st.rooms.get_mut(&room_jid) else {
         return;
     };
@@ -448,25 +475,36 @@ pub(super) fn message(st: &mut Shared, me: &FullJid, mut m: Message) {
             let Some(from) = occupant_jid(&room_jid, &nick) else {
                 return;
             };
-            if m.bodies.is_empty() {
+            if !m.subjects.is_empty() && m.bodies.is_empty() {
                 let Some(subject) = m.subjects.values().next().cloned() else {
                     return;
                 };
                 room.subject = subject;
                 room.subject_by = nick.clone();
-            } else if let Some(body) = m.bodies.values().next() {
-                room.history.push_back((nick.clone(), body.clone(), now()));
-                if room.history.len() > HISTORY {
-                    room.history.pop_front();
-                }
             }
             m.from = Some(Jid::from(from));
+            // Stały identyfikator (XEP-0359): cudzy z tym `by` usuwamy.
+            m.payloads.retain(|p| {
+                !(p.is("stanza-id", "urn:xmpp:sid:0") && p.attr("by") == Some(room_jid.as_str()))
+            });
+            if m.subjects.is_empty() {
+                next += 1;
+                let sid = format!("pok-{next}");
+                m.payloads.push(
+                    Element::builder("stanza-id", "urn:xmpp:sid:0")
+                        .attr(xml_ncname!("by").into(), room_jid.to_string())
+                        .attr(xml_ncname!("id").into(), sid.clone())
+                        .build(),
+                );
+                room.archive.push((sid, now() as i64, m.clone()));
+            }
             let targets: Vec<FullJid> = room.occupants.values().map(|o| o.jid.clone()).collect();
             for t in targets {
                 let mut out = m.clone();
                 out.to = Some(Jid::from(t.clone()));
                 send(st, &t, out.into());
             }
+            st.next_archive = next;
         }
         _ => {
             // Wiadomość prywatna do uczestnika.
@@ -578,7 +616,7 @@ fn disco(st: &Shared, jid: &BareJid, payload: &Element) -> Option<Element> {
             return Some(q);
         }
         let mut q = Element::builder("query", NS_DISCO_ITEMS).build();
-        for (room_jid, room) in st.rooms.iter().filter(|(_, r)| !r.locked) {
+        for (room_jid, room) in st.rooms.iter().filter(|(_, r)| !r.locked && !r.private) {
             q.append_child(
                 Element::builder("item", NS_DISCO_ITEMS)
                     .attr(xml_ncname!("jid").into(), room_jid.to_string())
@@ -614,6 +652,18 @@ fn disco(st: &Shared, jid: &BareJid, payload: &Element) -> Option<Element> {
         } else {
             "muc_unsecured"
         },
+        if room.private {
+            "muc_membersonly"
+        } else {
+            "muc_open"
+        },
+        if room.private {
+            "muc_nonanonymous"
+        } else {
+            "muc_semianonymous"
+        },
+        "urn:xmpp:mam:2",
+        "urn:xmpp:sid:0",
     ] {
         q.append_child(disco_el("feature", &[("var", f)]));
     }
@@ -682,7 +732,20 @@ pub(super) fn iq(st: &mut Shared, me: &FullJid, iq: Iq) {
         return refuse(st, me, &room_jid, id, DefinedCondition::ItemNotFound);
     };
     let aff = room.affiliation(&me.to_bare());
-    if !matches!(aff, "owner" | "admin") {
+    if set && payload.is("query", "urn:xmpp:mam:2") {
+        let inside = room.nick_of(me).is_some();
+        let archive = room.archive.clone();
+        if !inside {
+            return refuse(st, me, &room_jid, id, DefinedCondition::Forbidden);
+        }
+        if let Some(e) = super::mam::answer(st, me, &id, &payload, &archive, Some(&room_jid)) {
+            send(st, me, e);
+        }
+        return;
+    }
+    // Pokój prywatny: członek może czytać listy osób (jak w ejabberd i Prosody).
+    let reads = !set && room.private && aff == "member" && payload.is("query", NS_ADMIN);
+    if !matches!(aff, "owner" | "admin") && !reads {
         return refuse(st, me, &room_jid, id, DefinedCondition::Forbidden);
     }
     if payload.is("query", NS_OWNER) && aff == "owner" {

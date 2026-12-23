@@ -231,7 +231,7 @@ impl Session {
         let peer = peer.to_owned();
         match sp {
             Special::Displayed(id) => {
-                // Własny znacznik z innego połączenia – na razie bez znaczenia (XEP-0490 później).
+                // Własny znacznik z innego połączenia: przeczytane na innym urządzeniu zgłasza XEP-0490.
                 if incoming {
                     self.emit(Event::Displayed { from: peer, id });
                 }
@@ -264,6 +264,18 @@ impl Session {
                 "Brak połączenia – wiadomość nie została wysłana"
             )));
         }
+        let room = to
+            .resource()
+            .is_none()
+            .then(|| to.to_bare())
+            .filter(|r| self.rooms.contains_key(r));
+        let (kind, reply_addr) = match &room {
+            Some(r) => match self.room_outgoing(r, kind) {
+                Some(x) => x,
+                None => return,
+            },
+            None => (kind, to.clone()),
+        };
         let valid = |t: &str| valid_stable_id(t);
         let mut payloads = Vec::new();
         let body = match kind {
@@ -281,7 +293,7 @@ impl Session {
                     Element::builder("reply", NS_REPLY)
                         .attr(
                             tokio_xmpp::minidom::rxml::xml_ncname!("to").into(),
-                            to.to_string(),
+                            reply_addr.to_string(),
                         )
                         .attr(
                             tokio_xmpp::minidom::rxml::xml_ncname!("id").into(),
@@ -353,25 +365,32 @@ impl Session {
                 None
             }
         };
-        let mut msg = Message::new_with_type(MessageType::Chat, Some(to));
+        let type_ = match room {
+            Some(_) => MessageType::Groupchat,
+            None => MessageType::Chat,
+        };
+        let mut msg = Message::new_with_type(type_, Some(to));
         if let Some(body) = body {
             let (body, truncated) = contact::clean_message(&body);
             if body.trim().is_empty() || truncated {
                 return self.emit(Event::Error(tr!("Pusta albo za długa wiadomość")));
             }
             msg = msg.with_body(Lang(String::new()), body);
-            if self.extras.markers {
+            if self.extras.markers && room.is_none() {
                 payloads.push(Element::builder("markable", NS_MARKERS).build());
             }
         }
         if let Some(id) = id.filter(|i| crate::valid_message_id(i)) {
             msg.id = Some(Id(id.clone()));
-            if !msg.bodies.is_empty() {
+            if !msg.bodies.is_empty() && room.is_none() {
                 msg.payloads.push(ReceiptRequest.into());
             }
             msg.payloads.push(OriginId { id }.into());
         }
         msg.payloads.extend(payloads);
+        if let Some(room) = room {
+            return self.room_send(&room, msg).await;
+        }
         if msg.bodies.is_empty() {
             self.send(msg).await;
         } else {

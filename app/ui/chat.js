@@ -189,8 +189,8 @@ function lineNode(c, line, prev, link, group) {
 }
 
 // ------------------------------------------------------------------ współczesne wiadomości (ponad wzór)
-// Odpowiedzi, poprawki, wycofanie, reakcje – rozmowy z kontaktem, a od 0.9.6 także konferencje sieci
-// z wtyczki z tymi funkcjami (odpowiedzi od 0.9.14); każde włączane w Ustawieniach.
+// Odpowiedzi, poprawki, wycofanie, reakcje – rozmowy z kontaktem, pokoje Jabbera ze stałymi identyfikatorami
+// i konferencje sieci z wtyczki z tymi funkcjami; każde włączane w Ustawieniach.
 
 /** Polecenia włączonych wtyczek (`plugin_ui`) – wczytuje je `loadPluginTools` niżej. */
 let pluginCommands = [];
@@ -198,8 +198,8 @@ let pluginCommands = [];
  * funkcję o tej nazwie (`protocol.features`: `replies`, `corrections`, `retraction`, `reactions`). */
 const chatOpt = (name, c) => {
   if (!(view.settings && view.settings.chat[name])) return false;
-  // Pokój: tylko konferencja sieci z wtyczki (pokoje Jabbera – bez zmian wiadomości).
-  if (c && c.room) return Hejka.hasFeature(Hejka.roomProtocolOf(c.jid), name);
+  // Pokój: konferencja sieci z wtyczki – funkcja sieci, pokój Jabbera – gdy nadaje identyfikatory wiadomości.
+  if (c && c.room) return c.net ? Hejka.hasFeature(Hejka.roomProtocolOf(c.jid), name) : c.room.changes;
   const p = c && Hejka.protocolOf(c.jid);
   return !p || Hejka.hasFeature(p, name);
 };
@@ -351,7 +351,7 @@ async function loadPrevious(c) {
 const older = new Map();
 /** Rozmowy, w których serwer sieci nie ma już starszych wiadomości – dalej archiwum. */
 const netDone = new Set();
-const hasOlder = (c) => Boolean(c && Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "history"));
+const hasOlder = (c) => Boolean(c && (c.room && !c.net ? c.room.history : Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "history")));
 function forgetOlder(c) {
   older.delete(key(c));
   netDone.delete(key(c));
@@ -1826,10 +1826,12 @@ async function roomMenu(x, y) {
       action: () => invoke("open_room_config", { account: c.account, room: c.jid }).catch(notice) },
     { label: tr("Dodaj do ulubionych…"), icon: "favorite", action: () => invoke("open_service", { window: "favorites", target: { account: c.account, jid: c.jid } }).catch(notice) },
     HejkaPinned.item(pinOf(c)),
+    omemoFor(c) ? { label: tr("Klucze OMEMO…"), icon: "notice-secure",
+      action: () => invoke("open_omemo", { account: c.account, jid: c.jid }).catch(notice) } : undefined,
     null,
     joined ? { label: tr("Opuść pokój"), icon: "quit", action: () => closeTab(c) }
       : { label: tr("Dołącz ponownie"), action: () => invoke("room_rejoin", { account: c.account, room: c.jid }).catch(notice) },
-  ], x, y);
+  ].filter((i) => i !== undefined), x, y);
 }
 
 async function askSubject(c) {
@@ -2132,8 +2134,10 @@ $("#room-head").addEventListener("click", () => {
 
 /** Stan szyfrowania rozmów (klucz rozmowy → włączone), pobierany przy pokazaniu rozmowy. */
 const omemoOn = new Map();
-/** Rozmowa z kontaktem konta Jabbera (bez pokoju, sieci wtyczki i rozmowy z jednym zasobem). */
-const omemoFor = (c) => !!c && !c.room && !c.net && !Hejka.protocolOf(c.jid) && !c.jid.includes("/");
+/** Rozmowa konta Jabbera (bez sieci wtyczki i rozmowy z jednym zasobem); pokój – gdy wiadomo, kto go czyta, albo
+ *  szyfrowanie już włączono (po zmianie ustawień pokoju trzeba móc je wyłączyć). */
+const omemoFor = (c) => !!c && !c.net && !c.jid.includes("/")
+  && (c.room ? c.room.omemo || !!omemoOn.get(key(c)) : !Hejka.protocolOf(c.jid));
 
 function paintOmemo(on) {
   document.querySelectorAll("[data-tool=omemo]").forEach((b) => {
@@ -2147,13 +2151,16 @@ function paintOmemo(on) {
 function renderOmemo(c) {
   const ok = omemoFor(c);
   setTool("omemo", !ok);
-  if (!ok) return paintOmemo(false);
+  // Pokój: zapisany wybór trzeba znać także bez możliwości szyfrowania – wtedy kłódka służy do wyłączenia.
+  if (!ok && !(c && c.room && !c.net)) return paintOmemo(false);
   const k = key(c);
   if (omemoOn.has(k)) return paintOmemo(omemoOn.get(k));
   paintOmemo(false);
   invoke("omemo_chat_get", { account: c.account, jid: c.jid }).then((on) => {
     omemoOn.set(k, on);
-    if (current() === c) paintOmemo(on);
+    if (current() !== c) return;
+    setTool("omemo", !omemoFor(c));
+    paintOmemo(on);
   }).catch(() => {});
 }
 
@@ -3123,9 +3130,15 @@ async function updateRoom({ account, room }) {
   if (!f) return;
   const c = view.chats.find((x) => x.account === account && x.jid === room);
   if (!c) return load();
+  const was = c.room || {};
+  const features = ["omemo", "history", "changes"].some((x) => was[x] !== f.room[x]);
   Object.assign(c, { name: f.name, room: f.room });
   renderTabs();
-  if (key(c) === view.active) { renderRoom(); renderStatus(); }
+  if (key(c) !== view.active) return;
+  renderRoom();
+  renderStatus();
+  // Możliwości pokoju przychodzą po wejściu: kłódka i „☺+” przy pokazanych już wiadomościach.
+  if (features) { renderOmemo(c); refreshMessages(); }
 }
 listen("room-changed", ({ account, room }) => {
   roomsChanged.set(`${account}|${room}`, { account, room });

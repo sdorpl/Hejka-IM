@@ -301,6 +301,7 @@ impl Session {
                         mid: id,
                     },
                     encrypted: false,
+                    read: false,
                 });
             }
             "history-done" => {

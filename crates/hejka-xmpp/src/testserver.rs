@@ -249,6 +249,11 @@ impl TestServer {
         muc::add_room(&mut lock(&self.shared), node, name);
     }
 
+    /// Pokój nieanonimowy i tylko dla członków `members` (można szyfrować OMEMO).
+    pub fn add_private_room(&self, node: &str, name: &str, members: &[&str]) {
+        muc::add_private_room(&mut lock(&self.shared), node, name, members);
+    }
+
     /// Pokój `node` po cichu zapomina uczestników konta `local` (bez obecności „wyszedł”).
     pub fn forget_occupants(&self, node: &str, local: &str) -> usize {
         muc::forget_occupants(&mut lock(&self.shared), node, local)

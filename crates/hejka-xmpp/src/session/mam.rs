@@ -120,6 +120,9 @@ impl Session {
 
     /// Wynik z archiwum (`<result>` w wiadomości od serwera). `true` – wiadomość obsłużona.
     pub(super) fn mam_message_in(&mut self, m: &Message) -> bool {
+        if self.room_mam_in(m) {
+            return true;
+        }
         let Some(el) = m.payloads.iter().find(|p| p.is("result", NS_MAM)) else {
             return false;
         };
@@ -191,14 +194,17 @@ impl Session {
         };
         let mut ids = ids_of(&m, &self.me);
         ids.sid = archive_id;
+        let peer = self.peer_of(peer);
+        let read = !outgoing && self.mds_note(&peer, &ids.sid);
         self.emit(Event::ArchivedMessage {
-            peer: self.peer_of(peer),
+            peer,
             incoming: !outgoing,
             resource,
             body,
             time: time.min(now),
             ids,
             encrypted: encrypted && !untrusted,
+            read,
         });
     }
 

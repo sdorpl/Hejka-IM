@@ -228,7 +228,8 @@ pub(crate) fn devices_in(app: &AppHandle, account: AccountId, jid: &str, devices
         .state::<AppState>()
         .account_with_password(account)
         .is_some_and(|(a, _)| a.jid.eq_ignore_ascii_case(jid));
-    if usable && !own && auto_wanted(app, account, jid) {
+    let room = app.state::<Net>().model().is_room(account, jid);
+    if usable && !own && !room && auto_wanted(app, account, jid) {
         let _ = switch(app, account, jid, true);
     }
     let _ = app.emit(
@@ -237,19 +238,13 @@ pub(crate) fn devices_in(app: &AppHandle, account: AccountId, jid: &str, devices
     );
 }
 
-/// Adres rozmowy z szyfrowaniem: konto Jabbera (nie sieć wtyczki), kontakt bez zasobu, nie pokój.
+/// Adres rozmowy z szyfrowaniem: konto Jabbera (nie sieć wtyczki), kontakt bez zasobu albo pokój.
 fn chat_target(app: &AppHandle, account: u32, jid: &str) -> Result<(AccountId, String), String> {
     let jid = crate::net::bare_jid(jid)?;
     if crate::protocols::features_of(app, account).is_some() {
         return Err(tr!("Szyfrowanie OMEMO działa tylko na kontach Jabbera"));
     }
-    let account = AccountId(account);
-    if app.state::<Net>().model().is_room(account, &jid) {
-        return Err(tr!(
-            "Szyfrowanie OMEMO działa tylko w rozmowach z kontaktami"
-        ));
-    }
-    Ok((account, jid))
+    Ok((AccountId(account), jid))
 }
 
 /// Czy rozmowa jest szyfrowana.
@@ -261,6 +256,7 @@ pub fn omemo_chat_get(app: AppHandle, omemo: State<'_, Omemo>, account: u32, jid
     let on = omemo.enabled(&app, account, &jid);
     // Rozmowa bez wyboru: pytanie o urządzenia rozmówcy, dalej [`devices_in`].
     if !on
+        && !app.state::<Net>().model().is_room(account, &jid)
         && auto_wanted(&app, account, &jid)
         && let Some(h) = app.state::<Net>().handle(account)
     {
@@ -273,6 +269,16 @@ pub fn omemo_chat_get(app: AppHandle, omemo: State<'_, Omemo>, account: u32, jid
 #[tauri::command]
 pub fn omemo_chat_set(app: AppHandle, account: u32, jid: String, on: bool) -> Result<(), String> {
     let (account, jid) = chat_target(&app, account, &jid)?;
+    // Wyłączyć można zawsze, włączyć – tylko tam, gdzie wiadomo, kto czyta.
+    if on {
+        let net = app.state::<Net>();
+        let m = net.model();
+        if m.is_room(account, &jid) && !m.room_features(account, &jid).is_some_and(|f| f.0) {
+            return Err(tr!(
+                "Szyfrowanie OMEMO działa tylko w pokojach nieanonimowych i tylko dla członków (ustawia to właściciel pokoju)"
+            ));
+        }
+    }
     switch(&app, account, &jid, on)?;
     if on && let Some(h) = app.state::<Net>().handle(account) {
         h.send(Command::OmemoDevices { jid });
@@ -336,6 +342,7 @@ pub fn omemo_target(app: AppHandle, omemo: State<'_, Omemo>) -> Result<serde_jso
         .account_with_password(AccountId(account))
         .map(|(a, _)| a.jid.to_lowercase())
         .ok_or_else(|| tr!("Nie ma takiego konta"))?;
+    let room = app.state::<Net>().model().is_room(AccountId(account), &jid);
     let name = app
         .state::<Net>()
         .model()
@@ -347,6 +354,7 @@ pub fn omemo_target(app: AppHandle, omemo: State<'_, Omemo>) -> Result<serde_jso
         "account": account,
         "jid": jid,
         "name": name,
+        "room": room,
         "own": own,
         "on": omemo.enabled(&app, AccountId(account), &jid),
     }))

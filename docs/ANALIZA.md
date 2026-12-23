@@ -2123,8 +2123,8 @@ tylko górne).
   urządzenie. Po każdym połączeniu: własna lista urządzeń z PEP (bez tego urządzenia – dopisanie i publikacja),
   publikacja pakietu kluczy (`…bundles:<numer>`, dostęp otwarty; serwer odrzuca ustawienia węzła – ponowienie
   bez nich). Zużyty klucz wstępny jest od razu zastępowany i pakiet publikowany ponownie.
-- **Włączenie.** Kłódka na pasku rozmowy i w nagłówku (nowy widok), w „⋯” – „Klucze OMEMO…”. Tylko rozmowy
-  z kontaktami kont Jabbera (bez pokojów, sieci wtyczek i rozmów z jednym zasobem). Lista rozmów z szyfrowaniem:
+- **Włączenie.** Kłódka na pasku rozmowy i w nagłówku (nowy widok), w „⋯” – „Klucze OMEMO…”. Rozmowy
+  z kontaktami kont Jabbera i odpowiednie pokoje (niżej); bez sieci wtyczek i rozmów z jednym zasobem. Lista rozmów z szyfrowaniem:
   `omemo/rozmowy.json`. Domyślnie wyłączone; Ustawienia → Rozmowy → „Szyfrowanie OMEMO” włącza je samo, gdy
   rozmówca ma klucze, a użytkownik nie zdecydował inaczej w tej rozmowie.
 - **Usunięcie konta** kasuje jego klucze prywatne i listę rozmów z szyfrowaniem.
@@ -2153,6 +2153,13 @@ tylko górne).
   sprawdzonego. Okno „Klucze OMEMO”: przełącznik szyfrowania, urządzenia rozmówcy i własne z odciskami
   (64 znaki szesnastkowe w grupach po 8 – jak w Conversations), „Sprawdzone” / „Odrzuć” / „Bez oceny”.
   Urządzenie odrzucone nie dostaje wiadomości; gdy kontakt ma sprawdzone urządzenie, nowe niesprawdzone też nie.
+- **Pokoje (2026-12-23).** Tylko pokój dla członków, w którym każdy widzi prawdziwe adresy (`muc_membersonly`
+  i `muc_nonanonymous`) – w innym nie wiadomo, dla kogo szyfrować, więc kłódki nie ma. Odbiorcy to lista członków
+  pokoju (członkowie, administratorzy, właściciele), także nieobecni; najwyżej 200 osób. Nikt nie ma kluczy albo osób
+  jest za dużo – wiadomość **nie wychodzi**, z komunikatem. Kto nie ma kluczy, tego program wymienia raz, a reszta
+  wiadomość dostaje. Szyfrowanie w pokoju włącza się ręcznie, opcja „domyślnie” go nie dotyczy. Okno „Klucze OMEMO”
+  pokazuje przy urządzeniu, czyje jest. Własna wiadomość wraca z pokoju zaszyfrowana, więc treść bierzemy
+  z zapamiętanej; wysłanych z innego urządzenia sprzed wejścia nie da się odczytać ponownie.
 
 ### Archiwum na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
 
@@ -2171,8 +2178,14 @@ Wzór nie pobierał historii z serwera – archiwum było tylko lokalne. Hejka u
   serwer, XEP-0359) i nadawcy (`origin-id`, wysyłany przy każdej naszej wiadomości). Wiadomość o znanym
   identyfikatorze się nie zapisuje; stary wpis bez identyfikatorów jest tą samą wiadomością, gdy ma ten sam kierunek
   i treść, a czas różni się najwyżej o 5 minut.
-- Okien to nie zmienia: pobrane wiadomości trafiają tylko do archiwum, na swoje miejsce w czasie (rozmowa pokazuje
-  je przy następnym otwarciu i w przeglądarce archiwum), bez dźwięku i powiadomień.
+- Pobrane wiadomości trafiają na swoje miejsce w czasie, bez dźwięku i dymków. Od 2026-12-23 odebrane po
+  ostatniej synchronizacji są nieprzeczytane (licznik, „Powiadomienia”), chyba że późniejsza jest nasza odpowiedź albo
+  inne urządzenie je przeczytało. Przy pierwszym pobraniu (14 dni wstecz) nic nie jest oznaczane.
+- Przeczytane na innym urządzeniu (XEP-0490, 2026-12-23): przeczytanie rozmowy zapisujemy w PEP na własnym koncie
+  (węzeł prywatny), a wpis z innego urządzenia zdejmuje licznik tutaj. Działa razem z opcją „Przeczytane”.
+- Pokoje (2026-12-23): po ponownym wejściu brakujące wiadomości pobieramy z archiwum pokoju (do 20 s; nowe czekają,
+  żeby zachować kolejność), a przewinięcie w górę pobiera starsze, po 50. Pokój bez archiwum – historia jak dotąd, od
+  czasu ostatniej wiadomości. Starszych wiadomości zaszyfrowanych nie da się już odczytać – są pomijane.
 
 ### Zakładki pokojów na serwerze (ponad AQQ – etap 8b, część C, 2026-12-09)
 
@@ -2225,8 +2238,11 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   wiadomości. Wcześniej stał tam sam czas ostatniej wiadomości – wyglądał jak zatrzymany zegar.
 - Wyłączone rozszerzenie: poprawka i wycofanie od rozmówcy przychodzą jak zwykła wiadomość (z jego treścią
   zastępczą), reakcje i znaczniki są pomijane, odpowiedź pokazuje pełną treść z cytatem.
-- Tylko rozmowy z kontaktem – w pokojach rozszerzenia jeszcze nie działają; wiadomości z historii (archiwum) nie
-  mają menu tych rozszerzeń.
+- W pokojach (2026-12-23) działają odpowiedzi, reakcje, poprawki i wycofanie, gdy pokój nadaje wiadomościom
+  identyfikatory (XEP-0359); „przeczytane” – tylko w rozmowach z kontaktem. Poprawkę i wycofanie przyjmujemy wyłącznie
+  od autora wiadomości, a reakcje są sumowane po osobach. Program pamięta 500 ostatnich wiadomości pokoju –
+  starszych te działania nie obejmują.
+- Wiadomości z historii (archiwum) nie mają menu tych rozszerzeń.
 
 ### Przypięte rozmowy (etap 12e, 2026-12-23 – własne)
 

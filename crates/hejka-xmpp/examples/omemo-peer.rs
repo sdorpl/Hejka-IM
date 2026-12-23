@@ -3,7 +3,9 @@
 //! odebraną odpowiada zaszyfrowanym „Dostałam: …”. Odebrane treści wypisuje (`ODEBRANO …`,
 //! z `[zaszyfrowana]`), żeby scenariusz sprawdził przejście w obie strony.
 //!
-//! `cargo run -p hejka-xmpp --example omemo-peer -- PORT LOGIN HASŁO DOMENA ROZMÓWCA TREŚĆ DELAY STAY`
+//! `cargo run -p hejka-xmpp --example omemo-peer -- PORT LOGIN HASŁO DOMENA ROZMÓWCA TREŚĆ DELAY STAY [POKÓJ]`
+//!
+//! Z `POKÓJ` pisze i odpowiada w tym pokoju (wchodzi jako LOGIN) zamiast do rozmówcy.
 
 use std::time::Duration;
 
@@ -35,30 +37,61 @@ async fn main() {
     };
     let peer = a[4].clone();
     let (h, mut rx) = spawn(cfg).expect("konfiguracja");
-    h.send(Command::SetOmemo(vec![peer.clone()]));
+    let room = a.get(8).cloned();
+    h.send(Command::SetOmemo(vec![
+        room.clone().unwrap_or_else(|| peer.clone()),
+    ]));
+    let say = |body: String| match &room {
+        Some(r) => Command::SendRoomMessage {
+            room: r.clone(),
+            body,
+            reply_to: String::new(),
+        },
+        None => Command::SendMessage {
+            to: peer.clone(),
+            body,
+            id: None,
+        },
+    };
     let end = tokio::time::Instant::now() + Duration::from_secs(stay);
     let send_at = tokio::time::sleep(Duration::from_secs(delay));
     tokio::pin!(send_at);
     let mut sent = false;
+    // Do pokoju pisze dopiero po wejściu.
+    let mut ready = room.is_none();
     loop {
         tokio::select! {
             _ = tokio::time::sleep_until(end) => break,
-            _ = &mut send_at, if !sent => {
+            _ = &mut send_at, if !sent && ready => {
                 sent = true;
-                h.send(Command::SendMessage { to: peer.clone(), body: a[5].clone(), id: Some("p1".into()) });
+                h.send(say(a[5].clone()));
                 println!("WYSŁANO {}", a[5]);
             }
             ev = rx.recv() => match ev {
                 None => break,
-                Some(Event::Online { .. }) => println!("POŁĄCZONO"),
+                Some(Event::Online { .. }) => {
+                    println!("POŁĄCZONO");
+                    if let Some(r) = &room {
+                        h.send(Command::JoinRoom {
+                            room: r.clone(),
+                            nick: a[1].clone(),
+                            password: None,
+                            history: false,
+                        });
+                    }
+                }
+                Some(Event::RoomFeatures { .. }) => ready = true,
+                Some(Event::RoomError { text, .. }) => println!("POKÓJ {text}"),
+                Some(Event::RoomMessage { nick, body, extra, .. }) if nick != a[1] => {
+                    println!("ODEBRANO {nick}: {body}{}", if extra.encrypted { " [zaszyfrowana]" } else { "" });
+                    if extra.encrypted {
+                        h.send(say(format!("Dostałam: {body}")));
+                    }
+                }
                 Some(Event::Message { from, body, extra, .. }) => {
                     println!("ODEBRANO {from}: {body}{}", if extra.encrypted { " [zaszyfrowana]" } else { "" });
                     if extra.encrypted {
-                        h.send(Command::SendMessage {
-                            to: peer.clone(),
-                            body: format!("Dostałam: {body}"),
-                            id: None,
-                        });
+                        h.send(say(format!("Dostałam: {body}")));
                     }
                 }
                 Some(Event::Error(e)) => println!("BŁĄD {e}"),

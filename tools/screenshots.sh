@@ -38,6 +38,7 @@ konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
 pliki-zbiorczo|Zbiorcze przyjmowanie plików: kilka propozycji naraz – pytanie w oknie głównym, dymek w rozmowie, pasek w „Transferach plików”
 omemo|Szyfrowanie OMEMO: zaszyfrowana wiadomość od drugiego klienta, włączenie szyfrowania, odpowiedź, okno „Klucze OMEMO”
+omemo-pokoj|Pokój dla członków: reakcje „☺+”, kłódka, zaszyfrowana wiadomość w obie strony, „Klucze OMEMO” z członkami
 rozmowy-zrodla|Rozmowa audio/video (pasek rozmowy, okno rozmowy) i źródła powiadomień (RSS/Atom, poczta IMAP)
 rozmowa-wideo|Rozmowa wideo z drugim klientem (Linux – GStreamer): obraz rozmówcy, podgląd, wyłączenie kamery
 rozmowa-przychodzaca|Przychodząca rozmowa: okienko „Odbierz”/„Odrzuć” (dzwoni drugi klient), odrzucenie, rozłączenie przez dzwoniącego
@@ -1389,6 +1390,60 @@ click 270 212                    # „Sprawdzone” przy pierwszym urządzeniu �
 sleep 1
 shot 63f-omemo-sprawdzone
 grep -q '"trust":"verified"' "$HEJKA_DATA_DIR/omemo/1.json" || fail "zaufanie nie zapisane"
+wait "$peer_pid" 2>/dev/null || true
+}
+
+# OMEMO i zmiany wiadomości w pokoju Jabbera: pokój nieanonimowy tylko dla członków (`zarzad`), drugi klient
+# pisze w nim zaszyfrowane i odpowiada na zaszyfrowane.
+sc_omemo_pokoj() {
+echo "OMEMO w pokoju"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I - "$HEJKA_DATA_DIR/settings.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+s = json.load(open(p))
+s.setdefault("chat", {}).update(corrections=True, replies=True, reactions=True, retraction=True)
+json.dump(s, open(p, "w"))
+PY
+start_app
+peer_bin="$(dirname "$bin")/examples/omemo-peer"
+[ -x "$peer_bin" ] || fail "brak $peer_bin – cargo build --release -p hejka-xmpp --example omemo-peer"
+wait_window "Hejka IM"
+sleep 2
+click 104 12                     # menu Kontakty
+click 130 111                    # „Pokoje rozmów”
+click 200 137                    # „Dołącz do pokoju…”
+wait_window "Dołącz do pokoju"
+click 130 50
+$X type "zarzad@muc.hejka.test"
+$X key Return
+wait_window "Pokój zarzad"
+"$peer_bin" "$port" ola ola hejka.test jan@hejka.test "Tylko dla członków" 3 60 zarzad@muc.hejka.test \
+    >"$out/peer-omemo-pokoj.log" 2>&1 &
+peer_pid=$!
+for _ in $(seq 20); do grep -q "WYSŁANO" "$out/peer-omemo-pokoj.log" && break; sleep 1; done
+sleep 2
+grep -q "WYSŁANO" "$out/peer-omemo-pokoj.log" || fail "drugi klient nie wysłał: $(cat "$out/peer-omemo-pokoj.log")"
+locate "Pokój zarzad"
+shot 64a-omemo-pokoj             # wiersz z kłódką i „☺+”
+click 148 307                    # kłódka na pasku
+sleep 1
+grep -q '"zarzad@muc.hejka.test"' "$HEJKA_DATA_DIR/omemo/rozmowy.json" || fail "szyfrowanie pokoju nie zapisane"
+click 200 260
+$X type "Odpowiadam w pokoju"
+$X key Return
+sleep 4
+grep -q "Odpowiadam w pokoju \[zaszyfrowana\]" "$out/peer-omemo-pokoj.log" \
+    || fail "drugi klient nie odszyfrował: $(cat "$out/peer-omemo-pokoj.log")"
+shot 64b-omemo-pokoj-odpowiedz
+click 437 19                     # „⋯” – menu pokoju
+sleep 0.5
+shot 64c-omemo-pokoj-menu
+click 340 152                    # „Klucze OMEMO…”
+wait_window "Klucze OMEMO"
+sleep 2
+shot 64d-omemo-pokoj-klucze
 wait "$peer_pid" 2>/dev/null || true
 }
 

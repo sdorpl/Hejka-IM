@@ -95,7 +95,7 @@ fn pep_rooms<'a>(
 }
 
 /// Ustawienia węzła zakładek (XEP-0402 §3): prywatny, trwały, bez limitu pozycji.
-fn publish_options() -> PublishOptions {
+pub(super) fn publish_options() -> PublishOptions {
     let fields = [
         ("pubsub#persist_items", "true"),
         ("pubsub#max_items", "max"),

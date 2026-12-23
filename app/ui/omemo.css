@@ -7,6 +7,7 @@ body.omemo-window { display: flex; flex-direction: column; padding: 8px; gap: 8p
 .omemo-list li { border: 1px solid var(--hk-card-border); background: var(--hk-card); padding: 6px; display: flex;
   flex-wrap: wrap; align-items: center; gap: 6px; }
 .omemo-list li.empty { color: var(--hk-dim); border: none; background: none; padding: 0; }
+.omemo-owner { flex: 1 1 100%; }
 .omemo-fp { font-family: ui-monospace, monospace; flex: 1 1 100%; word-spacing: 0.2em; user-select: text; }
 .omemo-meta { color: var(--hk-dim); flex: 1; }
 .omemo-list li.untrusted .omemo-fp { text-decoration: line-through; color: var(--hk-dim); }

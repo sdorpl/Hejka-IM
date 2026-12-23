@@ -36,10 +36,12 @@ pub(crate) mod extras;
 pub(crate) mod files;
 pub(crate) mod jingle;
 mod mam;
+mod mds;
 pub(crate) mod muc;
 mod omemo;
 pub(crate) mod profile;
 pub mod push;
+mod room_msgs;
 pub(crate) mod services;
 
 use crate::connect::{Link, Status};
@@ -85,11 +87,19 @@ enum Pending {
     AdHoc(Jid, String),
     /// Sprawdzenie obecności w pokoju (XEP-0410).
     SelfPing(BareJid),
+    /// Pokój: możliwości, lista osób z przynależnością dla OMEMO, uzupełnianie po przerwie
+    /// i strona historii dla okna (numer prośby).
+    RoomInfo(BareJid),
+    RoomMembers(BareJid, hejka_core::room::Affiliation),
+    RoomCatch(BareJid),
+    RoomHistory(u32),
     /// Strona archiwum serwera (XEP-0313).
     Mam,
     /// Pobranie zakładek pokojów (XEP-0402 albo XEP-0048) i ich zmiana.
     Bookmarks(bookmarks::Store),
     BookmarkSet,
+    /// Przeczytane na innych urządzeniach (XEP-0490).
+    Displayed,
     /// Zapytanie IQ wtyczki (numer z aplikacji).
     Plugin(u64),
     /// Bezpośrednie przesyłanie pliku (numer transferu): oferta, otwarcie, porcja i zamknięcie
@@ -166,6 +176,10 @@ struct Session {
     outbox: std::collections::VecDeque<(Message, tokio_xmpp::stanzastream::StanzaToken)>,
     /// Trwająca synchronizacja z archiwum serwera (XEP-0313).
     mam: Option<mam::Sync>,
+    /// Ostatnie przychodzące i przeczytane wiadomości rozmów (XEP-0490).
+    read: mds::Read,
+    /// Strona historii pokoju pobierana dla okna.
+    room_page: Option<room_msgs::Page>,
     /// Lista kontaktów z wersją (XEP-0237): z konfiguracji, potem od serwera.
     roster_cache: Option<crate::RosterCache>,
     /// Serwer obsługuje wersjonowanie listy; `roster_ver_sent` – zapytanie podało wersję.
@@ -255,6 +269,8 @@ pub(crate) async fn run(
         bound: String::new(),
         outbox: Default::default(),
         mam: None,
+        room_page: None,
+        read: Default::default(),
         bookmarks: None,
         extras: crate::Extras::default(),
         plugin_ns: Vec::new(),
@@ -327,6 +343,7 @@ pub(crate) async fn run(
                     s.emit(Event::Online { jid: bound_jid.to_string() });
                     s.request_roster().await;
                     s.fetch_bookmarks().await;
+                    s.mds_fetch().await;
                     s.enable_carbons().await;
                     s.files_online().await;
                     s.rejoin_rooms().await;
@@ -407,7 +424,7 @@ pub(crate) async fn run(
                 }) => s.plugin_message(&to, chat, &body, &payload).await,
                 Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
                 Some(Command::SendAttention { to }) => s.send_attention(&to).await,
-                Some(Command::MarkRead { .. }) => {}
+                Some(Command::MarkRead { jid }) => s.mds_publish(&jid).await,
                 Some(Command::PublishTune(tune)) if s.online => s.publish_tune(tune).await,
                 Some(Command::PublishTune(_)) => {}
                 Some(Command::AddContact { jid, name, groups }) => {
@@ -427,7 +444,9 @@ pub(crate) async fn run(
                 Some(Command::SetConsole(on)) => s.console = on,
                 Some(Command::SyncArchive { after }) => s.sync_archive(after).await,
                 // Tylko sieci wtyczek (funkcja `history`) – program nie wysyła tego kontom Jabbera.
-                Some(Command::RequestHistory { .. }) => {}
+                Some(Command::RequestHistory { request, jid, before }) => {
+                    s.room_history(request, &jid, &before.unwrap_or_default().id).await;
+                }
                 Some(Command::SetBookmark(b)) => s.set_bookmark(b).await,
                 Some(Command::RemoveBookmark { room }) => s.remove_bookmark(&room).await,
                 Some(Command::SetInactive(inactive)) => {
@@ -442,7 +461,9 @@ pub(crate) async fn run(
                     s.join_room(&room, &nick, password, history).await;
                 }
                 Some(Command::LeaveRoom { room }) => s.leave_room(&room).await,
-                Some(Command::SendRoomMessage { room, body, .. }) => s.send_room_message(&room, &body).await,
+                Some(Command::SendRoomMessage { room, body, reply_to }) => {
+                    s.send_room_message(&room, &body, &reply_to).await;
+                }
                 Some(Command::SetRoomSubject { room, subject }) => s.set_room_subject(&room, &subject).await,
                 Some(Command::RequestRoomConfig { room }) => s.request_room_config(&room).await,
                 Some(Command::SubmitRoomConfig { room, answer }) => s.submit_room_config(&room, answer).await,
@@ -515,6 +536,7 @@ pub(crate) async fn run(
             Some(io) = jingle_rx.recv() => s.jingle_io(io).await,
             _ = tick.tick() => {
                 s.omemo_tick();
+                s.room_catch_tick();
                 s.room_self_ping(keepalive * 5).await;
             }
         }
@@ -928,6 +950,14 @@ impl Session {
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_result(jid, node, payload),
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, None).await,
                 Some(Pending::Mam) => self.mam_result(payload).await,
+                Some(Pending::Displayed) => self.mds_result(payload),
+                Some(Pending::RoomInfo(room)) => self.room_info(room, payload).await,
+                Some(Pending::RoomMembers(room, a)) => self.room_members(room, a, payload).await,
+                Some(Pending::RoomCatch(room)) => self.room_catch_result(room, payload).await,
+                Some(Pending::RoomHistory(request)) => self.room_history_result(
+                    request,
+                    payload.ok_or_else(|| tr!("Pokój przysłał błędną odpowiedź")),
+                ),
                 Some(Pending::Push(enable)) => self.push_result(enable, None),
                 Some(Pending::OmemoList(jid)) => self.omemo_list_result(jid, payload).await,
                 Some(Pending::OmemoBundle(jid, dev)) => {
@@ -1043,6 +1073,13 @@ impl Session {
                 Some(Pending::AdHoc(jid, node)) => self.adhoc_error(jid, node, &error),
                 Some(Pending::SelfPing(room)) => self.self_ping_result(room, Some(&error)).await,
                 Some(Pending::Mam) => self.mam_error(&error).await,
+                Some(Pending::Displayed) => {}
+                Some(Pending::RoomInfo(room)) => self.room_info(room, None).await,
+                Some(Pending::RoomMembers(room, a)) => self.room_members(room, a, None).await,
+                Some(Pending::RoomCatch(room)) => self.room_catch_result(room, None).await,
+                Some(Pending::RoomHistory(request)) => {
+                    self.room_history_result(request, Err(muc::error_text(&error)));
+                }
                 Some(Pending::Push(enable)) => self.push_result(enable, Some(&error)),
                 Some(Pending::OmemoList(jid)) => self.omemo_list_error(jid).await,
                 Some(Pending::OmemoBundle(jid, dev)) => self.omemo_bundle_error(jid, dev).await,
@@ -1216,7 +1253,7 @@ impl Session {
 
     async fn handle_presence(&mut self, p: Presence) {
         self.plugin_extensions(p.from.as_ref(), &p.payloads, true);
-        if self.room_presence_in(&p) {
+        if self.room_presence_in(&p).await {
             return;
         }
         let Some(from) = p.from else { return };
@@ -1341,8 +1378,9 @@ impl Session {
         if self.omemo_message_in(&m).await {
             return;
         }
-        if self.room_message_in(&m)
+        if self.room_message_in(&m).await
             || self.bookmarks_message_in(&m)
+            || self.mds_message_in(&m)
             || self.pep_message_in(&m)
             || self.profile_message_in(&m)
         {
@@ -1411,15 +1449,21 @@ impl Session {
             return;
         };
         (extra.encrypted, extra.untrusted) = opened.marks();
+        let ids = mam::ids_of(&m, &self.me);
+        let read = self.mds_note(&peer, &ids.sid);
         self.emit(Event::Message {
-            from: peer,
+            from: peer.clone(),
             resource,
             body,
             truncated,
             sent: sent_time(&m),
-            ids: mam::ids_of(&m, &self.me),
+            ids,
             extra,
         });
+        // Doręczona z opóźnieniem, a przeczytana już na innym urządzeniu.
+        if read {
+            self.emit(Event::ReadElsewhere { peer });
+        }
     }
 
     /// Potwierdzenie doręczenia (XEP-0184), gdy nadawca o nie prosi: tylko wiadomości z treścią,

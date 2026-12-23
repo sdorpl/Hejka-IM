@@ -33,6 +33,11 @@ pub struct Net {
     /// Konta, którym w bieżącej synchronizacji nie zapisała się wiadomość z archiwum serwera – punkt
     /// synchronizacji zostaje, więc przyjdzie jeszcze raz.
     sync_failed: Mutex<std::collections::BTreeSet<AccountId>>,
+    /// Wiadomości przychodzące dopisane w tej synchronizacji i jeszcze nieprzeczytane (konto Jabbera).
+    missed: Mutex<MissedByChat>,
+    /// Konta, których synchronizacja zaczęła się od zapamiętanego punktu – pierwsza (14 dni wstecz) to
+    /// historia, nie zaległe wiadomości.
+    sync_resumed: Mutex<std::collections::BTreeSet<AccountId>>,
     archive_target: Mutex<Option<(u32, String)>>,
     /// Na czas synchronizacji z archiwum serwera: identyfikatory wiadomości zapisanych w rozmowach
     /// (wczytane raz na rozmówcę, uzupełniane przy każdym zapisie).
@@ -452,9 +457,10 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     Ui::LineChanged { jid, line, .. } if media_ready => Some((jid, line)),
                     _ => None,
                 };
+                // Zaszyfrowaną wiadomość z historii pokoju da się odczytać tylko raz – trafia do archiwum od razu.
                 if let Some((jid, line)) = line
                     && !line.system
-                    && !line.history
+                    && (!line.history || line.encrypted)
                 {
                     let kind = if app.state::<Net>().model().is_room(account, jid) {
                         Kind::Room
@@ -721,6 +727,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
         time,
         ids,
         encrypted,
+        read,
     } = ev
     else {
         return;
@@ -744,18 +751,119 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
             mid: &ids.mid,
             encrypted,
         };
-        if let Err(e) = store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
-            lock(&net.sync_failed).insert(account);
-            archive_error(
-                app,
-                tr!("Nie zapisano wiadomości w archiwum: {error}", error = e),
-            );
+        match store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
+            Ok(added) if !network => {
+                let m = Missed {
+                    resource: resource.clone(),
+                    body: body.clone(),
+                    time,
+                    ids: ids.clone(),
+                    encrypted,
+                };
+                let step = if read || !incoming {
+                    Step::Read
+                } else if added {
+                    Step::New(m)
+                } else {
+                    Step::Known
+                };
+                note_missed(&mut lock(&net.missed), (account, peer.clone()), step);
+            }
+            Ok(_) => {}
+            Err(e) => {
+                lock(&net.sync_failed).insert(account);
+                archive_error(
+                    app,
+                    tr!("Nie zapisano wiadomości w archiwum: {error}", error = e),
+                );
+            }
         }
     });
 }
 
+/// Wiadomość dopisana z archiwum serwera, której użytkownik jeszcze nie widział.
+struct Missed {
+    resource: String,
+    body: String,
+    time: i64,
+    ids: hejka_xmpp::MessageIds,
+    encrypted: bool,
+}
+
+/// Zaległe wiadomości rozmowy.
+#[derive(Default)]
+struct MissedChat {
+    lines: Vec<Missed>,
+    /// Ostatnia wiadomość jest przeczytana w innym programie – licznik rozmowy znika.
+    read: bool,
+}
+
+type MissedByChat = BTreeMap<(AccountId, String), MissedChat>;
+
+/// Najwięcej wierszy z jednej rozmowy pokazywanych jako nieprzeczytane.
+const MAX_MISSED: usize = 200;
+
+/// Kolejna wiadomość z synchronizacji (od najstarszej).
+enum Step {
+    /// Własna odpowiedź albo znacznik z innego urządzenia: wszystko do tego miejsca przeczytane.
+    Read,
+    /// Przychodząca, nowa dla programu.
+    New(Missed),
+    /// Przychodząca, którą program dostał już inną drogą – jej stan zna rozmowa.
+    Known,
+}
+
+fn note_missed(map: &mut MissedByChat, key: (AccountId, String), step: Step) {
+    let c = map.entry(key).or_default();
+    match step {
+        Step::Read => {
+            c.lines.clear();
+            c.read = true;
+        }
+        Step::New(m) => {
+            c.read = false;
+            if c.lines.len() < MAX_MISSED {
+                c.lines.push(m);
+            }
+        }
+        Step::Known => c.read = false,
+    }
+}
+
+/// Po synchronizacji: licznik nieprzeczytanych i lista ostatnich rozmów, a w otwartej karcie – wiersze
+/// (bez dźwięku i otwierania okna).
+fn show_missed(app: &AppHandle, account: AccountId, chats: Vec<(String, MissedChat)>) {
+    let mut ui = Vec::new();
+    {
+        let net = app.state::<Net>();
+        let mut model = net.model();
+        for (peer, chat) in chats {
+            if chat.read {
+                let ev = hejka_xmpp::Event::ReadElsewhere { peer };
+                ui.extend(model.apply(account, ev, now()));
+                continue;
+            }
+            for m in chat.lines {
+                ui.extend(model.missed(
+                    account,
+                    &peer,
+                    m.resource,
+                    m.body,
+                    m.time,
+                    m.ids,
+                    m.encrypted,
+                    now(),
+                ));
+            }
+        }
+    }
+    emit(app, ui);
+    tabs_changed(app);
+    crate::recent::touch(app);
+}
+
 /// Zapis wiadomości z archiwum serwera, jeśli nie ma jej w rozmowie; `synced` – znane identyfikatory
-/// (wczytane raz na rozmówcę).
+/// (wczytane raz na rozmówcę). `true` – dopisana.
 fn store_synced(
     ar: &Archive,
     synced: &mut BTreeMap<(AccountId, String), KnownIds>,
@@ -763,7 +871,7 @@ fn store_synced(
     peer: &str,
     msg: &Message<'_>,
     network: bool,
-) -> Result<(), hejka_core::store::StoreError> {
+) -> Result<bool, hejka_core::store::StoreError> {
     let known = match synced.entry((account, peer.to_owned())) {
         std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
         std::collections::btree_map::Entry::Vacant(e) => e.insert(ar.known_ids(account, peer)?),
@@ -771,7 +879,7 @@ fn store_synced(
     // Sieć wtyczki zna własne wiadomości pod swoimi identyfikatorami (od 0.9.21).
     let own = network && known.take_own(msg);
     if known.has(msg) || own {
-        return Ok(());
+        return Ok(false);
     }
     ar.append(account, peer, *msg)?;
     if network {
@@ -779,7 +887,7 @@ fn store_synced(
     } else {
         known.add(msg);
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Koniec synchronizacji z archiwum serwera: punkt dla następnej (po utrwaleniu wiadomości na dysku;
@@ -800,6 +908,18 @@ fn archive_sync_done(app: &AppHandle, account: AccountId, last: Option<&str>, ok
                 tr!("Nie zapisano stanu archiwum serwera: {error}", error = e),
             );
         }
+        let resumed = lock(&net.sync_resumed).remove(&account);
+        let chats: Vec<(String, MissedChat)> = {
+            let mut missed = lock(&net.missed);
+            let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut *missed)
+                .into_iter()
+                .partition(|((a, _), _)| *a == account);
+            missed.extend(rest);
+            mine.into_iter().map(|((_, p), c)| (p, c)).collect()
+        };
+        if resumed && !chats.is_empty() {
+            show_missed(app, account, chats);
+        }
     });
 }
 
@@ -814,6 +934,12 @@ fn sync_server_archive(app: &AppHandle, account: AccountId) {
     let after = net.archive(&state, |ar| ar.sync_point(account));
     lock(&net.synced).retain(|(a, _), _| *a != account);
     lock(&net.sync_failed).remove(&account);
+    lock(&net.missed).retain(|(a, _), _| *a != account);
+    if after.is_some() {
+        lock(&net.sync_resumed).insert(account);
+    } else {
+        lock(&net.sync_resumed).remove(&account);
+    }
     let _ = net.send(account, Command::SyncArchive { after });
 }
 
@@ -2629,8 +2755,8 @@ pub async fn chat_send(
     }
     // Pokój odsyła wiadomość wszystkim, także nadawcy – wiersz powstaje z tej kopii.
     if net.model().is_room(account, &jid) {
-        // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) – identyfikator wiadomości z sieci;
-        // pokoje XMPP go pomijają.
+        // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) albo w pokoju Jabbera – identyfikator
+        // wiadomości z sieci.
         let reply_to = reply
             .filter(|_| state.chat_settings().replies)
             .and_then(|id| net.model().line(account, &jid, id))
@@ -3052,8 +3178,8 @@ pub struct OlderLines {
     full: bool,
 }
 
-/// Przewinięcie rozmowy albo konferencji sieci wtyczki na samą górę (funkcja `history`, ponad
-/// wzór): strona starszych wiadomości z serwera sieci nad pokazanymi wierszami.
+/// Przewinięcie na samą górę rozmowy albo konferencji sieci wtyczki (funkcja `history`, ponad
+/// wzór) albo pokoju Jabbera z archiwum: strona starszych wiadomości z serwera sieci nad pokazanymi wierszami.
 #[tauri::command]
 pub async fn chat_history_older(
     app: AppHandle,
@@ -3062,9 +3188,15 @@ pub async fn chat_history_older(
 ) -> Result<OlderLines, String> {
     let account = account_id(&app.state::<AppState>(), account)?;
     let jid = peer_jid(&jid)?;
-    if !crate::protocols::features_of(&app, account.0)
-        .is_some_and(|f| f.iter().any(|x| x == "history"))
-    {
+    let has = match crate::protocols::features_of(&app, account.0) {
+        Some(f) => f.iter().any(|x| x == "history"),
+        None => app
+            .state::<Net>()
+            .model()
+            .room_features(account, &jid)
+            .is_some_and(|(_, history, _)| history),
+    };
+    if !has {
         return Err(tr!("Ta sieć nie ma historii na serwerze."));
     }
     let (request, rx) = {
@@ -3201,17 +3333,28 @@ fn network_lacks(app: &AppHandle, account: AccountId, feature: &str) -> Result<(
     }
 }
 
-/// Zmiany wiadomości w pokoju: tylko w konferencji sieci wtyczki z funkcjami `rooms` i `feature`
-/// (od 0.9.6); pokoje XMPP – bez zmian (XEP-0308/0424/0444 w MUC nie są obsłużone).
-fn room_allows(app: &AppHandle, account: AccountId, feature: &str) -> Result<(), String> {
-    match crate::protocols::features_of(app, account.0) {
-        Some(f) if f.iter().any(|x| x == "rooms") && f.iter().any(|x| x == feature) => Ok(()),
-        _ => Err(tr!("W pokojach rozmów to niedostępne")),
-    }
+/// Zmiany wiadomości w pokoju: konferencja sieci wtyczki z funkcjami `rooms` i `feature` (od 0.9.6)
+/// albo pokój Jabbera, który nadaje stałe identyfikatory.
+fn room_allows(
+    app: &AppHandle,
+    account: AccountId,
+    room: &str,
+    feature: &str,
+) -> Result<(), String> {
+    let ok = match crate::protocols::features_of(app, account.0) {
+        Some(f) => f.iter().any(|x| x == "rooms") && f.iter().any(|x| x == feature),
+        None => app
+            .state::<Net>()
+            .model()
+            .room_features(account, room)
+            .is_some_and(|(_, _, changes)| changes),
+    };
+    ok.then_some(())
+        .ok_or_else(|| tr!("Ten pokój tego nie obsługuje"))
 }
 
-/// Własny wiersz do zmiany: wysłany z tego programu, z identyfikatorem; w pokoju – tylko
-/// konferencja sieci wtyczki z funkcją `feature`.
+/// Własny wiersz do zmiany: wysłany z tego programu, z identyfikatorem; w pokoju – gdy ten
+/// obsługuje `feature` ([`room_allows`]).
 fn own_line(
     app: &AppHandle,
     net: &Net,
@@ -3221,7 +3364,7 @@ fn own_line(
     feature: &str,
 ) -> Result<ChatLine, String> {
     if net.model().is_room(account, jid) {
-        room_allows(app, account, feature)?;
+        room_allows(app, account, jid, feature)?;
     }
     net.model()
         .line(account, jid, line)
@@ -3359,7 +3502,7 @@ pub fn chat_react(
         hejka_xmpp::clean_reaction(&reaction).ok_or_else(|| tr!("Nieprawidłowa reakcja"))?;
     let net = app.state::<Net>();
     if net.model().is_room(account, &jid) {
-        room_allows(&app, account, "reactions")?;
+        room_allows(&app, account, &jid, "reactions")?;
     }
     let target = net
         .model()
@@ -3509,6 +3652,29 @@ fn settings_page(page: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missed_messages_stop_at_the_last_read_one() {
+        let mut map = MissedByChat::new();
+        let key = || (AccountId(1), "ola@x".to_owned());
+        let new = |b: &str| {
+            Step::New(Missed {
+                resource: String::new(),
+                body: b.into(),
+                time: 1,
+                ids: Default::default(),
+                encrypted: false,
+            })
+        };
+        note_missed(&mut map, key(), new("a"));
+        note_missed(&mut map, key(), Step::Read);
+        assert!(map[&key()].read && map[&key()].lines.is_empty());
+        // Po własnej odpowiedzi przyszła wiadomość doręczona już inną drogą – licznika nie kasujemy.
+        note_missed(&mut map, key(), Step::Known);
+        assert!(!map[&key()].read && map[&key()].lines.is_empty());
+        note_missed(&mut map, key(), new("b"));
+        assert_eq!(map[&key()].lines[0].body, "b");
+    }
 
     /// Odpowiedź z okna wtyczki trafia do sesji konta jeszcze w trakcie łączenia (logowanie wtyczki
     /// sieci), a zwykłe polecenie – dopiero do połączonego konta; bez sesji – błąd.

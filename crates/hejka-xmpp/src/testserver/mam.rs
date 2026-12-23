@@ -83,12 +83,38 @@ pub(super) fn iq(shared: &Mutex<Shared>, me: &FullJid, iq: &Iq) -> Option<Option
     if !payload.is("query", NS_MAM) || to.as_ref().is_some_and(|t| t.to_bare() != me.to_bare()) {
         return None;
     }
+    let st = lock(shared);
+    let local = me.node().map(|n| n.as_str()).unwrap_or_default();
+    let all = st
+        .archives
+        .get(local)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    Some(answer(&st, me, id, payload, all, None))
+}
+
+/// Strona archiwum `all` konta albo pokoju `room`; `Some` – odpowiedź z błędem.
+pub(super) fn answer(
+    st: &Shared,
+    me: &FullJid,
+    id: &str,
+    payload: &Element,
+    all: &[(String, i64, Message)],
+    room: Option<&BareJid>,
+) -> Option<Element> {
+    let refuse = |c| {
+        let mut e = error_reply(id.to_owned(), me.clone().into(), c);
+        if let Some(r) = room {
+            e.set_attr(
+                tokio_xmpp::minidom::rxml::Namespace::NONE,
+                tokio_xmpp::minidom::rxml::xml_ncname!("from").into(),
+                r.to_string(),
+            );
+        }
+        Some(e)
+    };
     let Ok(query) = Query::try_from(payload.clone()) else {
-        return Some(Some(error_reply(
-            id.clone(),
-            me.clone().into(),
-            DefinedCondition::BadRequest,
-        )));
+        return refuse(DefinedCondition::BadRequest);
     };
     let start = query
         .form
@@ -97,36 +123,30 @@ pub(super) fn iq(shared: &Mutex<Shared>, me: &FullJid, iq: &Iq) -> Option<Option
         .and_then(|f| f.values.first())
         .and_then(|v| v.parse::<DateTime>().ok())
         .map(|d| d.0.timestamp());
-    let (max, after) = match &query.set {
-        Some(set) => (set.max, set.after.clone()),
-        None => (None, None),
+    let (max, after, before) = match &query.set {
+        Some(set) => (set.max, set.after.clone(), set.before.clone()),
+        None => (None, None, None),
     };
     let max = max.unwrap_or(MAX_PAGE).min(MAX_PAGE);
-    let st = lock(shared);
-    let local = me.node().map(|n| n.as_str()).unwrap_or_default();
-    let all: Vec<&(String, i64, Message)> = st
-        .archives
-        .get(local)
-        .map(|a| {
-            a.iter()
-                .filter(|(_, t, _)| start.is_none_or(|s| *t >= s))
-                .collect()
-        })
-        .unwrap_or_default();
-    let from = match &after {
-        None => 0,
-        Some(after) => match all.iter().position(|(i, _, _)| i == after) {
-            Some(p) => p + 1,
-            None => {
-                return Some(Some(error_reply(
-                    id.clone(),
-                    me.clone().into(),
-                    DefinedCondition::ItemNotFound,
-                )));
-            }
+    let all: Vec<&(String, i64, Message)> = all
+        .iter()
+        .filter(|(_, t, _)| start.is_none_or(|s| *t >= s))
+        .collect();
+    let at = |x: &str| all.iter().position(|(i, _, _)| i == x);
+    // `before` – strona kończąca się tuż przed wiadomością (pusty – ostatnia), `after` – od następnej.
+    let (from, to) = match (&after, before.as_deref()) {
+        (_, Some("")) => (all.len().saturating_sub(max), all.len()),
+        (_, Some(b)) => match at(b) {
+            Some(p) => (p.saturating_sub(max), p),
+            None => return refuse(DefinedCondition::ItemNotFound),
         },
+        (Some(a), None) => match at(a) {
+            Some(p) => (p + 1, (p + 1 + max).min(all.len())),
+            None => return refuse(DefinedCondition::ItemNotFound),
+        },
+        (None, None) => (0, max.min(all.len())),
     };
-    let page: Vec<_> = all.iter().skip(from).take(max).collect();
+    let page: Vec<_> = all[from..to].iter().collect();
     let session = st.sessions.get(me)?;
     for (aid, time, m) in &page {
         let result = Result_ {
@@ -146,12 +166,16 @@ pub(super) fn iq(shared: &Mutex<Shared>, me: &FullJid, iq: &Iq) -> Option<Option
             },
         };
         let mut wrapper = Message::new(Some(Jid::from(me.clone())));
-        wrapper.from = Some(Jid::from(me.to_bare()));
+        wrapper.from = Some(Jid::from(room.cloned().unwrap_or_else(|| me.to_bare())));
         wrapper.payloads.push(Element::from(result));
         let _ = session.tx.send(Element::from(wrapper));
     }
     let fin = Fin {
-        complete: from + page.len() >= all.len(),
+        complete: if before.is_some() {
+            from == 0
+        } else {
+            to >= all.len()
+        },
         set: SetResult {
             first: page.first().map(|(i, _, _)| First {
                 index: None,
@@ -163,10 +187,10 @@ pub(super) fn iq(shared: &Mutex<Shared>, me: &FullJid, iq: &Iq) -> Option<Option
     };
     // Wynik zapytania po wiadomościach – tą samą kolejką (jak prawdziwy serwer).
     let _ = session.tx.send(Element::from(Iq::Result {
-        from: None,
+        from: room.map(|r| Jid::from(r.clone())),
         to: Some(me.clone().into()),
-        id: id.clone(),
+        id: id.to_owned(),
         payload: Some(fin.into()),
     }));
-    Some(None)
+    None
 }

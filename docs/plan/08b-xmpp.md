@@ -132,12 +132,13 @@ zasobów (przeniesiony), reszta – własna.
 
 ### C. Wiele urządzeń (ponad AQQ)
 
-- ◐ **Archiwum na serwerze (MAM, XEP-0313) ze stałymi identyfikatorami (XEP-0359):** pobranie brakującej
+- ✅ **Archiwum na serwerze (MAM, XEP-0313) ze stałymi identyfikatorami (XEP-0359):** pobranie brakującej
   historii po zalogowaniu do archiwum lokalnego (bez dubli – po identyfikatorze), historia pokojów z MAM zamiast
   `maxstanzas`. ✅ rozmowy: po połączeniu (archiwum programu włączone) pobranie od punktu ostatniej synchronizacji
   (pierwszy raz – 14 dni), stronami po 100, do 2000; `stanza-id` (tylko nadany przez własny serwer) i `origin-id`
-  w archiwum, dwa razy ta sama wiadomość się nie zapisuje. ☐ historia pokojów z MAM; ☐ pobrane wiadomości jako
-  nieprzeczytane (zależność widoku „Powiadomienia”).
+  w archiwum, dwa razy ta sama wiadomość się nie zapisuje. ✅ (2026-12-23) pokoje z archiwum: po ponownym wejściu
+  brakujące wiadomości z przerwy, a przewinięcie w górę pobiera starsze stronami po 50; pierwsze wejście – jak dotąd
+  ostatnie wiadomości od pokoju. ✅ (2026-12-23) wiadomości pobrane po przerwie są nieprzeczytane.
 - ✅ **Zakładki pokojów na serwerze (XEP-0402, zgodnie wstecz XEP-0048):** ulubione pokoje synchronizowane między
   urządzeniami zamiast tylko lokalnego zapisu. Po połączeniu lista z serwera scalana z ulubionymi (trójstronnie:
   dodane tutaj → na serwer, usunięte na innym urządzeniu → usunięte tutaj), zmiany z innych urządzeń na bieżąco
@@ -150,8 +151,8 @@ zasobów (przeniesiony), reszta – własna.
   (XEP-0461), reakcje (XEP-0444), wycofanie wiadomości (XEP-0424). Każde – z opcją wyłączenia, żeby domyślne
   zachowanie zostało jak w AQQ. Ustawienia → Rozmowy → „Współczesne wiadomości” (domyślnie wszystko wyłączone);
   menu wiadomości (prawy przycisk), strzałka w górę – poprawka, pasek odpowiedzi/poprawki nad polem; poprawka
-  i wycofanie zmieniają też archiwum. Tylko rozmowy z kontaktem (☐ pokoje); własny znacznik z innego urządzenia
-  (XEP-0490) – ☐. Scenariusz zrzutów `wiadomosci`.
+  i wycofanie zmieniają też archiwum. ✅ (2026-12-23) odpowiedzi, poprawki, wycofanie i reakcje także
+  w pokojach, które nadają wiadomościom identyfikatory; ✅ (2026-12-23) przeczytane na innym urządzeniu (XEP-0490). Scenariusz zrzutów `wiadomosci`.
 
 ### E. Bezpieczeństwo (ponad AQQ)
 
@@ -167,7 +168,10 @@ zasobów (przeniesiony), reszta – własna.
   Sprawdzone / Odrzuć / Bez oceny), scenariusz zrzutów `omemo` z rozmówcą `examples/omemo-peer.rs`.
   ✅ (2026-12-23) pliki zaszyfrowane (`aesgcm://`, XEP-0454); domknięcie sesji pustą wiadomością po kluczu
   wstępnym i naprawa zepsutej sesji; kłódka w archiwum programu; opcja szyfrowania domyślnie; usunięcie konta
-  kasuje jego klucze. ☐ Sprawdzenie z prawdziwym Conversations/Gajimem; ☐ OMEMO w pokojach (MUC).
+  kasuje jego klucze. ☐ Sprawdzenie z prawdziwym Conversations/Gajimem; ✅ (2026-12-23) OMEMO w pokojach
+  tylko dla członków, z jawnymi adresami (`session/room_msgs.rs`, `tests/rooms.rs`, scenariusz `omemo-pokoj`).
+  ☐ W jednym przebiegu scenariusza drugi klient nie wszedł do pokoju w 20 s; 29 powtórzeń (15 pod obciążeniem) tego
+  nie odtworzyło, przyczyna nieznana.
   ✖ OMEMO 2 (`urn:xmpp:omemo:2`) – inny protokół sesji niż w libsignal; własnej kryptografii nie piszemy (decyzja
   użytkownika 2026-12-19).
 - ◐ Logowanie: SCRAM z wiązaniem kanału (`-PLUS`), SASL2 + Bind2 (XEP-0388, XEP-0386) i szybkie ponowne logowanie

@@ -22,6 +22,7 @@ use tokio_xmpp::parsers::muc::muc::History;
 use tokio_xmpp::parsers::presence::{Presence, Type as PresenceType};
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, StanzaError};
 
+use super::room_msgs::{Extra, JoinHistory};
 use super::{Pending, Session, availability_of};
 use crate::Event;
 
@@ -38,9 +39,9 @@ const HISTORY: u32 = 20;
 
 /// Pokój, do którego wchodzimy albo weszliśmy.
 pub(super) struct Room {
-    nick: String,
+    pub(super) nick: String,
     password: Option<Secret>,
-    joined: bool,
+    pub(super) joined: bool,
     /// Ostatnio pobrany formularz konfiguracji – odpowiedź sprawdzamy z nim.
     form: Option<Form>,
     /// Liczba uczestników (limit [`MAX_OCCUPANTS`]).
@@ -52,21 +53,23 @@ pub(super) struct Room {
     last_seen: std::time::Instant,
     /// Wysłano ping do własnego adresu w pokoju, czekamy na odpowiedź.
     pinging: bool,
+    /// Wiadomości, historia i członkowie (`room_msgs.rs`).
+    pub(super) extra: Extra,
 }
 
 /// Odczytany element `<x xmlns='…muc#user'>`.
-struct MucUser {
+pub(super) struct MucUser {
     nick: Option<String>,
-    jid: Option<String>,
-    affiliation: Affiliation,
+    pub(super) jid: Option<String>,
+    pub(super) affiliation: Affiliation,
     role: Role,
-    codes: Vec<u16>,
+    pub(super) codes: Vec<u16>,
     /// Pokój zniszczony – powód.
     destroyed: Option<String>,
 }
 
 /// `<x xmlns='…muc#user'>` z tolerancją na brakujące atrybuty.
-fn muc_user(el: &Element) -> Option<MucUser> {
+pub(super) fn muc_user(el: &Element) -> Option<MucUser> {
     if !el.is("x", NS_USER) {
         return None;
     }
@@ -94,7 +97,7 @@ fn muc_user(el: &Element) -> Option<MucUser> {
 }
 
 /// Tekst błędu pokoju dla okna.
-fn error_text(e: &StanzaError) -> String {
+pub(super) fn error_text(e: &StanzaError) -> String {
     let base = match e.defined_condition {
         DefinedCondition::Conflict => tr!("Ten pseudonim jest już zajęty w pokoju"),
         DefinedCondition::NotAuthorized => tr!("Pokój wymaga hasła albo hasło jest nieprawidłowe"),
@@ -116,7 +119,7 @@ fn error_text(e: &StanzaError) -> String {
 }
 
 /// Czas wiadomości z `<delay>` (historia pokoju), w sekundach od 1970.
-fn delay_time(m: &Message) -> Option<i64> {
+pub(super) fn delay_time(m: &Message) -> Option<i64> {
     m.payloads
         .iter()
         .find_map(|p| Delay::try_from(p.clone()).ok())
@@ -306,11 +309,13 @@ impl Session {
             r.joined = false;
             r.occupants = 0;
             r.early.clear();
-            self.send_join(&room, false).await;
+            let history = r.extra.before_rejoin();
+            self.room_catch_end(&room);
+            self.send_join(&room, history).await;
         }
     }
 
-    async fn send_join(&self, room: &BareJid, history: bool) {
+    async fn send_join(&self, room: &BareJid, history: JoinHistory) {
         let Some(r) = self.rooms.get(room) else {
             return;
         };
@@ -321,8 +326,14 @@ impl Session {
         if let Some(pw) = r.password.as_ref().filter(|p| !p.is_empty()) {
             muc = muc.with_password(pw.expose().to_owned());
         }
-        let max = if history { HISTORY } else { 0 };
-        muc = muc.with_history(History::new().with_maxstanzas(max));
+        let history = match history {
+            JoinHistory::Last(n) => Some(History::new().with_maxstanzas(n)),
+            JoinHistory::Since(t) => chrono::DateTime::from_timestamp(t, 0).map(|t| {
+                let t = tokio_xmpp::parsers::date::DateTime(t.fixed_offset());
+                History::new().with_since(t)
+            }),
+        };
+        muc = muc.with_history(history.unwrap_or_else(|| History::new().with_maxstanzas(0)));
         let mut p = Presence::available().with_to(to).with_payload(muc);
         p.show = super::show_of(self.own.0);
         if !self.own.1.is_empty() {
@@ -360,24 +371,32 @@ impl Session {
             early: Vec::new(),
             last_seen: std::time::Instant::now(),
             pinging: false,
+            extra: Extra::default(),
         });
         entry.nick = nick;
         if password.is_some() {
             entry.password = password;
         }
-        self.send_join(&room, history).await;
+        // Możliwości pokoju przed wejściem: serwer odpowie na nie przed historią.
+        self.room_query_info(&room).await;
+        let last = if history { HISTORY } else { 0 };
+        self.send_join(&room, JoinHistory::Last(last)).await;
     }
 
-    /// Po ponownym połączeniu: wejście do pokoi, w których byliśmy (bez historii).
+    /// Po ponownym połączeniu: wejście do pokoi, w których byliśmy, z wiadomościami z czasu przerwy.
     pub(super) async fn rejoin_rooms(&mut self) {
         let rooms: Vec<BareJid> = self.rooms.keys().cloned().collect();
         for room in rooms {
-            if let Some(r) = self.rooms.get_mut(&room) {
-                r.joined = false;
-                r.occupants = 0;
-                r.early.clear();
-            }
-            self.send_join(&room, false).await;
+            self.room_catch_end(&room);
+            let Some(r) = self.rooms.get_mut(&room) else {
+                continue;
+            };
+            r.joined = false;
+            r.occupants = 0;
+            r.early.clear();
+            let history = r.extra.before_rejoin();
+            self.room_query_info(&room).await;
+            self.send_join(&room, history).await;
         }
     }
 
@@ -423,7 +442,7 @@ impl Session {
         Some(room)
     }
 
-    pub(super) async fn send_room_message(&self, room: &str, body: &str) {
+    pub(super) async fn send_room_message(&mut self, room: &str, body: &str, reply_to: &str) {
         let Some(room) = self.joined_room(room) else {
             return;
         };
@@ -434,9 +453,16 @@ impl Session {
         if truncated {
             return self.emit(Event::Error(tr!("Wiadomość jest za długa")));
         }
-        let mut m = Message::new_with_type(MessageType::Groupchat, Some(Jid::from(room)));
-        m.bodies.insert(Lang(String::new()), body);
-        self.send(m).await;
+        if !reply_to.is_empty() && self.extras.replies {
+            let kind = crate::Outgoing::Reply {
+                body,
+                reply_to: reply_to.to_owned(),
+                quote: String::new(),
+            };
+            return self.send_extra(room.as_str(), None, kind).await;
+        }
+        let m = super::room_msgs::groupchat(&room, body);
+        self.room_send(&room, m).await;
     }
 
     pub(super) async fn set_room_subject(&self, room: &str, subject: &str) {
@@ -635,7 +661,7 @@ impl Session {
     }
 
     /// Obecność z pokoju; `false` – to nie jest pokój (zwykła obecność kontaktu).
-    pub(super) fn room_presence_in(&mut self, p: &Presence) -> bool {
+    pub(super) async fn room_presence_in(&mut self, p: &Presence) -> bool {
         let Some(from) = p.from.as_ref() else {
             return false;
         };
@@ -685,6 +711,20 @@ impl Session {
             .then(|| user.as_ref().and_then(|u| u.nick.clone()))
             .flatten();
 
+        // Prawdziwy adres i członkostwo – odbiorcy zaszyfrowanych wiadomości.
+        if let (Some(r), Some(u)) = (self.rooms.get_mut(&room), user.as_ref()) {
+            let jid = r.extra.occupant(
+                &nick,
+                u.jid.as_deref(),
+                u.affiliation,
+                removed,
+                new_nick.as_deref(),
+            );
+            if let Some(j) = jid.filter(|_| !removed && r.joined) {
+                self.omemo_member_seen(&j);
+            }
+        }
+        let mut entered = false;
         if me {
             if removed && new_nick.is_none() {
                 self.rooms.remove(&room);
@@ -717,6 +757,7 @@ impl Session {
                 }
                 if !r.joined && !removed {
                     r.joined = true;
+                    entered = true;
                     let early = std::mem::take(&mut r.early);
                     self.emit(Event::RoomJoined {
                         room: room_s.clone(),
@@ -776,11 +817,15 @@ impl Session {
             return true;
         }
         self.emit(event);
+        if entered {
+            self.room_features_ready(&room).await;
+            self.room_catch_up(&room).await;
+        }
         true
     }
 
     /// Wiadomość z pokoju albo zaproszenie; `false` – zwykła wiadomość.
-    pub(super) fn room_message_in(&mut self, m: &Message) -> bool {
+    pub(super) async fn room_message_in(&mut self, m: &Message) -> bool {
         let Some(from) = m.from.as_ref() else {
             return false;
         };
@@ -810,34 +855,7 @@ impl Session {
                 true
             }
             MessageType::Groupchat => {
-                let nick = from
-                    .resource()
-                    .map(|r| contact::clean_text(r.as_str(), room::MAX_NICK))
-                    .unwrap_or_default();
-                if let Some((_, body)) = m.get_best_body(vec!["pl", ""]) {
-                    let (body, truncated) = contact::clean_message(body);
-                    if !body.trim().is_empty() {
-                        self.emit(Event::RoomMessage {
-                            room: room_s,
-                            nick,
-                            body,
-                            time: delay_time(m),
-                            truncated,
-                            ids: crate::MessageIds::default(),
-                            extra: crate::MessageExtra::default(),
-                        });
-                    }
-                } else if let Some((_, subject)) = m.get_best_subject(vec!["pl", ""]) {
-                    let subject = contact::clean_status(subject)
-                        .chars()
-                        .take(MAX_SUBJECT)
-                        .collect();
-                    self.emit(Event::RoomSubject {
-                        room: room_s,
-                        nick,
-                        subject,
-                    });
-                }
+                self.groupchat_in(room, m.clone()).await;
                 true
             }
             // Wiadomość prywatna od uczestnika – rozmowa z pełnym adresem „pokój/pseudonim”.

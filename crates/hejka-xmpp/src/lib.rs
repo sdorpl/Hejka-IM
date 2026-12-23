@@ -212,7 +212,8 @@ pub enum Command {
     /// Prośba o uwagę rozmówcy (XEP-0224; jak wzór – wiadomość `chat` bez treści).
     SendAttention { to: String },
     /// Użytkownik przeczytał rozmowę z `jid` (kontakt albo pokój). XMPP wysyła znacznik
-    /// „przeczytane” osobno (`SendExtra`), więc sesja XMPP to pomija; sieci wtyczek dostają
+    /// „przeczytane” rozmówcy osobno (`SendExtra`), a tutaj daje znać własnym urządzeniom (XEP-0490,
+    /// tylko z [`Extras::markers`]); sieci wtyczek dostają
     /// zdarzenie `chat-read` / `room-read` (np. GG potwierdza serwerowi przeczytanie).
     MarkRead { jid: String },
     /// Własny słuchany utwór w PEP (XEP-0118); `None` – koniec słuchania (pusty `<tune/>`).
@@ -271,7 +272,7 @@ pub enum Command {
     SyncArchive { after: Option<String> },
     /// Starsze wiadomości rozmowy albo konferencji sieci wtyczki (funkcja `history`, przewijanie
     /// w górę): przed wiadomością `before` (`None` – najnowsze). Odpowiedź –
-    /// [`Event::HistoryPage`] z tym samym `request`. Połączenie XMPP go nie zna (pomija).
+    /// [`Event::HistoryPage`] z tym samym `request`. Połączenie XMPP odpowiada tylko dla pokojów z archiwum.
     RequestHistory {
         request: u32,
         jid: String,
@@ -309,9 +310,8 @@ pub enum Command {
     },
     /// Wyjście z pokoju.
     LeaveRoom { room: String },
-    /// Wiadomość do wszystkich w pokoju.
     /// Wiadomość do pokoju; `reply_to` – identyfikator wiadomości, na którą to odpowiedź (konferencja
-    /// sieci wtyczki z `replies`, od 0.9.14; pusty – zwykła wiadomość, pokoje XMPP go pomijają).
+    /// sieci wtyczki z `replies`, od 0.9.14, albo pokój XMPP; pusty – zwykła wiadomość).
     SendRoomMessage {
         room: String,
         body: String,
@@ -547,6 +547,8 @@ pub struct MessageExtra {
     /// znaczniki wierszy ([`hejka_core::media::MediaMark`]) albo napisy zamiast plików. Program
     /// stawia je pod wiadomością, od tego samego nadawcy i z jej czasem.
     pub media: Vec<String>,
+    /// Wiadomość pokoju z czasu przerwy w połączeniu: ma czas z serwera, ale jest nowa, nie z historii.
+    pub missed: bool,
     /// Wiadomość odszyfrowana OMEMO.
     pub encrypted: bool,
     /// Zaszyfrowana z urządzenia, któremu nie ufamy (odrzuconego albo niesprawdzonego, gdy
@@ -573,6 +575,8 @@ impl fmt::Debug for OmemoBlob {
 /// Urządzenie OMEMO adresu ([`Event::OmemoDevices`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct OmemoDevice {
+    /// Adres, do którego należy urządzenie (w pokoju – członek).
+    pub owner: String,
     pub device: u32,
     /// Odcisk klucza; pusty – klucza jeszcze nie pobrano.
     pub fingerprint: String,
@@ -900,6 +904,8 @@ pub enum Event {
         ids: MessageIds,
         /// Szyfrowana OMEMO, z zaufanego urządzenia.
         encrypted: bool,
+        /// Ta i wcześniejsze wiadomości rozmowy są już przeczytane na innym urządzeniu (XEP-0490).
+        read: bool,
     },
     /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
     /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.
@@ -980,6 +986,16 @@ pub enum Event {
         room: String,
         nick: String,
         text: String,
+    },
+    /// Możliwości pokoju XMPP, w którym jesteśmy – po wejściu i po zmianie jego ustawień.
+    RoomFeatures {
+        room: String,
+        /// Można szyfrować OMEMO (pokój nieanonimowy i tylko dla członków).
+        omemo: bool,
+        /// Ma archiwum na serwerze ([`Command::RequestHistory`]).
+        history: bool,
+        /// Nadaje stałe identyfikatory: odpowiedzi, poprawki, wycofania i reakcje.
+        changes: bool,
     },
     /// Wiadomość w pokoju; `nick` pusty – od samego pokoju; `time` – z serwera (historia).
     RoomMessage {

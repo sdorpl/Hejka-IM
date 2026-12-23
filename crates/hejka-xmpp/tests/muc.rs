@@ -196,7 +196,10 @@ async fn create_configure_talk_and_destroy() {
             body: "Cześć wszystkim".into(),
             time: None,
             truncated: false,
-            ids: Default::default(),
+            ids: hejka_xmpp::MessageIds {
+                sid: "pok-1".into(),
+                mid: "pok-1".into(),
+            },
             extra: Default::default()
         }
     );

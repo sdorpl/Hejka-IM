@@ -270,6 +270,11 @@ pub struct RoomState {
     /// można pisać. Okno wyłącza pole pisania, wysyłka jest odrzucana.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub readonly: Option<String>,
+    /// Pokój Jabbera: można szyfrować OMEMO, ma archiwum na serwerze, nadaje stałe identyfikatory
+    /// (odpowiedzi, poprawki, wycofania, reakcje) – [`Event::RoomFeatures`].
+    pub omemo: bool,
+    pub history: bool,
+    pub changes: bool,
 }
 
 /// Ile sekund po własnym wejściu obecności uczestników to lista obecnych, nie wejścia.
@@ -544,6 +549,12 @@ impl Model {
     pub fn room_mut(&mut self, account: AccountId, room: &str) -> Option<&mut RoomState> {
         let i = self.chat_index(account, room)?;
         self.chats[i].room.as_mut()
+    }
+
+    /// Możliwości pokoju Jabbera: (szyfrowanie OMEMO, archiwum na serwerze, zmiany wiadomości).
+    pub fn room_features(&self, account: AccountId, room: &str) -> Option<(bool, bool, bool)> {
+        let r = self.chats[self.chat_index(account, room)?].room.as_ref()?;
+        Some((r.omemo, r.history, r.changes))
     }
 
     /// Adres uczestnika `nick` pokoju `room` (konferencja sieci wtyczki – login@domena).
@@ -1259,6 +1270,50 @@ impl Model {
             chat.first_unread = 0;
         }
         (line, !was_open)
+    }
+
+    /// Wiadomość z czasu bez połączenia, dopisana już do archiwum: w otwartej karcie – wiersz, bez karty –
+    /// sam licznik (treść wczyta się z archiwum przy otwarciu).
+    #[allow(clippy::too_many_arguments)]
+    pub fn missed(
+        &mut self,
+        account: AccountId,
+        peer: &str,
+        resource: String,
+        body: String,
+        time: i64,
+        ids: hejka_xmpp::MessageIds,
+        encrypted: bool,
+        now: i64,
+    ) -> Vec<Ui> {
+        if self.chat_index(account, peer).is_none() {
+            let kind = self.recent_kind(account, peer);
+            self.note_recent(
+                account,
+                peer,
+                kind,
+                time,
+                false,
+                &body,
+                &resource,
+                Bump::Count,
+            );
+            return Vec::new();
+        }
+        let ev = Event::Message {
+            from: peer.to_owned(),
+            resource,
+            body,
+            truncated: false,
+            sent: Some(time),
+            ids,
+            extra: hejka_xmpp::MessageExtra {
+                encrypted,
+                silent: true,
+                ..Default::default()
+            },
+        };
+        self.apply(account, ev, now)
     }
 
     /// Wstawia na początek pustej rozmowy wiersze z archiwum `(czas, przychodzący, treść)`.
@@ -2152,6 +2207,8 @@ impl Model {
                 // Zaległy obrazek bez treści – tylko do obejrzenia, bez otwierania okna.
                 let old_file = time.is_some() && MediaMark::parse(&body).is_some();
                 let silent = extra.silent || old_file;
+                // Z czasu przerwy w połączeniu: nowa mimo czasu z serwera, ale bez serii dźwięków.
+                let fresh = time.is_none() || extra.missed;
                 // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) – cytat z autorem.
                 let reply = (!extra.reply_to.is_empty())
                     .then(|| self.quote(account, &room, &extra.reply_to));
@@ -2163,10 +2220,12 @@ impl Model {
                         incoming: !own,
                         body,
                         resource: nick,
-                        history: time.is_some(),
+                        history: !fresh,
                         system: false,
                         ids,
-                        silent,
+                        silent: silent || extra.missed,
+                        encrypted: extra.encrypted,
+                        untrusted: extra.untrusted,
                         styles: extra.styles,
                         reply,
                         ..Default::default()
@@ -2177,7 +2236,7 @@ impl Model {
                     .as_ref()
                     .map(|r| r.nick.clone())
                     .unwrap_or_default();
-                if time.is_none() {
+                if fresh {
                     let body = hejka_core::format::hidden(&line.body, &line.styles);
                     let sender = line.resource.clone();
                     if own {
@@ -2306,6 +2365,21 @@ impl Model {
                         room,
                     });
                 }
+            }
+            Event::RoomFeatures {
+                room,
+                omemo,
+                history,
+                changes,
+            } => {
+                let Some(state) = self.room_mut(account, &room) else {
+                    return ui;
+                };
+                (state.omemo, state.history, state.changes) = (omemo, history, changes);
+                ui.push(Ui::RoomChanged {
+                    account: account.0,
+                    room,
+                });
             }
             Event::RoomConfig { room, form } => ui.push(Ui::RoomConfig {
                 account: account.0,
@@ -3264,6 +3338,39 @@ mod tests {
                 2,
             );
         }
+        // Pokój Jabbera zgłasza możliwości; wiadomość z czasu przerwy jest nowa mimo czasu z serwera.
+        m.apply(
+            A,
+            Event::RoomFeatures {
+                room: room.into(),
+                omemo: true,
+                history: false,
+                changes: true,
+            },
+            2,
+        );
+        assert_eq!(m.room_features(A, room), Some((true, false, true)));
+        m.apply(
+            A,
+            Event::RoomMessage {
+                room: room.into(),
+                nick: "Ola".into(),
+                body: "Jan: zaległa".into(),
+                time: Some(2),
+                truncated: false,
+                ids: Default::default(),
+                extra: hejka_xmpp::MessageExtra {
+                    missed: true,
+                    encrypted: true,
+                    ..Default::default()
+                },
+            },
+            3,
+        );
+        let l = m.chats[0].lines.pop_back().unwrap();
+        assert!(!l.history && l.silent && l.encrypted && l.time == 2);
+        assert_eq!(m.chats[0].unread, 1);
+        m.mark_read_everywhere(A, room);
         // Historia z serwera: przyciemniona, bez nieprzeczytanych; własna wiadomość – wychodząca.
         m.apply(
             A,

@@ -40,6 +40,8 @@ const FALLBACK: &str = "Ta wiadomość jest zaszyfrowana OMEMO – Twój program
 /// Najwięcej wiadomości czekających na klucze i najdłuższe czekanie.
 const MAX_QUEUE: usize = 64;
 const QUEUE_TIMEOUT: Duration = Duration::from_secs(30);
+/// Pytania o klucze idą, dopóki sesja czeka na mniej odpowiedzi (jej limit to 256 zapytań).
+const MAX_ASKED: usize = 128;
 /// Najwięcej rozmówców z włączonym szyfrowaniem.
 const MAX_PEERS: usize = 4096;
 
@@ -196,6 +198,13 @@ pub(super) fn encrypted_of(m: &Message) -> Option<Encrypted> {
     })
 }
 
+/// Odszyfrowana treść (albo komunikat) w miejsce zaszyfrowanej.
+pub(super) fn set_body(m: &mut Message, text: String) {
+    m.bodies.clear();
+    m.bodies.insert(Lang(String::new()), text);
+    m.payloads.retain(|p| !p.is("encrypted", NS));
+}
+
 fn encrypted_element(e: Encrypted) -> Element {
     x::Encrypted {
         header: x::Header {
@@ -264,6 +273,31 @@ impl State {
 
     pub(super) fn enabled_for(&self, jid: &BareJid) -> bool {
         self.peers.contains(jid)
+    }
+
+    pub(super) fn is_mine(&self, device: u32) -> bool {
+        self.dev.device_id() == device
+    }
+
+    /// Jedyny z `members`, który ma urządzenie `device`.
+    pub(super) fn owner_of(&self, device: u32, members: &HashSet<BareJid>) -> Option<BareJid> {
+        let mut found = members
+            .iter()
+            .filter(|j| self.lists.get(*j).is_some_and(|l| l.contains(&device)));
+        found.next().filter(|_| found.next().is_none()).cloned()
+    }
+
+    /// Wiadomość z urządzenia `device`: nieznane na liście – lista jest nieaktualna, następna wiadomość
+    /// pobierze nową (o zmianach list osób spoza kontaktów serwer nie powiadamia).
+    pub(super) fn seen_device(&mut self, jid: &BareJid, device: u32) {
+        if self.lists.get(jid).is_some_and(|l| !l.contains(&device)) {
+            self.forget_list(jid);
+        }
+    }
+
+    fn forget_list(&mut self, jid: &BareJid) {
+        self.lists.remove(jid);
+        self.asked_lists.remove(jid);
     }
 }
 
@@ -435,16 +469,35 @@ impl Session {
         self.omemo_progress().await;
     }
 
+    /// Adresy, dla których szyfrujemy wiadomość do `peer` (poza własnym): rozmówca albo członkowie
+    /// pokoju. `None` – listy członków jeszcze nie przyszły.
+    fn omemo_recipients(&self, peer: &BareJid) -> Option<Vec<BareJid>> {
+        match self.rooms.get(peer) {
+            Some(r) => r.extra.recipients(&self.me),
+            None => Some(vec![peer.clone()]),
+        }
+    }
+
+    /// Osoba weszła do pokoju: o zmianach jej listy urządzeń serwer nie powiadamia, jeśli nie jest
+    /// kontaktem – przed następną wiadomością pobieramy ją od nowa.
+    pub(super) fn omemo_member_seen(&mut self, jid: &BareJid) {
+        if *jid != self.me && !self.omemo.peers.contains(jid) {
+            self.omemo.forget_list(jid);
+        }
+    }
+
     /// Urządzenia, dla których szyfrujemy wiadomość do `peer`: jego (bez odrzuconych) i własne
     /// inne. `None` – brak jeszcze którejś listy.
     fn omemo_targets(&self, peer: &BareJid) -> Option<Vec<(BareJid, u32)>> {
         let o = &self.omemo;
-        let theirs = o.lists.get(peer)?;
+        let people = self.omemo_recipients(peer)?;
         let own = o.lists.get(&self.me)?;
         let mine = o.dev.device_id();
         let mut out = Vec::new();
-        for d in theirs {
-            out.push((peer.clone(), *d));
+        for p in people {
+            for d in o.lists.get(&p)? {
+                out.push((p.clone(), *d));
+            }
         }
         if *peer != self.me {
             for d in own.iter().filter(|d| **d != mine) {
@@ -459,18 +512,17 @@ impl Session {
     }
 
     /// Kolejka: dopytuje o brakujące listy i pakiety, wysyła gotowe wiadomości.
-    async fn omemo_progress(&mut self) {
+    pub(super) async fn omemo_progress(&mut self) {
         let mut lists = Vec::new();
         let mut bundles = Vec::new();
         let mut ready = Vec::new();
         let mut waiting = VecDeque::new();
         while let Some(q) = self.omemo.queue.pop_front() {
             let Some(targets) = self.omemo_targets(&q.peer) else {
-                for j in [&q.peer, &self.me] {
-                    if !self.omemo.lists.contains_key(j) {
-                        lists.push(j.clone());
-                    }
-                }
+                let mut people = self.omemo_recipients(&q.peer).unwrap_or_default();
+                people.push(self.me.clone());
+                people.retain(|j| !self.omemo.lists.contains_key(j));
+                lists.append(&mut people);
                 waiting.push_back(q);
                 continue;
             };
@@ -489,11 +541,16 @@ impl Session {
             }
         }
         self.omemo.queue = waiting;
+        // Duży pokój to setki pytań: reszta idzie po odpowiedziach (każda woła tę funkcję).
         for j in lists {
-            self.omemo_fetch_list(&j).await;
+            if self.pending.len() < MAX_ASKED {
+                self.omemo_fetch_list(&j).await;
+            }
         }
         for (j, d) in bundles {
-            self.omemo_fetch_bundle(&j, d).await;
+            if self.pending.len() < MAX_ASKED {
+                self.omemo_fetch_bundle(&j, d).await;
+            }
         }
         for q in ready {
             match q.msg {
@@ -513,8 +570,31 @@ impl Session {
             .filter(|(j, d)| self.omemo.dev.has_session(j.as_str(), *d))
             .map(|(j, d)| (j.to_string(), d))
             .collect();
-        if !targets.iter().any(|(j, _)| *j == peer.as_str()) {
-            let why = if self.omemo.lists.get(&peer).is_none_or(|l| l.is_empty()) {
+        let room = self.rooms.contains_key(&peer);
+        if let Some(r) = self.rooms.get(&peer) {
+            // Ustawienia pokoju mogły się zmienić, odkąd włączono szyfrowanie.
+            let why = if !r.extra.omemo() {
+                Some(tr!(
+                    "pokój nie jest już nieanonimowy i tylko dla członków, więc nie wiadomo, dla kogo szyfrować"
+                ))
+            } else if r.extra.too_many() {
+                Some(tr!("pokój ma za dużo członków"))
+            } else {
+                None
+            };
+            if let Some(why) = why {
+                return self.emit(Event::Error(tr!(
+                    "Wiadomość do {jid} nie została wysłana: {reason}. Wyłącz szyfrowanie OMEMO, \
+                     aby wysłać ją bez szyfrowania.",
+                    jid = peer,
+                    reason = why
+                )));
+            }
+        }
+        if !targets.iter().any(|(j, _)| *j != self.me.as_str()) {
+            let why = if room {
+                tr!("nikt inny w pokoju nie ma zaufanych kluczy OMEMO")
+            } else if self.omemo.lists.get(&peer).is_none_or(|l| l.is_empty()) {
                 tr!("rozmówca nie ma OMEMO albo nie udostępnia kluczy")
             } else {
                 tr!("brak zaufanego urządzenia rozmówcy z kluczami")
@@ -557,7 +637,18 @@ impl Session {
         );
         msg.payloads
             .push(Element::builder("store", NS_HINTS).build());
-        self.send_tracked_raw(msg).await;
+        if room {
+            self.send(msg).await;
+            let without: Vec<BareJid> = self
+                .omemo_recipients(&peer)
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|p| !targets.iter().any(|(j, _)| j == p.as_str()))
+                .collect();
+            self.room_omemo_warn(&peer, &without);
+        } else {
+            self.send_tracked_raw(msg).await;
+        }
         self.omemo_flush().await;
     }
 
@@ -650,7 +741,13 @@ impl Session {
     /// Czy wolno odpowiadać adresowi samemu z siebie (jak przy potwierdzeniach doręczenia): obcy
     /// nie dowie się w ten sposób, że konto jest połączone.
     fn omemo_may_answer(&self, jid: &BareJid) -> bool {
-        *jid == self.me || self.subscribers.contains(jid) || self.omemo.peers.contains(jid)
+        *jid == self.me
+            || self.subscribers.contains(jid)
+            || self.omemo.peers.contains(jid)
+            || self
+                .rooms
+                .iter()
+                .any(|(room, r)| self.omemo.peers.contains(room) && r.extra.has_member(jid))
     }
 
     /// Nowa lista rozmówców z szyfrowaniem; nowym od razu pobieramy listy urządzeń.
@@ -668,7 +765,9 @@ impl Session {
         self.omemo.peers = peers;
         if self.online {
             for p in new {
-                self.omemo_fetch_list(&p).await;
+                if !self.rooms.contains_key(&p) {
+                    self.omemo_fetch_list(&p).await;
+                }
             }
         }
     }
@@ -682,8 +781,13 @@ impl Session {
             return self.omemo_emit_devices(&peer);
         }
         // Świeża lista z serwera.
-        self.omemo.asked_lists.remove(&peer);
-        self.omemo.lists.remove(&peer);
+        let room = self.rooms.contains_key(&peer);
+        for j in self.omemo_recipients(&peer).unwrap_or_default() {
+            self.omemo.forget_list(&j);
+        }
+        if peer == self.me {
+            self.omemo.forget_list(&peer);
+        }
         if self.omemo.queue.len() < MAX_QUEUE {
             self.omemo.queue.push_back(Queued {
                 peer: peer.clone(),
@@ -691,7 +795,11 @@ impl Session {
                 since: Instant::now(),
             });
         }
-        self.omemo_fetch_list(&peer).await;
+        if room {
+            self.omemo_progress().await;
+        } else {
+            self.omemo_fetch_list(&peer).await;
+        }
     }
 
     pub(super) fn omemo_trust(&mut self, jid: &str, device: u32, trust: OmemoTrust) {
@@ -706,6 +814,23 @@ impl Session {
     }
 
     fn omemo_emit_devices(&self, peer: &BareJid) {
+        let devices = match self.rooms.get(peer) {
+            Some(r) => r
+                .extra
+                .recipients(&self.me)
+                .unwrap_or_default()
+                .iter()
+                .flat_map(|j| self.omemo_devices_of(j))
+                .collect(),
+            None => self.omemo_devices_of(peer),
+        };
+        self.emit(Event::OmemoDevices {
+            jid: peer.to_string(),
+            devices,
+        });
+    }
+
+    fn omemo_devices_of(&self, peer: &BareJid) -> Vec<OmemoDevice> {
         let o = &self.omemo;
         let active = o.lists.get(peer).cloned().unwrap_or_default();
         let mine = o.dev.device_id();
@@ -715,6 +840,7 @@ impl Session {
             .devices(peer.as_str())
             .into_iter()
             .map(|d| OmemoDevice {
+                owner: peer.to_string(),
                 device: d.device,
                 fingerprint: d.fingerprint,
                 trust: d.trust,
@@ -727,6 +853,7 @@ impl Session {
         for d in &active {
             if !devices.iter().any(|x| x.device == *d) && !(own && *d == mine) {
                 devices.push(OmemoDevice {
+                    owner: peer.to_string(),
                     device: *d,
                     fingerprint: String::new(),
                     trust: OmemoTrust::Undecided,
@@ -740,6 +867,7 @@ impl Session {
             devices.insert(
                 0,
                 OmemoDevice {
+                    owner: peer.to_string(),
                     device: mine,
                     fingerprint: o.dev.fingerprint(),
                     trust: OmemoTrust::Verified,
@@ -749,10 +877,7 @@ impl Session {
                 },
             );
         }
-        self.emit(Event::OmemoDevices {
-            jid: peer.to_string(),
-            devices,
-        });
+        devices
     }
 
     /// Powiadomienie PEP o liście urządzeń; `true` – obsłużone.
@@ -799,11 +924,6 @@ impl Session {
         if !m.payloads.iter().any(|p| p.is("encrypted", NS)) {
             return Opened::Plain;
         }
-        let set_body = |m: &mut Message, text: String| {
-            m.bodies.clear();
-            m.bodies.insert(Lang(String::new()), text);
-            m.payloads.retain(|p| !p.is("encrypted", NS));
-        };
         let Some(enc) = encrypted_of(m) else {
             set_body(m, tr!("🔒 Uszkodzona wiadomość OMEMO"));
             return Opened::Failed;

@@ -16,14 +16,15 @@ function rows(jid, list, empty) {
   const { html, repeat, classMap } = Lit;
   if (list === null) return html`<li class="empty">${tr("Pobieranie…")}</li>`;
   if (!list.length) return html`<li class="empty">${empty}</li>`;
-  return repeat(list, (d) => d.device, (d) => {
+  return repeat(list, (d) => `${d.owner}|${d.device}`, (d) => {
     const status = d.own ? tr("To urządzenie")
       : !d.fingerprint ? tr("Klucze niedostępne")
       : `${TRUST[d.trust] || d.trust}${d.trusted ? "" : ` ${tr("– nie dostaje wiadomości")}`}`;
     const btn = (value, label) => html`<button type="button" class=${classMap({ button: true, on: d.trust === value })}
-      ?disabled=${d.trust === value} @click=${() => trust(jid, d.device, value)}>${label}</button>`;
+      ?disabled=${d.trust === value} @click=${() => trust(d.owner || jid, d.device, value)}>${label}</button>`;
+    const owner = view.target.room && !d.own ? html`<b class="omemo-owner">${d.owner}</b>` : "";
     return html`<li class=${classMap({ verified: d.trust === "verified" && !d.own, untrusted: d.trust === "untrusted" })}>
-      <span class="omemo-fp">${d.fingerprint || "—"}</span>
+      ${owner}<span class="omemo-fp">${d.fingerprint || "—"}</span>
       <span class="omemo-meta">${tr("Urządzenie {device} · {status}", { device: d.device, status })}${d.active ? "" : ` ${tr("· nie ma go już na liście")}`}</span>
       ${d.own || !d.fingerprint ? "" : html`${btn("verified", tr("Sprawdzone"))}${btn("untrusted", tr("Odrzuć"))}${btn("undecided", tr("Bez oceny"))}`}
     </li>`;
@@ -33,7 +34,7 @@ function rows(jid, list, empty) {
 function render() {
   const t = view.target;
   if (!t) return;
-  Lit.render(rows(t.jid, view.peer, tr("Rozmówca nie ma OMEMO albo nie udostępnia kluczy.")), $("#peer"));
+  Lit.render(rows(t.jid, view.peer, t.room ? tr("Nikt inny w pokoju nie ma OMEMO albo nie udostępnia kluczy.") : tr("Rozmówca nie ma OMEMO albo nie udostępnia kluczy.")), $("#peer"));
   Lit.render(rows(t.own, view.own, tr("Brak danych.")), $("#own"));
 }
 
@@ -65,6 +66,10 @@ listen("omemo-devices", ({ account, jid, devices }) => {
   const t = view.target;
   if (!t || account !== t.account) return;
   if (jid === t.jid) view.peer = devices;
+  // Zmiana zaufania do urządzenia członka pokoju wraca pod jego adresem.
+  else if (t.room && view.peer && view.peer.some((d) => d.owner === jid)) {
+    view.peer = view.peer.flatMap((d, i, all) => d.owner !== jid ? [d] : all.findIndex((x) => x.owner === jid) === i ? devices : []);
+  }
   if (jid === t.own) view.own = devices;
   render();
 });

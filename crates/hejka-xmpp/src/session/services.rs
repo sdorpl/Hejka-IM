@@ -219,6 +219,7 @@ pub(crate) const FEATURES: &[&str] = &[
     "http://jabber.org/protocol/caps",
     "urn:xmpp:avatar:metadata+notify",
     "urn:xmpp:bookmarks:1+notify",
+    "urn:xmpp:mds:displayed:0+notify",
     "http://jabber.org/protocol/nick",
     "http://jabber.org/protocol/nick+notify",
     "http://jabber.org/protocol/tune+notify",
