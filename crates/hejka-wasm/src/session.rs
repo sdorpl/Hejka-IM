@@ -185,6 +185,18 @@ pub trait PluginHost: Send + Sync {
         let _ = (from, name, data);
         Err("pliki niedostępne".into())
     }
+    /// Plik z odnośnika `media`, który program już ma (`key` – skrót SHA-1 adresu): nazwa kopii
+    /// ([`hejka_core::media::ChatMedia::from_name`]).
+    fn media_file(&self, key: &str) -> Option<String> {
+        let _ = key;
+        None
+    }
+    /// Zapis pliku pobranego z odnośnika `media` konferencji albo historii; program rozpoznaje
+    /// rodzaj po zawartości, wynik – nazwa kopii; inny plik – `Err`.
+    fn keep_media(&self, key: &str, name: &str, data: &[u8]) -> Result<String, String> {
+        let _ = (key, name, data);
+        Err("pliki niedostępne".into())
+    }
     /// Plik od kontaktu `from` (API 3, `files`) – program pyta użytkownika i odpowiada poleceniem
     /// [`Command::Plugin`] `file-answer`. Nazwa oczyszczona, rozmiar w limicie.
     fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
@@ -520,6 +532,8 @@ struct Session {
     suggest_pending: Option<u32>,
     /// Emoji, o których obrazki program poprosił (`emoji-get`, od 0.9.23).
     emoji_pending: std::collections::HashSet<String>,
+    /// Obrazki i nagrania z odnośników konferencji i historii (`media`, od 0.9.24).
+    media: media::Media,
     /// Otwarte widoki wtyczki (`view-open`, od 0.9.8) – identyfikator → sprawdzona treść.
     views: views::ViewSet,
     /// Okno pliku czeka na użytkownika.
@@ -604,6 +618,7 @@ async fn run(
         file_grant: None,
         suggest_pending: None,
         emoji_pending: Default::default(),
+        media: Default::default(),
         views,
         user_file: None,
         gesture: None,
@@ -1295,6 +1310,10 @@ impl Session {
                     None => return,
                 }
             }
+            // Obrazek konferencji albo historii widoczny w oknie rozmowy (od 0.9.24).
+            Command::Plugin { name, data } if self.v3() && name == "media-load" => {
+                return self.media_request(&data);
+            }
             Command::Plugin { name, data } if self.v3() && name == "suggest" => {
                 match self.suggest_request(&data) {
                     Some(ev) => ev,
@@ -1771,7 +1790,7 @@ impl Session {
                 let (body, truncated) = clean_message(body);
                 // API 3: obrazki w wiadomości (`images`); od 0.9.11 w wiadomości od rozmówcy także
                 // obrazki doładowywane (`images_wait`, potem akcja `message-images`).
-                let clean = body;
+                let clean = hejka_core::media::plain_media_mark(&body).into_owned();
                 let own = self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true);
                 let body = self.with_images_wait(args, &emoji::listed(args, &clean)?, !own)?;
                 if body.trim().is_empty() {
@@ -2429,6 +2448,8 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "http_max": cfg.limits.http,
             // Od 0.9.24: rodzaje zakresów `styles` ponad pierwszy zestaw (pogrubienie … kolor).
             "styles": hejka_core::format::MORE_STYLES,
+            // Od 0.9.24: akcje, w których program czyta `media` (sieć z funkcją `files`).
+            "media": ["message", "room-message", "history-page"],
         },
     })
 }

@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use hejka_core::account::AccountId;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
 use hejka_core::events::{EventKind, EventKinds, Events};
+use hejka_core::media::MediaMark;
 use hejka_core::recent::{Bump, Note, Recent, RecentKind};
 use hejka_core::room::{Form, Occupant};
 use hejka_core::roster::{NowPlaying, RosterModel};
@@ -160,6 +161,65 @@ impl From<OldLine> for ChatLine {
 /// Najstarszy wiersz i strona historii: wiadomość bez znanego identyfikatora sieci to ta sama, gdy ma
 /// ten sam kierunek, nadawcę i treść, a czas różni się najwyżej o tyle sekund (zegary sieci i programu).
 const SAME_LINE_WINDOW: i64 = 120;
+/// Jak [`SAME_LINE_WINDOW`] dla własnego obrazka bez treści: samego obrazka nie ma z czym porównać,
+/// więc okno jest krótkie, żeby nie zgubić drugiego wysłanego zaraz po nim.
+const SAME_IMAGE_WINDOW: i64 = 10;
+
+/// Wiersz z samym obrazkiem albo nagraniem: znacznik pliku albo obrazki `{image:…}`.
+fn picture_line(body: &str) -> bool {
+    let image = |part: &str| {
+        part.trim_start()
+            .strip_prefix("{image:")
+            .is_some_and(hejka_core::media::is_chat_image_name)
+    };
+    let body = body.trim();
+    MediaMark::parse(body).is_some()
+        || body
+            .strip_suffix('}')
+            .is_some_and(|b| b.split('}').all(image))
+}
+
+/// Wiersze pozycji strony historii: wiadomość i pod nią jej pliki.
+fn page_lines(l: hejka_xmpp::HistoryLine) -> Vec<ChatLine> {
+    let mut media = l.media.into_iter();
+    let line = ChatLine {
+        time: l.time,
+        incoming: l.incoming,
+        body: line_body(l.body, &mut media),
+        resource: l.nick,
+        history: true,
+        ids: l.ids,
+        styles: l.styles,
+        their_reactions: l.their_reactions,
+        my_reactions: l.my_reactions,
+        ..Default::default()
+    };
+    let files: Vec<ChatLine> = media.map(|m| media_line(&line, m)).collect();
+    std::iter::once(line).chain(files).collect()
+}
+
+/// Treść wiersza wiadomości z plikami: bez treści – pierwszy plik.
+fn line_body(body: String, media: &mut impl Iterator<Item = String>) -> String {
+    if body.trim().is_empty() {
+        media.next().unwrap_or(body)
+    } else {
+        body
+    }
+}
+
+/// Wiersz pliku wiadomości `of`: ten sam nadawca, kierunek i czas, bez własnego identyfikatora
+/// i bez powiadomienia.
+fn media_line(of: &ChatLine, body: String) -> ChatLine {
+    ChatLine {
+        time: of.time,
+        incoming: of.incoming,
+        body,
+        resource: of.resource.clone(),
+        history: of.history,
+        silent: true,
+        ..Default::default()
+    }
+}
 
 /// Cytat odpowiedzi: wiadomość, na którą odpowiedziano.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -1283,7 +1343,8 @@ impl Model {
     }
 
     /// Strona historii z sieci (od najstarszej) nad wierszami zakładki, bez wiadomości już
-    /// pokazanych; przy braku miejsca – najnowsze ze strony. Wynik – liczba dołożonych.
+    /// pokazanych; przy braku miejsca – najnowsze ze strony. Wynik – liczba dołożonych. Pliki
+    /// wiadomości (`media`) to osobne wiersze pod nią; bez treści pierwszy plik jest jej wierszem.
     pub fn prepend_page(
         &mut self,
         account: AccountId,
@@ -1301,35 +1362,30 @@ impl Model {
             // Przychodząca z identyfikatorem sieci – tylko po nim; własna wysłana z programu ma
             // identyfikator programu, a starsze wiersze archiwum nie mają żadnego.
             let by_id = l.incoming && !l.ids.mid.is_empty() && !s.ids.mid.is_empty();
+            let (same_body, window) = if l.body.trim().is_empty() {
+                (picture_line(&s.body), SAME_IMAGE_WINDOW)
+            } else {
+                (l.body == s.body, SAME_LINE_WINDOW)
+            };
             !by_id
                 && !s.system
                 && l.incoming == s.incoming
-                && l.body == s.body
+                && same_body
                 && (s.resource.is_empty() || l.nick.is_empty() || l.nick == s.resource)
-                && (l.time - s.time).abs() <= SAME_LINE_WINDOW
+                && (l.time - s.time).abs() <= window
         };
-        let fresh: Vec<hejka_xmpp::HistoryLine> = lines
+        let fresh: Vec<ChatLine> = lines
             .into_iter()
             .filter(|l| !shown.iter().any(|s| same(l, s)))
+            .flat_map(page_lines)
             .collect();
         let room = MAX_LINES.saturating_sub(shown.len());
         let skip = fresh.len().saturating_sub(room);
         let added = fresh.len() - skip;
-        for l in fresh.into_iter().skip(skip).rev() {
+        for mut l in fresh.into_iter().skip(skip).rev() {
             self.next_line += 1;
-            self.chats[i].lines.push_front(ChatLine {
-                id: self.next_line,
-                time: l.time,
-                incoming: l.incoming,
-                body: l.body,
-                resource: l.nick,
-                history: true,
-                ids: l.ids,
-                styles: l.styles,
-                their_reactions: l.their_reactions,
-                my_reactions: l.my_reactions,
-                ..Default::default()
-            });
+            l.id = self.next_line;
+            self.chats[i].lines.push_front(l);
         }
         added
     }
@@ -1718,14 +1774,53 @@ impl Model {
                 });
                 ui.extend(changed);
             }
+            Event::MediaReady { peer, mark, body } => {
+                // Ten sam plik może być w kilku wierszach rozmowy.
+                let Some(i) = self.chat_index(account, &peer) else {
+                    return ui;
+                };
+                for l in self.chats[i].lines.iter_mut().filter(|l| l.body == mark) {
+                    l.body.clone_from(&body);
+                    ui.push(Ui::LineChanged {
+                        account: account.0,
+                        jid: peer.clone(),
+                        line: l.clone(),
+                    });
+                }
+            }
             Event::Retracted { peer, incoming, id } => {
+                let mut of = None;
                 let changed = self.change_line(account, &peer, incoming, &id, |l| {
                     l.body.clear();
                     l.retracted = true;
                     l.their_reactions.clear();
                     l.my_reactions.clear();
+                    of = Some(l.clone());
                 });
                 ui.extend(changed);
+                // Pliki wycofanej wiadomości konferencji – wiersze tuż pod nią, bez identyfikatora.
+                if let (Some(of), Some(i)) = (of, self.chat_index(account, &peer)) {
+                    let files = self.chats[i]
+                        .lines
+                        .iter_mut()
+                        .skip_while(|l| l.id != of.id)
+                        .skip(1)
+                        .take_while(|l| {
+                            l.ids.mid.is_empty()
+                                && (l.time, l.incoming) == (of.time, of.incoming)
+                                && l.resource == of.resource
+                                && MediaMark::parse(&l.body).is_some()
+                        });
+                    for l in files {
+                        l.body.clear();
+                        l.retracted = true;
+                        ui.push(Ui::LineChanged {
+                            account: account.0,
+                            jid: peer.clone(),
+                            line: l.clone(),
+                        });
+                    }
+                }
             }
             Event::Reacted {
                 peer,
@@ -1995,7 +2090,11 @@ impl Model {
                     return ui;
                 };
                 let own = self.chats[i].room.as_ref().map(|r| r.nick.as_str()) == Some(&nick);
-                let silent = extra.silent;
+                let mut media = extra.media.into_iter();
+                let body = line_body(body, &mut media);
+                // Zaległy obrazek bez treści – tylko do obejrzenia, bez otwierania okna.
+                let old_file = time.is_some() && MediaMark::parse(&body).is_some();
+                let silent = extra.silent || old_file;
                 // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) – cytat z autorem.
                 let reply = (!extra.reply_to.is_empty())
                     .then(|| self.quote(account, &room, &extra.reply_to));
@@ -2062,12 +2161,17 @@ impl Model {
                         }
                     }
                 }
-                ui.push(Ui::ChatLine {
-                    account: account.0,
-                    jid: room,
-                    line,
-                    open: false,
-                });
+                let files: Vec<ChatLine> = media
+                    .map(|m| self.append(i, media_line(&line, m)))
+                    .collect();
+                for line in std::iter::once(line).chain(files) {
+                    ui.push(Ui::ChatLine {
+                        account: account.0,
+                        jid: room.clone(),
+                        line,
+                        open: false,
+                    });
+                }
                 if truncated {
                     ui.push(Ui::Notice(tr!(
                         "Otrzymana wiadomość była za długa i została skrócona"
@@ -3500,6 +3604,162 @@ mod tests {
         // Nic starszego – to też wynik (0), nie powód do ponowienia; zamknięta zakładka – brak wyniku.
         assert_eq!(m.prepend_before(A, "ola@x", Some(20), vec![]), Some(0));
         assert_eq!(m.prepend_before(A, "nie@x", None, page(1)), None);
+    }
+
+    /// Obrazki konferencji i strony historii: osobne wiersze pod wiadomością, od jej nadawcy i z jej
+    /// czasem, bez licznika i powiadomienia; po pobraniu podmienia je `MediaReady`.
+    #[test]
+    fn media_lines_belong_to_their_message() {
+        use hejka_xmpp::{HistoryLine, MessageExtra, MessageIds};
+        const H: &str = "16700108f5df2fcc2b77e748b2f7fe03aa11bb22";
+        let wait = |n: u32| format!("{{media-wait:{}{n}.image}}", &H[..39]);
+        let file = format!("{{media:{H}.jpg}}");
+        let ids = |id: &str| MessageIds {
+            sid: id.into(),
+            mid: id.into(),
+        };
+        let room = "k1@rooms.discord";
+        let mut m = Model {
+            recent_bodies: true,
+            ..Default::default()
+        };
+        m.apply(
+            A,
+            Event::RoomJoined {
+                room: room.into(),
+                nick: "Jan".into(),
+                created: false,
+            },
+            1,
+        );
+        let msg =
+            |id: &str, body: &str, time: Option<i64>, media: Vec<String>| Event::RoomMessage {
+                room: room.into(),
+                nick: "Ola".into(),
+                body: body.into(),
+                time,
+                truncated: false,
+                ids: ids(id),
+                extra: MessageExtra {
+                    media,
+                    ..Default::default()
+                },
+            };
+        let start = m.chats[0].lines.len();
+        // Zaległy obrazek: bez licznika, dźwięku i wpisu na liście ostatnich.
+        let ui = m.apply(A, msg("n-1", "", Some(5), vec![wait(1)]), 10);
+        assert!(
+            matches!(&ui[..], [Ui::ChatLine { line, open: false, .. }] if line.history && line.silent)
+        );
+        assert!(m.recent.get(A, room).is_none_or(|e| !e.is_unread()));
+        // Bieżąca z treścią i dwoma obrazkami, potem sam obrazek.
+        let ui = m.apply(A, msg("n-2", "patrz", None, vec![wait(2), wait(3)]), 11);
+        assert_eq!(ui.len(), 3);
+        m.apply(A, msg("n-3", "", None, vec![wait(2)]), 12);
+        let lines: Vec<_> = m.chats[0]
+            .lines
+            .iter()
+            .skip(start)
+            .map(|l| {
+                let sender = l.resource.as_str();
+                (l.time, sender, l.body.clone(), l.ids.mid.as_str(), l.silent)
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (5, "Ola", wait(1), "n-1", true),
+                (11, "Ola", "patrz".into(), "n-2", false),
+                (11, "Ola", wait(2), "", true),
+                (11, "Ola", wait(3), "", true),
+                (12, "Ola", wait(2), "n-3", false),
+            ]
+        );
+        assert_eq!(m.recent.get(A, room).unwrap().preview, "Ola: [obrazek]");
+        // Plik przyszedł – wszystkie wiersze tego adresu, bez nowych.
+        let before = m.chats[0].lines.len();
+        let ui = m.apply(
+            A,
+            Event::MediaReady {
+                peer: room.into(),
+                mark: wait(2),
+                body: file.clone(),
+            },
+            13,
+        );
+        assert_eq!(ui.len(), 2);
+        assert!(
+            ui.iter()
+                .all(|u| matches!(u, Ui::LineChanged { line, .. } if line.body == file))
+        );
+        assert_eq!(m.chats[0].lines.len(), before);
+        // Wycofana wiadomość zabiera swoje obrazki, następna zostaje.
+        let ui = m.apply(
+            A,
+            Event::Retracted {
+                peer: room.into(),
+                incoming: true,
+                id: "n-2".into(),
+            },
+            14,
+        );
+        assert_eq!(ui.len(), 3);
+        assert_eq!(m.chats[0].lines.back().unwrap().body, file);
+        // Strona historii: nad wierszami, pokazana wiadomość (n-1) odpada razem z obrazkiem.
+        let page = |id: &str, body: &str, time: i64, media: Vec<String>| HistoryLine {
+            incoming: true,
+            nick: "Ewa".into(),
+            body: body.into(),
+            time,
+            ids: ids(id),
+            media,
+            ..Default::default()
+        };
+        let added = m.prepend_page(
+            A,
+            room,
+            vec![
+                page("h-1", "", 1, vec![wait(4)]),
+                page("h-2", "dwa", 2, vec![wait(5), wait(6)]),
+                page("n-1", "", 5, vec![wait(1)]),
+            ],
+        );
+        assert_eq!(added, 4);
+        let top: Vec<_> = m.chats[0]
+            .lines
+            .iter()
+            .take(4)
+            .map(|l| (l.time, l.resource.as_str(), l.body.clone(), l.history))
+            .collect();
+        assert_eq!(
+            top,
+            [
+                (1, "Ewa", wait(4), true),
+                (2, "Ewa", "dwa".into(), true),
+                (2, "Ewa", wait(5), true),
+                (2, "Ewa", wait(6), true),
+            ]
+        );
+    }
+
+    /// Własny obrazek z archiwum (identyfikator programu) i ten sam ze strony historii sieci.
+    #[test]
+    fn own_picture_from_history_is_not_repeated() {
+        const H: &str = "16700108f5df2fcc2b77e748b2f7fe03aa11bb22";
+        let mut m = Model::default();
+        m.open_chat(A, "ola@x");
+        m.add_history(
+            A,
+            "ola@x",
+            vec![(100, false, format!("{{image:{H}.png}}{{image:{H}.jpg}}"))],
+        );
+        let own = |time: i64| hejka_xmpp::HistoryLine {
+            time,
+            media: vec![format!("{{media-wait:{H}.image}}")],
+            ..Default::default()
+        };
+        assert_eq!(m.prepend_page(A, "ola@x", vec![own(50), own(98)]), 1);
+        assert!(!picture_line("{image:kot.png}") && !picture_line("") && !picture_line("}"));
     }
 
     #[test]

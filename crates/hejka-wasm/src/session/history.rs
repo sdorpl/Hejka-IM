@@ -80,10 +80,10 @@ impl Session {
         } else {
             match args.get("items").and_then(Value::as_array) {
                 Some(items) if items.len() <= MAX_ITEMS => {
-                    let mut lines: Vec<HistoryLine> = items
-                        .iter()
-                        .filter_map(|v| self.history_line(room.as_deref(), v).ok())
-                        .collect();
+                    let mut lines: Vec<HistoryLine> = Vec::with_capacity(items.len());
+                    for v in items {
+                        lines.extend(self.history_line(room.as_deref(), v).ok());
+                    }
                     lines.sort_by_key(|l| l.time);
                     let more = args.get("more").and_then(Value::as_bool).unwrap_or(false);
                     Ok((lines, more))
@@ -99,8 +99,9 @@ impl Session {
         Ok(())
     }
 
-    /// Pozycja strony: `from` albo `sent: true`, `body`, `time`, `id`; w konferencji `nick`.
-    fn history_line(&self, room: Option<&str>, v: &Value) -> Result<HistoryLine, String> {
+    /// Pozycja strony: `from` albo `sent: true`, `body`, `time`, `id`; w konferencji `nick`; od
+    /// 0.9.24 `media` – pliki pobierane dopiero, gdy okno je pokaże.
+    fn history_line(&mut self, room: Option<&str>, v: &Value) -> Result<HistoryLine, String> {
         let incoming = v.get("sent").and_then(Value::as_bool) != Some(true);
         let nick = match room {
             None => String::new(),
@@ -112,10 +113,12 @@ impl Session {
         };
         let body = v.get("body").and_then(Value::as_str).ok_or("brak „body”")?;
         let (body, _) = clean_message(body);
+        let body = hejka_core::media::plain_media_mark(&body).into_owned();
         // Obrazki jak w `message`; wpisany przez rozmówcę znacznik obrazka staje się tekstem.
         let clean = body;
         let body = self.with_images(v, &super::emoji::listed(v, &clean)?)?;
-        if body.trim().is_empty() {
+        let has_media = v.get("media").is_some_and(|m| !m.is_null());
+        if body.trim().is_empty() && !has_media {
             return Err("pusta wiadomość".into());
         }
         let time = sent_time(v)?.ok_or("zły albo brak „time”")?;
@@ -142,6 +145,11 @@ impl Session {
             out
         };
         let (their_reactions, my_reactions) = (reactions("their"), reactions("mine"));
+        let empty = body.trim().is_empty();
+        let media = self.media_marks(v, empty);
+        if empty && media.is_empty() {
+            return Err("pusta wiadomość".into());
+        }
         Ok(HistoryLine {
             incoming,
             nick,
@@ -149,6 +157,7 @@ impl Session {
             time,
             ids,
             styles,
+            media,
             their_reactions,
             my_reactions,
         })

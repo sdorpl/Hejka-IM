@@ -2465,6 +2465,67 @@ pub fn plugin_chat_media(
     Ok(())
 }
 
+/// Plik odnośnika `media` zapisany wcześniej (`key` – skrót SHA-1 adresu): nazwa kopii. Obok kopii
+/// leży `<skrót adresu>.link` z jej nazwą, więc ten sam adres nie pobiera się drugi raz także po
+/// ponownym uruchomieniu; samego adresu na dysku nie ma.
+pub fn linked_media(app: &AppHandle, key: &str) -> Option<String> {
+    linked_in(
+        &app.state::<AppState>().data_path(media::CHAT_MEDIA_DIR),
+        key,
+    )
+}
+
+fn linked_in(dir: &Path, key: &str) -> Option<String> {
+    if !media::is_hash(key) {
+        return None;
+    }
+    let name = std::fs::read_to_string(dir.join(format!("{key}.link"))).ok()?;
+    media::ChatMedia::from_name(&name)?;
+    dir.join(&name).is_file().then_some(name)
+}
+
+/// Zapis pliku pobranego z odnośnika `media` konferencji albo historii ([`linked_media`]).
+pub fn keep_linked_media(
+    app: &AppHandle,
+    key: &str,
+    name: &str,
+    data: &[u8],
+) -> Result<String, String> {
+    let file = store_chat_media(app, name, data)?
+        .ok_or_else(|| tr!("to nie jest obrazek ani nagranie"))?;
+    if media::is_hash(key) {
+        let dir = app.state::<AppState>().data_path(media::CHAT_MEDIA_DIR);
+        // Bez tego zapisu plik najwyżej pobierze się drugi raz.
+        let _ = hejka_core::store::write_atomic(&dir.join(format!("{key}.link")), file.as_bytes());
+    }
+    Ok(file)
+}
+
+/// Okno rozmowy pokazało wiersz z plikiem, którego program jeszcze nie ma (`mark` – znacznik
+/// oczekujący, od 0.9.24): sesja sieci pobiera go i zgłasza `MediaReady`.
+#[tauri::command]
+pub fn chat_media_load(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    mark: String,
+) -> Result<(), String> {
+    if !matches!(
+        media::MediaMark::parse(&mark),
+        Some(media::MediaMark::Wait { .. })
+    ) || !hejka_core::recent::valid_peer(&jid)
+    {
+        return Err(tr!("Nieprawidłowa nazwa pliku"));
+    }
+    app.state::<Net>().send(
+        AccountId(account),
+        Command::Plugin {
+            name: "media-load".into(),
+            data: serde_json::json!({ "jid": jid, "mark": mark }),
+        },
+    )
+}
+
 /// Wiersz rozmowy z odebranym obrazkiem albo nagraniem (znacznik `{media:<plik>}`; okno pokazuje
 /// obrazek albo odtwarzacz – komenda `chat_media`).
 fn media_line(app: &AppHandle, account: u32, jid: &str, file: &str, incoming: bool) {
@@ -3362,5 +3423,25 @@ mod tests {
                 && TransferState::Failure.done()
         );
         assert!(!TransferState::Active.done() && !TransferState::Negotiation.done());
+    }
+
+    /// Adres pobrany raz wskazuje kopię; zła nazwa w pliku i brak kopii – pobieranie od nowa.
+    #[test]
+    fn linked_media_points_to_an_existing_copy() {
+        let dir = std::env::temp_dir().join(format!("hejka-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
+        let file = "16700108f5df2fcc2b77e748b2f7fe03aa11bb22.png";
+        assert_eq!(linked_in(&dir, key), None);
+        let link = dir.join(format!("{key}.link"));
+        std::fs::write(&link, file).unwrap();
+        assert_eq!(linked_in(&dir, key), None);
+        std::fs::write(dir.join(file), b"x").unwrap();
+        assert_eq!(linked_in(&dir, key).as_deref(), Some(file));
+        std::fs::write(&link, "../../hasla.json").unwrap();
+        assert_eq!(linked_in(&dir, key), None);
+        assert_eq!(linked_in(&dir, "../x"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -542,6 +542,10 @@ pub struct MessageExtra {
     /// Nazwa rozmówcy spoza listy kontaktów (sieć wtyczki, akcja `message` z `nick`, od 0.9.21);
     /// kontakt z listy zostaje pod swoją nazwą.
     pub nick: Option<String>,
+    /// Obrazki i nagrania wiadomości konferencji (sieć wtyczki, pole `media`, od 0.9.24): gotowe
+    /// znaczniki wierszy ([`hejka_core::media::MediaMark`]) albo napisy zamiast plików. Program
+    /// stawia je pod wiadomością, od tego samego nadawcy i z jej czasem.
+    pub media: Vec<String>,
     /// Wiadomość odszyfrowana OMEMO.
     pub encrypted: bool,
     /// Zaszyfrowana z urządzenia, któremu nie ufamy (odrzuconego albo niesprawdzonego, gdy
@@ -633,6 +637,8 @@ pub struct HistoryLine {
     pub ids: MessageIds,
     /// Zakresy stylów (sieć wtyczki z `formatting`); XMPP – puste.
     pub styles: Vec<hejka_core::format::Span>,
+    /// Obrazki i nagrania jak w [`MessageExtra::media`]; `body` bywa wtedy puste.
+    pub media: Vec<String>,
     /// Reakcje innych i własne (pole `reactions` pozycji `history-page`, od 0.9.15).
     pub their_reactions: Vec<String>,
     pub my_reactions: Vec<String>,
@@ -857,6 +863,14 @@ pub enum Event {
         peer: String,
         id: String,
         images: Vec<(String, Option<String>)>,
+    },
+    /// Plik z odnośnika `media` konferencji albo strony historii pobrany (od 0.9.24): `mark` –
+    /// znacznik oczekujący ([`hejka_core::media::MediaMark::Wait`]), `body` – treść w jego miejsce
+    /// (znacznik pliku albo napis, że pliku nie ma). To nie nowa wiadomość.
+    MediaReady {
+        peer: String,
+        mark: String,
+        body: String,
     },
     /// Wycofana wiadomość `id` (XEP-0424, [`Extras::retraction`]).
     Retracted {

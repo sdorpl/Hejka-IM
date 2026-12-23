@@ -102,6 +102,23 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   bez stylów.
 - ◐ Sprawdzenie na telefonie i z prawdziwym kontem (2026-12-23): ✅ odbiór – pogrubienie, nagłówki, kod w wierszu, cytat,
   odnośnik z napisem, menu serwera; ☐ spoiler, blok kodu, gesty podglądu obrazka, wysyłanie.
-- ☐ Obrazki (`media`) w konferencjach sieci z wtyczki: program czyta je tylko z `message`, `room-message` i `history-page`
-  je pomijają – wiadomość z samym obrazkiem ze strony historii znika. Zmiana API, wymaga zgody.
-- ☐ Znacznik `{media:…}` widoczny jako tekst na liście ostatnich rozmów i w powiadomieniach w programie.
+- ✅ Obrazki (`media`) w konferencjach sieci i w historii – niżej.
+- ✅ Znacznik `{media:…}` jako „[obrazek]” albo „[nagranie]” na liście ostatnich rozmów, w widoku Powiadomienia, w dymku,
+  cytacie i archiwum; wpisy zapisane wcześniej poprawiają się przy wczytaniu. Jedno miejsce:
+  `recent::image_marks_as_text` i `media::MediaMark`, w oknach `Hejka.emojiText`.
+
+## Obrazki w kanałach i w historii (2026-12-23)
+
+- ✅ API (za zgodą użytkownika): `media` w `room-message` i w pozycjach `history-page`, ograniczenia jak w `message`. Wtyczka
+  rozpoznaje je po `host.media` w `start`.
+- ✅ Plik to osobny wiersz pod wiadomością, od jej nadawcy i z jej czasem, także nad starszymi wierszami; bez treści – sam
+  jest wierszem wiadomości. Zły odnośnik daje napis, wiadomość nie znika.
+- ✅ Zaległe i ze strony historii pobierają się dopiero, gdy je widać (`chat_media_load`), najwyżej 3 naraz; raz pobrany adres
+  nie pobiera się drugi raz, także po ponownym uruchomieniu.
+- ✅ Bez dźwięku, dymka i licznika dla zaległych.
+- ✅ Testy: `api3_room_message_media`, `api3_history_media_is_lazy`, `api3_room_and_history_media_need_files`,
+  `media_lines_belong_to_their_message`, `linked_media_points_to_an_existing_copy`; okno w Chrome bez okna (komputer i telefon).
+- ☐ Telefon i prawdziwe konto. ☐ Wycofanie wiadomości z kilkoma obrazkami usuwa z archiwum tylko jej własny wiersz –
+  pozostałe obrazki nie mają w nim identyfikatora.
+- ☐ `message` z samym obrazkiem i pustą treścią program dalej pomija; dodatek Discord 1.31.1 wysyła wtedy adres w treści.
+  Zmiana wymaga osobnej zgody.

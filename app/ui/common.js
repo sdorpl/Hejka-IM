@@ -1259,9 +1259,17 @@ const Hejka = (() => {
       : h("span", { class: "emoticon", title: code }, item.text);
   }
 
+  // Wiersz z samym plikiem (`{media:…}`, `{media-wait:…}`) – napis, jak `media::MediaMark` w rdzeniu.
+  const MEDIA_LINE = /^\s*\{media(?::[0-9a-f]{40}\.(?:(png|jpg|gif|webp)|m4a|mp3|ogg|wav|aac|webm)|-wait:[0-9a-f]{40}\.(?:(image)|audio))\}\s*$/;
+  const mediaText = (s) => {
+    const m = MEDIA_LINE.exec(s);
+    return m ? (m[1] || m[2] ? tr("[obrazek]") : tr("[nagranie]")) : s;
+  };
   /** Znaczniki emoji sieci wtyczek (`{emoji:<id>:<nazwa>}`, od 0.9.23) jako `:nazwa:` – tam, gdzie jest sam tekst. */
-  const emojiText = (s) => (s && s.includes("{emoji:")
+  const plainEmoji = (s) => (s && s.includes("{emoji:")
     ? s.replace(/\{emoji:[a-z0-9_-]{1,32}:([A-Za-z0-9_~-]{1,32})\}/g, ":$1:") : s);
+  /** Treść wiersza jako sam tekst: bez znaczników emoji i plików. */
+  const emojiText = (text) => plainEmoji(text && mediaText(text));
 
   /** Adres sieci z wtyczki (`protocol.uri`, API 3), np. `gg:12345` – otwiera program (rdzeń sprawdza login). */
   const NET_SCHEME = /^[a-z][a-z0-9+.-]{1,31}$/;

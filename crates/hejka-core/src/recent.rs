@@ -148,9 +148,13 @@ pub fn valid_peer(peer: &str) -> bool {
 /// Znaczniki obrazków sieci z wtyczki (`{image:<SHA-1>.<rozszerzenie>}`, API 3 `images`) jako
 /// „[obrazek]” – podgląd, powiadomienie i dymek nie pokazują nazwy pliku z katalogu danych. Tak samo
 /// znaczniki obrazków jeszcze w drodze (`{image-wait:<nazwa>}`, od 0.9.11). Emoji sieci wtyczek
-/// (`{emoji:<id>:<nazwa>}`, od 0.9.23) – `:nazwa:`.
+/// (`{emoji:<id>:<nazwa>}`, od 0.9.23) – `:nazwa:`. Wiersz z odebranym plikiem
+/// ([`crate::media::MediaMark`]) – „[obrazek]” albo „[nagranie]”.
 pub fn image_marks_as_text(body: &str) -> String {
     const OPEN: &str = "{image:";
+    if let Some(text) = media_mark_as_text(body) {
+        return text;
+    }
     let mut waiting = crate::emoji::as_text(body);
     for name in crate::media::waiting_names(body) {
         waiting = waiting.replace(
@@ -178,6 +182,18 @@ pub fn image_marks_as_text(body: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Znacznik [`crate::media::MediaMark`] jako cała treść albo – na liście ostatnich – po nadawcy
+/// („Ola: {media:…}”). Znacznik w środku zdania okno rozmowy też pokazuje jako tekst.
+fn media_mark_as_text(body: &str) -> Option<String> {
+    use crate::media::MediaMark;
+    if let Some(m) = MediaMark::parse(body) {
+        return Some(m.label());
+    }
+    let at = body.rfind(": {media")? + 2;
+    let m = MediaMark::parse(&body[at..])?;
+    Some(format!("{}{}", &body[..at], m.label()))
 }
 
 /// Nazwa obrazka w katalogu danych: 40 znaków szesnastkowych i rozszerzenie rodzaju obrazka.
@@ -581,6 +597,32 @@ mod tests {
             image_marks_as_text("Patrz {image-wait:ab12}{image-wait:x/y}"),
             "Patrz [obrazek]{image-wait:x/y}"
         );
+    }
+
+    #[test]
+    fn media_marks_become_text_also_in_saved_entries() {
+        let h = "16700108f5df2fcc2b77e748b2f7fe03aa11bb22";
+        assert_eq!(preview(&format!("{{media:{h}.jpg}}")), "[obrazek]");
+        assert_eq!(preview(&format!("{{media:{h}.m4a}}")), "[nagranie]");
+        assert_eq!(
+            preview(&format!("Ola K.: {{media-wait:{h}.image}}")),
+            "Ola K.: [obrazek]"
+        );
+        // Tekst tylko podobny do znacznika zostaje tekstem.
+        for body in [
+            "{media:kot.png}".to_owned(),
+            "{media:".to_owned(),
+            format!("Patrz {{media:{h}.jpg}} tutaj"),
+            format!("{{media:{h}.exe}}"),
+        ] {
+            assert_eq!(image_marks_as_text(&body), body);
+        }
+        // Wpis zapisany starszą wersją programu – poprawiony przy wczytaniu.
+        let mut r = Recent::default();
+        r.note(A, "ola@x", chat(10, "x", Bump::Count));
+        r.accounts.get_mut(&A.0).unwrap()[0].preview = format!("{{media:{h}.jpg}}");
+        r.sanitize(&[A], true, 100);
+        assert_eq!(r.get(A, "ola@x").unwrap().preview, "[obrazek]");
     }
 
     #[test]

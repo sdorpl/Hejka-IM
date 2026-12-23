@@ -204,6 +204,7 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (clean, truncated) = clean_message(body);
+                let clean = hejka_core::media::plain_media_mark(&clean).into_owned();
                 let body = super::emoji::listed(args, &clean)?;
                 if body.trim().is_empty() {
                     return Err("pusta poprawka".into());

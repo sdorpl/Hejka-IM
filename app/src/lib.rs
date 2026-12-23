@@ -482,6 +482,7 @@ pub fn run() {
             emoji::emoji_sets,
             emoji::emoji_image,
             files::chat_media,
+            files::chat_media_load,
             files::chat_file_save,
             files::plugin_file_answer,
             files::plugin_file_answer_many,

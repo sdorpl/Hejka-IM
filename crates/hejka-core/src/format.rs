@@ -121,12 +121,15 @@ pub fn with_links(text: &str, spans: &[Span]) -> String {
     out
 }
 
-/// Treść z zakrytymi spoilerami – dla miejsc bez stylów, które widać bez kliknięcia (powiadomienia, cytaty).
+/// Treść dla miejsc bez stylów, które widać bez kliknięcia (powiadomienia, cytaty, lista ostatnich):
+/// spoilery zakryte, znaczniki obrazków, nagrań i emoji zamienione na napisy
+/// ([`crate::recent::image_marks_as_text`]).
 pub fn hidden(text: &str, spans: &[Span]) -> String {
     if !spans.iter().any(|s| s.spoiler) {
-        return text.to_owned();
+        return crate::recent::image_marks_as_text(text);
     }
-    text.chars()
+    let covered: String = text
+        .chars()
         .enumerate()
         .map(|(i, c)| {
             let i = u32::try_from(i).unwrap_or(u32::MAX);
@@ -137,7 +140,8 @@ pub fn hidden(text: &str, spans: &[Span]) -> String {
                 c
             }
         })
-        .collect()
+        .collect();
+    crate::recent::image_marks_as_text(&covered)
 }
 
 /// Kolor `#rrggbb` (bez przezroczystości) – zwraca zapis małymi literami.
@@ -400,6 +404,9 @@ mod tests {
         };
         assert_eq!(hidden("żaba to on i ona", &[s(8, 12)]), "żaba to ▒▒ ▒ ona");
         assert_eq!(hidden("abc", &[]), "abc");
+        let mark = "{media:16700108f5df2fcc2b77e748b2f7fe03aa11bb22.jpg}";
+        assert_eq!(hidden(mark, &[]), "[obrazek]");
+        assert_eq!(hidden("{media:kot.jpg}", &[]), "{media:kot.jpg}");
     }
 
     #[test]

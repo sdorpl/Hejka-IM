@@ -412,8 +412,10 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (clean, truncated) = clean_message(body);
+                let clean = hejka_core::media::plain_media_mark(&clean).into_owned();
                 let body = self.with_images(args, &super::emoji::listed(args, &clean)?)?;
-                if body.trim().is_empty() {
+                let empty = body.trim().is_empty();
+                if empty && args.get("media").is_none_or(Value::is_null) {
                     return Ok(());
                 }
                 let ids = self.message_ids(args)?;
@@ -438,15 +440,25 @@ impl Session {
                     self.rename(&id, &room, &from, nick_arg(args));
                     self.nick_of(&id, &from)
                 };
+                // Od 0.9.24: obrazki i nagrania z odnośników (`media`) – bieżące pobierane od razu.
+                let time = sent_time(args)?;
+                extra.media = self.media_marks(args, empty);
+                if empty && extra.media.is_empty() {
+                    return Ok(());
+                }
+                let now = time.is_none().then(|| (room.clone(), extra.media.clone()));
                 self.emit(Event::RoomMessage {
                     room,
                     nick,
                     body,
-                    time: sent_time(args)?,
+                    time,
                     truncated,
                     ids,
                     extra,
                 });
+                if let Some((room, marks)) = now {
+                    self.media_now(&room, &marks);
+                }
             }
             // Temat konferencji z sieci (od 0.9.6): `subject` (pusty – bez tematu), `from` – kto
             // zmienił (bez – sama sieć).

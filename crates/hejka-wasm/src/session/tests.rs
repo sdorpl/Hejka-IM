@@ -64,6 +64,8 @@ struct TestHost {
     shown: Mutex<Vec<Open>>,
     /// Pliki z odnośników `media`: od kogo, nazwa, treść.
     media: Mutex<Vec<(String, String, Vec<u8>)>>,
+    /// Pliki `media` konferencji i historii: skrót adresu → nazwa kopii.
+    linked: Mutex<HashMap<String, String>>,
 }
 
 /// Treść wysyłanego pliku w teście (`file_read`).
@@ -117,6 +119,20 @@ impl PluginHost for TestHost {
             .unwrap()
             .push((from.to_owned(), name.to_owned(), data.to_vec()));
         Ok(())
+    }
+    fn media_file(&self, key: &str) -> Option<String> {
+        self.linked.lock().unwrap().get(key).cloned()
+    }
+    fn keep_media(&self, key: &str, name: &str, data: &[u8]) -> Result<String, String> {
+        let kind = hejka_core::media::sniff_chat_media(data, name).ok_or("to nie jest obrazek")?;
+        let file = format!("{}.{}", hejka_xmpp::sha1_hex(data), kind.ext());
+        let old = self
+            .linked
+            .lock()
+            .unwrap()
+            .insert(key.to_owned(), file.clone());
+        assert!(old.is_none(), "drugie pobranie tego samego adresu");
+        Ok(file)
     }
     fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
         self.offers
@@ -3005,6 +3021,10 @@ fn start_gives_host_utc_offset() {
         m["host"]["styles"],
         json!(["code", "spoiler", "link", "block"])
     );
+    assert_eq!(
+        m["host"]["media"],
+        json!(["message", "room-message", "history-page"])
+    );
     assert_eq!(m["host"]["api"], API);
     // Spoza zakresu stref – przycięte.
     assert_eq!(start_message(&cfg, -5000)["host"]["utc_offset"], -840);
@@ -4719,4 +4739,272 @@ async fn api3_emoji() {
             data: None
         }
     );
+}
+
+/// Serwer plików testu `media`: `/ok…` – obrazek PNG (inny dla każdego adresu), `/duzy` – ponad
+/// limit, `/przekierowanie` – 302, `/tekst` – nie obrazek. Zlicza żądania i liczbę naraz.
+#[derive(Default)]
+struct MediaServer {
+    paths: Mutex<Vec<String>>,
+    busy: std::sync::atomic::AtomicUsize,
+    most: std::sync::atomic::AtomicUsize,
+}
+
+async fn media_server() -> (std::net::SocketAddr, Arc<MediaServer>) {
+    use std::sync::atomic::Ordering::SeqCst;
+    use tokio::io::AsyncWriteExt;
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let state = Arc::new(MediaServer::default());
+    let shared = state.clone();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = l.accept().await {
+            let state = shared.clone();
+            tokio::spawn(async move {
+                let mut s = BufReader::new(s);
+                let mut path = String::new();
+                loop {
+                    let mut line = String::new();
+                    if s.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if path.is_empty() {
+                        path = line.split(' ').nth(1).unwrap_or_default().to_owned();
+                    }
+                }
+                state
+                    .most
+                    .fetch_max(state.busy.fetch_add(1, SeqCst) + 1, SeqCst);
+                state.paths.lock().unwrap().push(path.clone());
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                state.busy.fetch_sub(1, SeqCst);
+                let head = |code: &str, len: usize| {
+                    format!("HTTP/1.1 {code}\r\nContent-Length: {len}\r\n\r\n").into_bytes()
+                };
+                let reply = match path.as_str() {
+                    "/duzy" => head("200 OK", hejka_core::media::MAX_CHAT_MEDIA + 1),
+                    "/przekierowanie" => {
+                        b"HTTP/1.1 302 Found\r\nLocation: https://drive.example.com/ok\r\nContent-Length: 0\r\n\r\n"
+                            .to_vec()
+                    }
+                    "/tekst" => [head("200 OK", 5), b"tekst".to_vec()].concat(),
+                    p => {
+                        let png = [b"\x89PNG\r\n\x1a\n".as_slice(), p.as_bytes()].concat();
+                        [head("200 OK", png.len()), png].concat()
+                    }
+                };
+                let _ = s.get_mut().write_all(&reply).await;
+                let _ = s.get_mut().shutdown().await;
+            });
+        }
+    });
+    (addr, state)
+}
+
+fn media_link(path: &str) -> Value {
+    json!({ "url": format!("https://drive.example.com{path}"), "name": "kot.png" })
+}
+
+fn wait_mark(path: &str) -> String {
+    let key = hejka_xmpp::sha1_hex(format!("https://drive.example.com{path}").as_bytes());
+    format!("{{media-wait:{key}.image}}")
+}
+
+fn file_mark(path: &str) -> String {
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), path.as_bytes()].concat();
+    format!("{{media:{}.png}}", hejka_xmpp::sha1_hex(&png))
+}
+
+/// API 3 `media` w `room-message` (od 0.9.24): sam obrazek bez treści, te same ograniczenia co
+/// w `message`, zły odnośnik nie gubi wiadomości, a zaległa czeka na prośbę okna.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_room_message_media() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["files".into(), "rooms".into()];
+    cfg.http = vec!["drive.example.com".into()];
+    let (addr, server) = media_server().await;
+    cfg.http_test = Some(addr);
+    let (handle, mut rx, peer) = online(cfg).await;
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "nick": "ja", "participants": ["ala"] }),
+    );
+    until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+    async fn message(rx: &mut UnboundedReceiver<Event>) -> (String, String, Vec<String>) {
+        match until(rx, |e| matches!(e, Event::RoomMessage { .. })).await {
+            Event::RoomMessage {
+                nick, body, extra, ..
+            } => (nick, body, extra.media),
+            _ => unreachable!(),
+        }
+    }
+    async fn ready(rx: &mut UnboundedReceiver<Event>) -> (String, String, String) {
+        match until(rx, |e| matches!(e, Event::MediaReady { .. })).await {
+            Event::MediaReady { peer, mark, body } => (peer, mark, body),
+            _ => unreachable!(),
+        }
+    }
+    let send = |body: &str, media: Value| {
+        peer.act(
+            "room-message",
+            json!({ "room": "k1", "from": "ala", "body": body, "id": "m-1", "media": media }),
+        );
+    };
+    // Złe odnośniki: wiadomość z treścią bez zmian, sama lista – napis zamiast obrazka.
+    for bad in [
+        json!([{ "url": "http://drive.example.com/ok", "name": "a.png" }]),
+        json!([{ "url": "https://example.net/ok", "name": "a.png" }]),
+        Value::Array(vec![media_link("/ok"); 5]),
+        json!("https://drive.example.com/ok"),
+    ] {
+        send("tekst", bad.clone());
+        assert_eq!(message(&mut rx).await.1, "tekst");
+        send("", bad);
+        assert_eq!(message(&mut rx).await.2, ["[obrazek niedostępny]"]);
+    }
+    assert!(server.paths.lock().unwrap().is_empty());
+    // Sam obrazek: wiadomość od razu, plik po niej.
+    send("", json!([media_link("/ok"), media_link("/ok")]));
+    let (nick, body, media) = message(&mut rx).await;
+    assert_eq!((nick.as_str(), body.as_str()), ("ala", ""));
+    assert_eq!(media, [wait_mark("/ok")]);
+    assert_eq!(
+        ready(&mut rx).await,
+        (
+            "k1@rooms.demo".to_owned(),
+            wait_mark("/ok"),
+            file_mark("/ok")
+        )
+    );
+    // Ten sam adres – z pamięci programu, bez pobierania.
+    send("znów", json!([media_link("/ok")]));
+    assert_eq!(message(&mut rx).await.2, [file_mark("/ok")]);
+    // Za duży, przekierowanie, nie obrazek – napis w miejscu znacznika.
+    for path in ["/duzy", "/przekierowanie", "/tekst"] {
+        send("x", json!([media_link(path)]));
+        message(&mut rx).await;
+        let (_, mark, body) = ready(&mut rx).await;
+        assert_eq!(
+            (mark, body.as_str()),
+            (wait_mark(path), "[obrazek niedostępny]")
+        );
+    }
+    assert_eq!(server.paths.lock().unwrap().len(), 4);
+    // Zaległa (`time`) – pobieranie dopiero, gdy okno poprosi.
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "ala", "body": "", "time": 1_700_000_000, "media": [media_link("/ok-2")] }),
+    );
+    assert_eq!(message(&mut rx).await.2, [wait_mark("/ok-2")]);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(server.paths.lock().unwrap().len(), 4);
+    let load = |mark: String| {
+        handle.send(Command::Plugin {
+            name: "media-load".into(),
+            data: json!({ "jid": "k1@rooms.demo", "mark": mark }),
+        })
+    };
+    load(wait_mark("/ok-2"));
+    assert_eq!(ready(&mut rx).await.2, file_mark("/ok-2"));
+    // Znacznik nieznany sesji (np. z poprzedniego połączenia) – odpowiedź od razu.
+    load(wait_mark("/nieznany"));
+    assert_eq!(ready(&mut rx).await.2, "[obrazek niedostępny]");
+    // Znacznik wpisany przez rozmówcę zostaje tekstem.
+    send(&file_mark("/ok"), Value::Null);
+    let (_, body, media) = message(&mut rx).await;
+    assert!(media.is_empty() && hejka_core::media::MediaMark::parse(&body).is_none());
+}
+
+/// Sieć bez funkcji `files`: `media` pominięte, wiadomości zostają.
+#[tokio::test]
+async fn api3_room_and_history_media_need_files() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["history".into()];
+    cfg.http = vec!["drive.example.com".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    handle.send(Command::RequestHistory {
+        request: 1,
+        jid: "bob@demo".into(),
+        before: None,
+    });
+    peer.event("history-request").await;
+    let item = |body: &str| json!({ "from": "bob", "body": body, "time": 1_600_000_000, "media": [media_link("/ok")] });
+    peer.act(
+        "history-page",
+        json!({ "request": 1, "items": [item("tekst"), item("")] }),
+    );
+    let Event::HistoryPage { result, .. } =
+        until(&mut rx, |e| matches!(e, Event::HistoryPage { .. })).await
+    else {
+        unreachable!()
+    };
+    let lines = result.unwrap().0;
+    assert_eq!((lines[0].body.as_str(), lines[0].media.len()), ("tekst", 0));
+    assert_eq!(lines[1].media, ["[obrazek niedostępny]"]);
+}
+
+/// Strona historii ze 100 obrazkami: nic nie pobiera się samo, a po prośbach okna – najwyżej
+/// [`media::MAX_FETCHES`] naraz i każdy adres raz.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_history_media_is_lazy() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["files".into(), "history".into()];
+    cfg.http = vec!["drive.example.com".into()];
+    let (addr, server) = media_server().await;
+    cfg.http_test = Some(addr);
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    handle.send(Command::RequestHistory {
+        request: 1,
+        jid: "bob@demo".into(),
+        before: None,
+    });
+    peer.event("history-request").await;
+    let items: Vec<Value> = (0..100)
+        .map(|i| {
+            json!({ "from": "bob", "body": "", "time": 1_600_000_000 + i, "id": format!("n-{i}"),
+                    "media": [media_link(&format!("/ok-{i}"))] })
+        })
+        .chain([json!({ "from": "bob", "body": "", "time": 1_600_000_000, "media": [] })])
+        .take(100)
+        .collect();
+    peer.act("history-page", json!({ "request": 1, "items": items }));
+    let Event::HistoryPage { result, .. } =
+        until(&mut rx, |e| matches!(e, Event::HistoryPage { .. })).await
+    else {
+        unreachable!()
+    };
+    let lines = result.unwrap().0;
+    assert_eq!(lines.len(), 100);
+    assert_eq!(lines[7].media, [wait_mark("/ok-7")]);
+    assert_eq!(
+        (lines[7].time, lines[7].ids.mid.as_str()),
+        (1_600_000_007, "n-7")
+    );
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(server.paths.lock().unwrap().is_empty());
+    for i in 0..12 {
+        // Okno może poprosić dwa razy (wiersz narysowany od nowa).
+        for _ in 0..2 {
+            handle.send(Command::Plugin {
+                name: "media-load".into(),
+                data: json!({ "jid": "bob@demo", "mark": wait_mark(&format!("/ok-{i}")) }),
+            });
+        }
+    }
+    let mut done = std::collections::BTreeSet::new();
+    while done.len() < 12 {
+        if let Event::MediaReady { peer, body, .. } =
+            until(&mut rx, |e| matches!(e, Event::MediaReady { .. })).await
+        {
+            assert_eq!(peer, "bob@demo");
+            assert!(body.starts_with("{media:"), "{body}");
+            done.insert(body);
+        }
+    }
+    assert_eq!(server.paths.lock().unwrap().len(), 12);
+    assert!(server.most.load(std::sync::atomic::Ordering::SeqCst) <= media::MAX_FETCHES);
 }

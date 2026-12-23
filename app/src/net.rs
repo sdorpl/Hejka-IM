@@ -429,7 +429,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::Presence { .. }
                     | hejka_xmpp::Event::RosterChanged { .. }
                     | hejka_xmpp::Event::ChatState { .. }
+                    | hejka_xmpp::Event::MediaReady { .. }
             );
+            let media_ready = matches!(ev, hejka_xmpp::Event::MediaReady { .. });
             let ui = app.state::<Net>().model().apply(account, ev, now());
             // Zdarzenia wtyczek po zmianie modelu: wtyczka od razu widzi nową listę.
             if roster_loaded {
@@ -442,7 +444,15 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             }
             for u in &ui {
                 // Komunikaty programu i historia przysłana przez pokój nie trafiają do archiwum.
-                if let Ui::ChatLine { jid, line, .. } = u
+                // Plik jeszcze niepobrany – dopiero, gdy przyjdzie (`MediaReady`).
+                let line = match u {
+                    Ui::ChatLine { jid, line, .. } if !media_ready && !waiting_file(line) => {
+                        Some((jid, line))
+                    }
+                    Ui::LineChanged { jid, line, .. } if media_ready => Some((jid, line)),
+                    _ => None,
+                };
+                if let Some((jid, line)) = line
                     && !line.system
                     && !line.history
                 {
@@ -474,6 +484,14 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             connect(&app, account);
         }
     });
+}
+
+/// Wiersz z plikiem, którego program jeszcze nie pobrał.
+fn waiting_file(line: &ChatLine) -> bool {
+    matches!(
+        hejka_core::media::MediaMark::parse(&line.body),
+        Some(hejka_core::media::MediaMark::Wait { .. })
+    )
 }
 
 /// Zdarzenia połączenia dla wtyczek (API 2), sprawdzane przed zmianą modelu: dodanie i usunięcie
@@ -964,6 +982,10 @@ async fn filter_display(app: &AppHandle, account: AccountId, mut ui: Vec<Ui>) ->
         if !line.incoming || line.system || line.history || line.body.is_empty() {
             continue;
         }
+        // Wiersz z samym plikiem nie ma tekstu do zmiany.
+        if hejka_core::media::MediaMark::parse(&line.body).is_some() {
+            continue;
+        }
         let room = app.state::<Net>().model().is_room(account, jid);
         let info = serde_json::json!({
             "account": account.0, "jid": jid, "room": room,
@@ -1066,6 +1088,7 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 }
                 if !line.system
                     && !line.history
+                    && hejka_core::media::MediaMark::parse(&line.body).is_none()
                     && app.state::<Net>().model().is_room(AccountId(account), &jid)
                 {
                     crate::plugins::room_message(

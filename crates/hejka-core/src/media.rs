@@ -293,6 +293,97 @@ impl ChatMedia {
     }
 }
 
+/// Znacznik wiersza z odebranym obrazkiem albo nagraniem: cała treść wiersza to `{media:<plik>}`
+/// (plik – nazwa rdzenia, [`ChatMedia::from_name`]) albo – gdy program jeszcze go nie pobrał (od
+/// 0.9.24) – `{media-wait:<skrót adresu>.<image|audio>}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaMark<'a> {
+    File {
+        name: &'a str,
+        audio: bool,
+    },
+    /// `key` – skrót SHA-1 adresu.
+    Wait {
+        key: &'a str,
+        audio: bool,
+    },
+}
+
+const MEDIA_OPEN: &str = "{media:";
+const MEDIA_WAIT_OPEN: &str = "{media-wait:";
+/// Napis w miejscu nagrania, którego nie udało się pobrać (obrazek – [`IMAGE_UNAVAILABLE`]).
+pub const AUDIO_UNAVAILABLE: &str = tr_mark!("[nagranie niedostępne]");
+
+impl<'a> MediaMark<'a> {
+    /// Treść wiersza będąca w całości znacznikiem; każda inna (także tylko podobna) – `None`.
+    pub fn parse(body: &'a str) -> Option<Self> {
+        let body = body.trim().strip_suffix('}')?;
+        if let Some(name) = body.strip_prefix(MEDIA_OPEN) {
+            let audio = matches!(ChatMedia::from_name(name)?, ChatMedia::Audio(_));
+            return Some(Self::File { name, audio });
+        }
+        let (key, kind) = body.strip_prefix(MEDIA_WAIT_OPEN)?.split_once('.')?;
+        let audio = match kind {
+            "image" => false,
+            "audio" => true,
+            _ => return None,
+        };
+        is_hash(key).then_some(Self::Wait { key, audio })
+    }
+
+    pub fn audio(&self) -> bool {
+        matches!(
+            self,
+            Self::File { audio: true, .. } | Self::Wait { audio: true, .. }
+        )
+    }
+
+    /// Napis zamiast znacznika – podgląd, powiadomienie, cytat.
+    pub fn label(&self) -> String {
+        if self.audio() {
+            tr!("[nagranie]")
+        } else {
+            tr!("[obrazek]")
+        }
+    }
+
+    /// Napis w miejscu pliku, którego nie ma.
+    pub fn unavailable(&self) -> String {
+        crate::i18n::tr(if self.audio() {
+            AUDIO_UNAVAILABLE
+        } else {
+            IMAGE_UNAVAILABLE
+        })
+    }
+}
+
+impl std::fmt::Display for MediaMark<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::File { name, .. } => write!(f, "{MEDIA_OPEN}{name}}}"),
+            Self::Wait { key, audio } => {
+                let kind = if *audio { "audio" } else { "image" };
+                write!(f, "{MEDIA_WAIT_OPEN}{key}.{kind}}}")
+            }
+        }
+    }
+}
+
+/// Nazwa pliku od nadawcy wygląda na nagranie (napis, zanim program pozna treść).
+pub fn is_audio_name(name: &str) -> bool {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    ext.is_some_and(|e| AudioKind::from_ext(&e).is_some() || matches!(e.as_str(), "oga" | "opus"))
+}
+
+/// Treść od rozmówcy: wpisany znacznik obrazka albo nagrania ([`MediaMark`]) zostaje zwykłym
+/// tekstem (niewidoczny łącznik po klamrze) – znaczniki stawia tylko program.
+pub fn plain_media_mark(body: &str) -> std::borrow::Cow<'_, str> {
+    match MediaMark::parse(body) {
+        Some(_) => body.replacen('{', "{\u{2060}", 1).into(),
+        None => body.into(),
+    }
+}
+
 /// Skrót awatara (SHA-1, 40 małych cyfr szesnastkowych – XEP-0153 i XEP-0084).
 pub fn is_hash(s: &str) -> bool {
     s.len() == 40
@@ -681,5 +772,37 @@ mod tests {
         assert_eq!(human_size(10), "10 B");
         assert_eq!(human_size(1536), "1,5 KB");
         assert_eq!(human_size(5 * 1024 * 1024), "5,0 MB");
+    }
+
+    #[test]
+    fn media_marks_are_whole_lines_from_the_core() {
+        let h = "16700108f5df2fcc2b77e748b2f7fe03aa11bb22";
+        for (body, audio, label) in [
+            (format!("{{media:{h}.jpg}}"), false, "[obrazek]"),
+            (format!("{{media:{h}.ogg}}"), true, "[nagranie]"),
+            (format!("{{media-wait:{h}.image}}"), false, "[obrazek]"),
+            (format!("{{media-wait:{h}.audio}}"), true, "[nagranie]"),
+        ] {
+            let m = MediaMark::parse(&body).unwrap();
+            assert_eq!((m.audio(), m.label().as_str()), (audio, label));
+            assert_eq!(m.to_string(), body);
+            // Ten sam tekst od rozmówcy przestaje być znacznikiem, ale wygląda tak samo.
+            let plain = plain_media_mark(&body);
+            assert!(MediaMark::parse(&plain).is_none());
+            assert_eq!(plain.replace('\u{2060}', ""), body);
+        }
+        for body in [
+            "{media:kot.png}".to_owned(),
+            format!("{{media:{h}.exe}}"),
+            format!("{{media-wait:{h}}}"),
+            format!("{{media-wait:{h}.film}}"),
+            format!("Patrz {{media:{h}.jpg}}"),
+            format!("{{media:{h}.jpg"),
+            String::new(),
+        ] {
+            assert!(MediaMark::parse(&body).is_none(), "{body}");
+            assert_eq!(plain_media_mark(&body), body);
+        }
+        assert!(is_audio_name("glos.OGG") && !is_audio_name("kot.png") && !is_audio_name("ogg"));
     }
 }

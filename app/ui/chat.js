@@ -578,11 +578,18 @@ function refreshMessages() {
 /** Wiersz może należeć do pary plik–odnośnik (`mediaPairs`) albo galerii (`imageGroups`). */
 const groupable = (c, line) => Boolean(mediaOf(line) || linkOf(line) || lineImages(c, line));
 
+/** Pobrany plik (`{media-wait:…}` → `{media:…}`), który z sąsiadami nie tworzy galerii ani pary z odnośnikiem –
+ *  strona historii dokłada je po jednym, więc nie rysujemy za każdym razem całej rozmowy. */
+const arrivedAlone = (c, old, line, i) => MEDIA_WAIT.test(old.body || "")
+  && !groupsWith(c, c.lines[i - 1], line) && !groupsWith(c, line, c.lines[i + 1])
+  && (c.room || !c.lines.slice(Math.max(0, i - 2), i + 3).some(linkOf));
+
 /** Element wiersza `i` do podmiany albo `null`, gdy zmiana może sięgać poza ten wiersz: schowany albo pokazany
  *  razem z innym (para, galeria), zmiana na „/me” i z powrotem (inny szablon), zmiana tego, co decyduje
  *  o szablonie „-next” następnego. */
-function ownRow(c, old, line) {
-  if (line.system || old.system || groupable(c, old) || groupable(c, line)) return null;
+function ownRow(c, old, line, i) {
+  if (line.system || old.system) return null;
+  if (!arrivedAlone(c, old, line, i) && (groupable(c, old) || groupable(c, line))) return null;
   if (old.incoming !== line.incoming || old.time !== line.time || old.resource !== line.resource) return null;
   if ((meAction(old.body) === null) !== (meAction(line.body) === null)) return null;
   return $(`#messages [data-line="${line.id}"]`);
@@ -605,7 +612,7 @@ function replaceLine(c, line) {
   const old = c.lines[i];
   c.lines[i] = line;
   if (key(c) !== view.active) return;
-  const el = ownRow(c, old, line);
+  const el = ownRow(c, old, line, i);
   if (!el) return refreshMessages();
   const box = $("#messages");
   const top = box.scrollTop;
@@ -668,6 +675,34 @@ const imagesNet = (c) => Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) :
 // Odebrane pliki sieci z wtyczki (obrazek albo nagranie): znacznik `{media:<SHA-1>.<rozszerzenie>}` –
 // kopia w pamięci programu (komenda `chat_media`), w oknie obrazek albo odtwarzacz.
 const MEDIA_MARK = /^\{media:([0-9a-f]{40}\.(png|jpg|gif|webp|m4a|mp3|ogg|wav|aac|webm))\}$/;
+
+// Plik z odnośnika konferencji albo strony historii, którego program jeszcze nie pobrał (od 0.9.24): znacznik
+// `{media-wait:<skrót adresu>.<image|audio>}`. Program pobiera go dopiero, gdy zastępnik widać w oknie
+// (`chat_media_load`); potem podmienia znacznik w tym samym wierszu (`chat-line-changed`).
+const MEDIA_WAIT = /^\{media-wait:[0-9a-f]{40}\.(image|audio)\}$/;
+
+const isMediaMark = (body) => MEDIA_MARK.test(body || "") || MEDIA_WAIT.test(body || "");
+
+/** Zastępniki, które właśnie widać: element → prośba o plik. */
+const waiting = new WeakMap();
+const waitSeen = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    waitSeen.unobserve(e.target);
+    waiting.get(e.target)?.();
+  }
+});
+
+function mediaWaitNode(c, mark, kind) {
+  const audio = kind === "audio";
+  const node = audio
+    ? h("div", { class: "attachment dim" }, tr("Nagranie w drodze…"))
+    : waitNode(1);
+  waiting.set(node, () => invoke("chat_media_load", { account: c.account, jid: c.jid, mark })
+    .catch(() => node.replaceWith(h("span", { class: "dim" }, audio ? tr("[nagranie niedostępne]") : tr("[obrazek niedostępny]")))));
+  waitSeen.observe(node);
+  return node;
+}
 
 function mediaNode(name, ext, link) {
   const audio = !/^(png|jpg|gif|webp)$/.test(ext);
@@ -1190,6 +1225,8 @@ function bodyNodes(c, body, link, line) {
   // wyrysowany przed jej wczytaniem (start, wtyczka uruchamiana od nowa) zostawał tekstem znacznika.
   const media = body ? MEDIA_MARK.exec(body.trim()) : null;
   if (media) return [mediaNode(media[1], media[2], link)];
+  const wait = body ? MEDIA_WAIT.exec(body.trim()) : null;
+  if (wait) return [mediaWaitNode(c, wait[0], wait[1])];
   const marks = body && (body.includes("{image:") || body.includes("{image-wait:"));
   if (!marks || !(imagesNet(c) || LONE_IMAGE.test(body.trim()))) return textNodes(c, body || "", line);
   const out = [];
@@ -2965,9 +3002,9 @@ listen("chat-line", async ({ account, jid, line }) => {
     if (key(c) === view.active && document.hasFocus()) invoke("chat_read", { account, jid }).catch(() => {});
     else {
       if (!c.first_unread && !line.history) c.first_unread = line.id;
-      // Pokój: licznik tylko ze wzmianką pseudonimu, reszta – sam znak „nowe”.
+      // Pokój: licznik tylko ze wzmianką pseudonimu, reszta – sam znak „nowe”. Zaległy obrazek – nic.
       if (!c.room || mentions(line.body, c.room.nick)) c.unread += 1;
-      else c.fresh = true;
+      else if (!(line.history && isMediaMark(line.body))) c.fresh = true;
     }
     renderTabs();
     renderStatus();

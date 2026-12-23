@@ -2284,6 +2284,14 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         crate::files::plugin_chat_media(&self.app, self.account, from, name, data)
     }
 
+    fn media_file(&self, key: &str) -> Option<String> {
+        crate::files::linked_media(&self.app, key)
+    }
+
+    fn keep_media(&self, key: &str, name: &str, data: &[u8]) -> Result<String, String> {
+        crate::files::keep_linked_media(&self.app, key, name, data)
+    }
+
     fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
         crate::files::plugin_file_offer(&self.app, self.account, transfer, from, name, size)
     }

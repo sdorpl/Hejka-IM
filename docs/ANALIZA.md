@@ -1514,6 +1514,16 @@ kontaktu sieci z wczytanej listy sieci (`protocol_list`); wiersz wyrysowany prze
 uruchamiania wtyczki zostawał tekstem. Znacznik nadaje tylko rdzeń, więc rozpoznawany jest bez listy sieci,
 a po jej wczytaniu rozmowa rysuje się od nowa (obrazki `{image:…}`).
 
+Pliki `media` w konferencjach i historii (2026-12-23, od 0.9.24; wcześniej tylko w `message`). Sesja zamienia odnośniki na
+znaczniki `hejka_core::media::MediaMark`: `{media:<plik>}`, gdy program zna już adres, albo `{media-wait:<SHA-1
+adresu>.<image|audio>}`. Zostają one poza treścią (`MessageExtra::media`, `HistoryLine::media`), a model robi z nich osobne
+wiersze pod wiadomością – jak dotąd w rozmowach prywatnych, więc galeria, zapis i odtwarzacz działają bez zmian, a poprawka
+treści nie gubi obrazków. Bieżące pobiera sesja od razu (plik trafia do archiwum po pobraniu, z czasem wiadomości), zaległe
+i ze strony historii – gdy okno pokaże zastępnik (`IntersectionObserver` → `chat_media_load` → `media-load`), bo strona ma do
+100 pozycji po 4 pliki do 16 MiB. Koniec pobierania to `Event::MediaReady`, zwykła zmiana wiersza. Obok kopii leży
+`media/<SHA-1 adresu>.link` z nazwą pliku – ten sam adres nie pobiera się ponownie, a samego adresu (bywa podpisany) na dysku
+nie ma. Znacznik wpisany przez rozmówcę zostaje tekstem (`plain_media_mark`: niewidoczny łącznik po klamrze).
+
 Dysk GG – odnośnik `https://www.gg.pl/dysk/<id>/<nazwa>` (prawdziwy serwer, 2026-12-13): bezpośredni plik
 `https://p.gg.pl/p/d/<id>/<nazwa>` bez ciasteczka daje 403 `{"errorMsg":"publink managed page not visited"}` –
 strona pliku ładuje ramkę `https://p.gg.pl/p/c/<id>/<nazwa>` (`edbox_cookie_path`), która ustawia ciasteczko
