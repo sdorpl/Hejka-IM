@@ -125,3 +125,22 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   dowolnych proporcji przycinany do środka (`object-fit: cover`), nigdy rozciągany. Wspólna klasa i zmienna CSS
   w kontrakcie skórek zamiast stylów w każdym oknie; skórka bez ustawienia – kwadrat.
 - ✅ **Android – przebudowane menu:** przeniesione do 12b i zrobione tam (B – menu kompaktowe, C – arkusze akcji).
+- ☐ **Pliki `.hjk` zawsze otwierane w komunikatorze Hejka IM** (zlecenie użytkownika 2026-12-23; zmienia ✖ z etapu 5):
+  dwuklik w menedżerze plików otwiera „Instalator dodatków”, także gdy program już działa (jedno uruchomienie, plik
+  przekazany działającemu). Jest już `hejka-im paczka.hjk` – brakuje rejestracji typu w systemie:
+  - Linux: typ MIME `application/x-hejka-addon` (`shared-mime-info`, rozpoznanie po rozszerzeniu, bo treść to ZIP),
+    `MimeType=` i `Exec=… %f` w pliku `.desktop`, ikona typu; deb – od razu, AppImage i tar.gz – rejestracja z programu;
+  - Windows: wpis typu w instalatorze NSIS, a w wersji zip – z programu dla użytkownika (`HKCU\Software\Classes`).
+    Windows 10 i 11 nie pozwalają programowi samemu przejąć domyślnego otwierania, gdy użytkownik wybrał już inny
+    program – wtedy okno systemu „Otwórz za pomocą”;
+  - Android: filtr `ACTION_VIEW` dla `.hjk` (menedżery plików podają różne typy MIME, często `application/octet-stream`);
+  - macOS: `CFBundleDocumentTypes`, razem z pierwszą paczką dla tego systemu.
+  Odinstalowanie usuwa powiązanie. Instalacja zawsze z pytaniem w „Instalatorze dodatków”, nigdy sama z dwukliku.
+- ☐ **Zaokrąglenie obramowania okien – zbadać na Windows 10 i w Linuksie na pulpicie Qt (KDE Plasma)** (zlecenie
+  użytkownika 2026-12-23). Do ustalenia, dla okna z własną ramką skórki i z ramką systemu:
+  - Windows 10: system nie zaokrągla okien (robi to dopiero Windows 11), więc rogi zależą od przezroczystego tła WebView2
+    i `#frame-bg` skórki – czy rogi są przezroczyste, bez czarnych albo białych narożników, także przy Acrylic, po
+    zmaksymalizowaniu i przy skali 125 i 150 %;
+  - KDE Plasma (KWin, Wayland i X11): czy zaokrąglenie skórki zgadza się z cieniem i ramką KWin, co przy wyłączonych
+    efektach pulpitu, przy zmaksymalizowaniu i przyklejeniu do krawędzi.
+  Wynik: zrzuty, opis w `docs/ANALIZA.md` i osobne punkty na poprawki.
