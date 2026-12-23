@@ -99,6 +99,9 @@ i opisów tu nie dopisujemy.
 ### 12d – widoki telefonu: przepisanie okien komputerowych na układ mobilny ◐ (plan 2026-12-16)
 [Punkty](plan/12d-widoki-telefonu.md)
 
+### 12e – przypięte pokoje i widżet reakcji ◐ (zlecenie użytkownika 2026-12-23; wybrany wariant A2)
+[Punkty](plan/12e-przypiete-i-reakcje.md)
+
 ## Android ◐
 [Punkty](plan/android.md)
 

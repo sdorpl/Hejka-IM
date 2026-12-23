@@ -29,6 +29,7 @@ uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwa
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
 zasoby|Kontakt z dwoma zasobami: menu zasobów po dwukliku, podmenu „Wiadomość”, rozmowa z zasobem
 wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
+przypiete|Grupa „Przypięte” na liście kontaktów: liczniki, otwarcie kliknięciem, kolejność, zwinięcie, odpięcie; telefon
 powiadomienia|Nieprzeczytane po ponownym uruchomieniu, kreska „Nowe wiadomości”, ostatnio zamknięte, widok „Powiadomienia”
 profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
 rejestracja|Rejestracja nowego konta Jabber z obrazkiem do przepisania (CAPTCHA)
@@ -666,10 +667,10 @@ shot 38-podpowiedz
 $X rclick $((WX + 80)) $((WY + 166))
 sleep 0.5
 shot 39-menu-kontaktu
-$X move $((WX + 113)) $((WY + 398))   # „Więcej” – podmenu otwiera najechanie (po 120 ms)
+$X move $((WX + 113)) $((WY + 420))   # „Więcej” – podmenu otwiera najechanie (po 120 ms)
 sleep 0.5
 shot 39b-menu-wiecej
-click 140 473                    # „Wersja programu” (drugi klient odpowiada „Peer 1.0”)
+click 140 495                    # „Wersja programu” (drugi klient odpowiada „Peer 1.0”)
 sleep 2
 shot 39c-wersja-programu
 sleep 4                          # dymek po wiadomości od drugiego klienta
@@ -827,15 +828,23 @@ shot 46-poprawiona
 $X move $((WX + 100)) $((WY + 176))     # szybkie akcje przy własnej wiadomości
 sleep 1
 shot 46-szybkie-akcje
-click 417 133                    # „Popraw” na pasku
+# Ten sam pasek z klawiatury: Alt+R – ostatnia odebrana, „↓” – własna pod nią, strzałki – przyciski.
+$X key alt+r
+sleep 0.5
+shot 46-szybkie-akcje-klawiatura
+$X key Down
+$X key Left                      # „Wycofaj” (ostatni przycisk)
+$X key Left                      # „Popraw”
+$X key Return
 sleep 0.5
 shot 46-szybkie-akcje-popraw
 $X key Escape
-$X move $((WX + 100)) $((WY + 176))
-sleep 0.5
-click 304 133                    # 👍 na pasku
+$X key alt+r
+$X key Down
+$X key Return                    # 👍 na pasku
 sleep 1
 shot 46-szybkie-akcje-reakcja
+$X key Escape
 $X rclick $((WX + 100)) $((WY + 176))   # menu własnej wiadomości
 sleep 0.5
 shot 47-menu-wiadomosci
@@ -847,6 +856,67 @@ sleep 1
 grep -q '"retracted":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wycofanie nie trafiło do archiwum"
 shot 49-wycofana
 wait "$peer_pid" 2>/dev/null || true
+}
+
+# Przypięte rozmowy (etap 12e): kontakt z nieprzeczytaną, pokój z nową wiadomością i wpis konta, którego nie ma
+# (nie pokazuje się). Na końcu lista jest odpięta – inne scenariusze klikają w wiersze po współrzędnych.
+pinned_order() {
+    python3 -I -c 'import json,sys; print(" ".join(p["jid"].split("@")[0] for p in json.load(open(sys.argv[1]))["pinned"]))' \
+        "$HEJKA_DATA_DIR/settings.json"
+}
+sc_przypiete() {
+echo "Przypięte rozmowy"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+cp "$HEJKA_DATA_DIR/settings.json" "$out/settings-przed.json"
+cp "$HEJKA_DATA_DIR/recent.json" "$out/recent-przed.json" 2>/dev/null || true
+python3 -I - "$HEJKA_DATA_DIR" "$(date +%s)" <<'PY'
+import json, sys
+d, now = sys.argv[1], int(sys.argv[2])
+p = f"{d}/settings.json"
+s = json.load(open(p))
+s["pinned"] = [{"account": 1, "jid": "ola@hejka.test", "room": False, "name": "Ola"},
+               {"account": 1, "jid": "kawa@conference.hejka.test", "room": True, "name": "Kawa"},
+               {"account": 77, "jid": "nikt@hejka.test", "room": False, "name": "Nikt"}]
+s["pinned_collapsed"] = False
+json.dump(s, open(p, "w"))
+json.dump({"accounts": {"1": [
+    {"jid": "ola@hejka.test", "time": now - 60, "preview": "Hej", "unread": 1, "unread_first": now - 60, "unread_last": now - 60},
+    {"jid": "kawa@conference.hejka.test", "kind": "room", "time": now - 300, "preview": "ewa: hej", "fresh": True}]}},
+    open(f"{d}/recent.json", "w"))
+PY
+start_app
+sleep 3
+shot 49a-przypiete
+$X rclick $((WX + 80)) $((WY + 199))   # pierwszy przypięty – menu
+sleep 0.5
+shot 49b-przypiete-menu
+$X key Escape
+sleep 0.3
+click 80 199                     # jedno kliknięcie otwiera rozmowę
+wait_window "ola@hejka.test"
+sleep 1
+$X key alt+r
+sleep 0.5
+shot 49c-przypiete-rozmowa
+$X key Escape
+$X key ctrl+w
+sleep 0.5
+locate "Hejka IM" || fail "brak okna listy"
+drag 80 199 80 252               # pierwszy na koniec
+sleep 0.5
+[ "$(pinned_order)" = "kawa nikt ola" ] || [ "$(pinned_order)" = "kawa ola nikt" ] || fail "kolejność przypiętych: $(pinned_order)"
+shot 49d-przypiete-kolejnosc
+click 80 153                     # nagłówek (wyżej: bez wiersza „nieprzeczytane” na karcie) – zwinięcie
+sleep 0.5
+grep -q '"pinned_collapsed": *true' "$HEJKA_DATA_DIR/settings.json" || fail "zwinięcie nie zapisane"
+shot 49e-przypiete-zwiniete
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+cp "$out/settings-przed.json" "$HEJKA_DATA_DIR/settings.json"
+cp "$out/recent-przed.json" "$HEJKA_DATA_DIR/recent.json" 2>/dev/null || rm -f "$HEJKA_DATA_DIR/recent.json"
+start_app
+sleep 2
 }
 
 # Nieprzeczytane (etap 11): licznik z pliku po ponownym uruchomieniu, znak na liście, kreska „Nowe
@@ -1311,7 +1381,7 @@ shot 63c-omemo-odpowiedz
 click 437 19                     # „⋯” w nagłówku
 sleep 0.5
 shot 63d-omemo-menu
-click 360 138                    # „Klucze OMEMO…”
+click 360 160                    # „Klucze OMEMO…”
 wait_window "Klucze OMEMO"
 sleep 2                          # urządzenia od sesji (lista i klucze z serwera)
 shot 63e-omemo-klucze
@@ -1713,7 +1783,7 @@ shot 74e-api2-podpowiedz        # podpowiedź kontaktu z dopiskiem wtyczki
 $X rclick $((WX + 80)) $((WY + 178))   # menu kontaktu – „Otwórz rozmowę w tle” na końcu
 sleep 0.5
 shot 74f-api2-menu-kontaktu
-click 170 497                    # „Otwórz rozmowę w tle” – akcja „tab-open”
+click 170 519                    # „Otwórz rozmowę w tle” – akcja „tab-open”
 wait_window "ola@hejka.test"
 [ "$(tail -n "+$from" "$out/app.log" | grep -c 'wtyczka statystyki: karta otwarta: ola@hejka.test')" -eq 2 ] \
     || fail "tab-open nie otworzył karty"
@@ -1823,7 +1893,7 @@ wait_window "Hejka IM"
 $X rclick $((WX + 80)) $((WY + 178))   # menu kontaktu – „Poproś o uwagę (wtyczka)” na końcu
 sleep 0.5
 shot 76e-api3-menu-kontaktu
-click 170 497
+click 170 519
 sleep 2
 logged 'poproszono o uwagę: ola@hejka.test' || fail "attention-send nie zadziałał"
 wait_window "ola@hejka.test"
@@ -1996,10 +2066,10 @@ sleep 1
 wait_window "Hejka IM"
 $X rclick $((WX + 80)) $((WY + 176))
 sleep 0.5
-$X move $((WX + 120)) $((WY + 495))
+$X move $((WX + 120)) $((WY + 517))
 sleep 0.5
 shot 78c-otwieranie-menu-kontaktu
-click 140 521                    # „Otwórz” → „Historia rozmów” – open archive
+click 140 543                    # „Otwórz” → „Historia rozmów” – open archive
 wait_window "Historia"
 logged 'otwarto: historia' || fail "open archive nie zadziałał"
 shot 78d-otwieranie-historia
@@ -2008,9 +2078,9 @@ sleep 1
 wait_window "Hejka IM"
 $X rclick $((WX + 80)) $((WY + 176))
 sleep 0.5
-$X move $((WX + 120)) $((WY + 495))
+$X move $((WX + 120)) $((WY + 517))
 sleep 0.5
-click 180 567                    # „Dodaj kontakt z tego serwera…” – okno z wypełnionym adresem
+click 180 589                    # „Dodaj kontakt z tego serwera…” – okno z wypełnionym adresem
 sleep 1
 logged 'otwarto: podobny' || fail "open add-contact nie zadziałał"
 shot 78e-otwieranie-dodaj-kontakt
@@ -2151,7 +2221,7 @@ shot 81b-pukanie-puk
 $X rclick $((WX + 80)) $((WY + 176))
 sleep 0.5
 shot 81c-pukanie-menu-kontaktu
-click 115 495                    # „Puknij” – element wtyczki w wiadomości do ola
+click 115 517                    # „Puknij” – element wtyczki w wiadomości do ola
 sleep 2
 logged 'puknięto: ola@hejka.test' || fail "polecenie „Puknij” nie wysłało wiadomości"
 grep -q "<message[^>]*from=.jan@hejka.test.*<puk xmlns=.$NS." "$out/peer-pukanie.log" \

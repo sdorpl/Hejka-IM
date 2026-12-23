@@ -411,7 +411,8 @@
         ] },
         cls: `${CLS[n.kind] || "rv-channel"}${view.picked === jid ? " picked" : ""}${n.muted ? " rv-muted" : ""}`,
         data: { jid },
-        on: n.kind === "voice" ? {} : { click: () => pick(jid), open: () => join(jid) },
+        on: n.kind === "voice" ? {} : { click: () => pick(jid), open: () => join(jid),
+          contextmenu: (ev) => roomMenu(ev, jid, n.name) },
         actions: n.kind === "voice" ? {} : { join: () => join(jid) },
       });
       if (!el.title) el.title = n.kind === "voice" ? tr("{name} – kanał głosowy", { name: n.name }) : n.name;
@@ -476,7 +477,7 @@
         },
         cls: view.picked === r.jid ? "picked" : "",
         data: { jid: r.jid },
-        on: { click: () => pick(r.jid), open: () => join(r.jid) },
+        on: { click: () => pick(r.jid), open: () => join(r.jid), contextmenu: (ev) => roomMenu(ev, r.jid, name) },
         actions: { join: () => join(r.jid) },
       });
       if (!el.title) el.title = r.jid;
@@ -488,6 +489,19 @@
     $("#rv-join").disabled = !!view.stage || !(folder || list.some((r) => r.jid === view.picked));
     // Sieć dodatku – pokoje zakłada się z kontaktów (okno rozmowy), nie z listy.
     $("#rv-create").disabled = !!view.stage || !view.service || !!(view.source && view.source.net);
+  }
+
+  /** Menu pokoju albo kanału z listy (prawy przycisk, przytrzymanie). */
+  function roomMenu(ev, jid, name) {
+    ev.preventDefault();
+    // Pokój spoza kont (serwer wpisany ręcznie) nie ma konta, do którego należałoby przypięcie.
+    const { account, net } = view.source || {};
+    // Pokoje sieci bez drzewa kanałów (np. konferencje) otwiera tylko zaproszenie.
+    const keep = account && (!net || view.tree);
+    popup([
+      { label: tr("Dołącz"), bold: true, action: () => join(jid) },
+      keep ? HejkaPinned.item({ account, jid, room: true, name }) : undefined,
+    ].filter(Boolean), ev.clientX, ev.clientY, { head: { name, sub: jid, desc: "" } });
   }
 
   function pick(jid) {
@@ -681,17 +695,20 @@
       [["mine", tr("Moje")], ["browse", tr("Przeglądaj")]].map(([k, label]) => html`<button type="button" class="button" role="tab"
         data-rv-tab=${k} @click=${() => setMode(k)}>${label}</button>`)}</div>`);
     const head = (text) => Hejka.node(html`<h2 class="m-section">${text}</h2>`);
+    // Rozmowa prywatna z pokoju i konferencja sieci bez drzewa kanałów – nie ma do czego wracać.
+    const goneNet = (jid) => { const p = Hejka.roomProtocolOf(jid); return p && !Hejka.hasFeature(p, "channels"); };
+    const pinItems = (r, room) => (r.jid.includes("/") || goneNet(r.jid) ? [] : [HejkaPinned.item({ account: r.account, jid: r.jid, room, name: r.name })]);
     const roomsHead = head(tr("Pokoje"));
     const rooms = M.list({ label: tr("Pokoje"), row: (r) => ({ title: r.name, sub: r.sub, icon: "rooms",
       open: () => invoke("recent_open", { account: r.account, jid: r.jid, room: true }).catch(notice),
-      menu: () => [{ label: tr("Opuść pokój"), icon: "delete", danger: true,
+      menu: () => [...pinItems(r, true), { label: tr("Opuść pokój"), icon: "delete", danger: true,
         action: () => { invoke("chat_close", { account: r.account, jid: r.jid, draft: null }); setTimeout(load, 300); } }] }) });
     const chatsHead = head(tr("Ostatnie rozmowy"));
     const chats = M.list({ label: tr("Ostatnie rozmowy"), row: (c) => ({ title: c.unread ? `${c.name} (${c.unread})` : c.name,
       sub: c.preview || c.jid, avatar: c.kind === "room" ? null : c.jid, icon: "rooms",
       cls: c.unread ? "m-row-unread" : "",
       open: () => invoke("recent_open", { account: c.account, jid: c.jid, room: c.kind === "room" }).catch(notice),
-      menu: () => [{ label: tr("Usuń z ostatnich"), icon: "delete",
+      menu: () => [...pinItems(c, c.kind === "room"), { label: tr("Usuń z ostatnich"), icon: "delete",
         action: () => invoke("recent_remove", { account: c.account, jid: c.jid }).catch(notice) }] }) });
     const empty = M.list({ label: tr("Moje czaty"), row: (r) => r, empty: { text: tr("Nie jesteś w żadnym pokoju i nie masz ostatnich rozmów. Pokoje serwera i sieci dodatków znajdziesz w „Przeglądaj”."),
       action: { label: tr("Przeglądaj pokoje"), run: () => setMode("browse") } } });

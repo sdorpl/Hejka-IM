@@ -135,6 +135,9 @@ function drawerBadge() {
   $("#conv-context").setAttribute("aria-label", label);
 }
 
+/** Do przypięcia nadaje się to, do czego można wrócić: bez rozmów prywatnych z pokoju i konferencji z zaproszenia. */
+const canPin = (r) => !r.jid.includes("/") && (!Hejka.roomProtocolOf(r.jid) || Boolean(r.node));
+
 function openRow(r) {
   if (r.chat) { showContext(false); return activate(key(r.chat)); }
   if (r.node) return enterNode(r.account, r.node);
@@ -153,6 +156,7 @@ function rowMenu(r, ev) {
       action: () => invoke("chat_read", at).catch(notice) } : undefined,
     { label: tr("Kopiuj adres"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
       action: () => navigator.clipboard.writeText(r.jid).catch(() => {}) },
+    canPin(r) ? HejkaPinned.item(r) : undefined,
     null,
     r.chat ? { label: r.room ? tr("Opuść pokój") : tr("Zamknij kartę"), icon: r.room ? "quit" : "close", danger: r.room,
       action: () => closeTab(r.chat) } : undefined,
