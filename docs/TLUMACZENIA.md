@@ -1,6 +1,6 @@
 # Tłumaczenia
 
-Hejka IM ma na razie tylko język polski, witryna – polski i angielski. Ten plik opisuje, jak pisać teksty,
+Hejka IM ma na razie tylko język polski (angielski katalog jest pełny, ale niewłączony), witryna – polski i angielski. Ten plik opisuje, jak pisać teksty,
 żeby dało się je przetłumaczyć, i jak dodać język.
 
 Zasada wspólna: **językiem źródłowym jest polski, a kluczem tłumaczenia – sam polski tekst**. Bez tłumaczenia
@@ -12,6 +12,7 @@ to nowy klucz: stare tłumaczenie wypada przy `update` i trzeba je wpisać od no
 | Gdzie | Jak |
 |---|---|
 | Plik HTML okna (`app/ui/*.html`) | Zwykły polski tekst. Treść i atrybuty `title`, `placeholder`, `aria-label`, `alt` tłumaczą się same. Pierwszy skrypt strony to `i18n.js`. |
+| Szablony wbudowane i skórek z programem (`app/ui/templates/`, `docs/przyklady/*/szablony/`) | Zwykły polski tekst; tekst przed znacznikiem `{{…}}` i po nim to osobne klucze. Tłumaczy się przy budowaniu elementu, w skórce użytkownika – gdy taki tekst jest w katalogu. |
 | Kod okna (`app/ui/*.js`) | `tr("Zakończ")`, `tr("Nie ma konta {jid}", { jid })` |
 | Rdzeń (`app/src`, `crates/*/src`) | `tr!("Zakończ")`, `tr!("Nie ma konta {jid}", jid = jid)` |
 | Liczby w oknie | `trn(n, "{n} kontakt", "{n} kontakty", "{n} kontaktów")` |
@@ -86,8 +87,10 @@ działa od następnego uruchomienia. Ustawienie z nieznanym językiem wraca do p
 
 ## Czego jeszcze nie ma
 
-- Okno „Dodatki” (`app/ui/addons.js`), wtyczki programu (`app/src/plugins.rs`) i główna część sesji wtyczki sieci
-  (`crates/hejka-wasm/src/session.rs`) nie przechodzą jeszcze przez `tr()`. `tools/i18n.py report` liczy więcej:
-  także teksty dziennika, testów, porównywane w kodzie i – w plikach JS – część tekstów już objętych.
-- Teksty w kodzie Kotlin Androida (powiadomienia usług), w szablonach skórek i w `hejka-omemo`.
+- Odmowy niepoprawnych akcji wtyczki, które trafiają tylko do dziennika, zostają po polsku celowo. Dlatego
+  `tools/i18n.py report` nie dochodzi do zera: liczy też teksty dziennika, testów, porównywane w kodzie i –
+  w plikach JS – część tekstów już objętych.
+- Teksty w kodzie Kotlin Androida (powiadomienia, kanały i przyciski powiadomień, błędy plików).
+- Błędy `hejka-omemo` mają klucze (`tr_mark!`), ale tłumaczą się na razie tylko przy plikach; w komunikatach sesji
+  (`crates/hejka-xmpp/src/session/omemo.rs`, pole `{error}`) potrzebne jest jeszcze `i18n::tr(&e.to_string())`.
 - Dodatki: wtyczka dostaje kod języka w `start.app.language`, ale API nie ma własnych katalogów tłumaczeń.

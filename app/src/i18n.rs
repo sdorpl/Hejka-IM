@@ -91,6 +91,18 @@ mod tests {
         }
     }
 
+    /// Pliki `app/lang/` dają się wczytać, także języki jeszcze niewłączone w [`LANGUAGES`].
+    #[test]
+    fn catalog_files_are_valid() {
+        let lang = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("lang");
+        for file in std::fs::read_dir(lang).unwrap() {
+            let path = file.unwrap().path();
+            let json = std::fs::read_to_string(&path).unwrap();
+            let c = Catalog::parse(&json).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            assert_eq!(path.file_stem().unwrap(), c.language());
+        }
+    }
+
     #[test]
     fn test_file_needs_separate_data_dir() {
         let f = Some(OsStr::new("/tmp/x.json"));
