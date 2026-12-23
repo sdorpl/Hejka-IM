@@ -101,7 +101,8 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✖ Style w archiwum – trzyma sam tekst, odnośnik jako „napis (adres)”; po ponownym uruchomieniu rozmowa z archiwum jest
   bez stylów.
 - ◐ Sprawdzenie na telefonie i z prawdziwym kontem (2026-12-23): ✅ odbiór – pogrubienie, nagłówki, kod w wierszu, cytat,
-  odnośnik z napisem, menu serwera; ☐ spoiler, blok kodu, gesty podglądu obrazka, wysyłanie.
+  odnośnik z napisem, menu serwera; obrazki na kanale i w historii, „[obrazek]” na listach,
+  gesty podglądu (podwójne stuknięcie, przesuwanie, ruch w dół); ☐ spoiler, blok kodu, szczypanie, wysyłanie.
 - ✅ Obrazki (`media`) w konferencjach sieci i w historii – niżej.
 - ✅ Znacznik `{media:…}` jako „[obrazek]” albo „[nagranie]” na liście ostatnich rozmów, w widoku Powiadomienia, w dymku,
   cytacie i archiwum; wpisy zapisane wcześniej poprawiają się przy wczytaniu. Jedno miejsce:

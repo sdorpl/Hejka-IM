@@ -930,9 +930,11 @@ function openImage(items, at, moved) {
   };
   const arrow = (cls, label, d) => html`<button type="button" class=${`button image-viewer-arrow ${cls}`} title=${label}
     aria-label=${label} @click=${(ev) => { ev.stopPropagation(); go(at + d); }}>${d < 0 ? "‹" : "›"}</button>`;
+  // Gesty (chat-viewer.js) obsługują wszystko poza myszą, także rysik – kliknięcie dzieli się z nimi tak samo.
+  let touch = false;
   const actual = (ev) => {
     ev.stopPropagation();
-    if (ev.pointerType === "touch") return; // palcem – szczypanie i podwójne stuknięcie (chat-viewer.js)
+    if (touch) return;
     box.classList.toggle("actual");
     img.title = box.classList.contains("actual") ? tr("Dopasuj do okna") : tr("Rozmiar rzeczywisty");
   };
@@ -942,6 +944,7 @@ function openImage(items, at, moved) {
     class="image-viewer-tools" @click=${(ev) => ev.stopPropagation()}><span class="image-viewer-count" ?hidden=${!many}></span>${
     items.some((it) => it.save) ? saveIcon(() => items[at].save && items[at].save(), "image-viewer-get") : nothing}<button
     type="button" class="button" title=${tr("Zamknij (Esc)")} aria-label=${tr("Zamknij")} @click=${closeImage}>✕</button></div></div>`);
+  box.addEventListener("pointerdown", (ev) => { touch = ev.pointerType !== "mouse"; }, true);
   resetZoom = viewerTouch(box, img, { close: closeImage, next: many ? (d) => go(at + d) : null });
   viewerKeys = many ? (d) => go(at + d) : null;
   document.body.append(box);

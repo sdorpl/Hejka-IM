@@ -36,4 +36,5 @@ Makieta (klikalna, komputer i telefon): `docs/projekt/przypiete-i-reakcje.html`.
 **Zostało**
 
 - ☐ Reakcje w pokojach XMPP (XEP-0444 w MUC).
-- ☐ Sprawdzenie na telefonie i z prawdziwym kontem Discord.
+- ◐ Sprawdzenie na telefonie i z prawdziwym kontem Discord: ✅ „Przypnij” w menu kanału, widżet reakcji widoczny;
+  ☐ samo przypięcie, grupa „Przypięte”, wysłanie reakcji.
