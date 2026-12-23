@@ -1793,31 +1793,46 @@ impl Session {
                 let clean = hejka_core::media::plain_media_mark(&body).into_owned();
                 let own = self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true);
                 let body = self.with_images_wait(args, &emoji::listed(args, &clean)?, !own)?;
-                if body.trim().is_empty() {
+                let empty = body.trim().is_empty();
+                // Od 0.9.24 (`host.message_media`): pliki `media` bez treści i we własnej wiadomości
+                // z innego klienta – wiersze samej wiadomości, jak w konferencji.
+                let has_media = self.v3() && args.get("media").is_some_and(|m| !m.is_null());
+                if empty && !has_media {
                     return Ok(());
                 }
                 // API 3 (od 0.9.4): identyfikator wiadomości w sieci, odpowiedź, bez powiadomienia;
                 // od 0.9.8 – formatowanie (`styles`).
                 let ids = self.message_ids(args)?;
                 let styles = self.styles(args, &clean, &body)?;
-                let extra = self.message_extra(args, styles)?;
+                let mut extra = self.message_extra(args, styles)?;
+                let peer = self.jid(str_id(args, if own { "to" } else { "from" })?);
+                let sent = if self.v2() && !own {
+                    sent_time(args)?
+                } else {
+                    None
+                };
+                if has_media && (own || empty) {
+                    extra.media = self.media_marks(args, empty);
+                    if empty && extra.media.is_empty() {
+                        return Ok(());
+                    }
+                }
+                let marks = extra.media.clone();
                 // API 2: wiadomość wysłana z innego programu na tym samym koncie.
-                if self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true) {
-                    let id = str_id(args, "to")?;
+                if own {
                     self.emit(Event::MessageSent {
-                        to: self.jid(id),
+                        to: peer.clone(),
                         body,
                         ids,
                         extra,
                     });
+                    self.media_now(&peer, &marks);
                     return Ok(());
                 }
-                let id = str_id(args, "from")?;
-                let sent = if self.v2() { sent_time(args)? } else { None };
                 // API 3: obrazki i nagrania z odnośników (`media`) – pobierane po wierszu wiadomości.
                 // Zły odnośnik nie gubi wiadomości – tylko wpis w dzienniku.
                 let links = match self.media_links(args) {
-                    _ if !self.v3() => Vec::new(),
+                    _ if !self.v3() || empty => Vec::new(),
                     Ok(l) => l,
                     Err(e) => {
                         hejka_core::plugin_log::push(&self.cfg.plugin, &e.to_string());
@@ -1825,10 +1840,10 @@ impl Session {
                     }
                 };
                 if !links.is_empty() {
-                    self.fetch_media(self.jid(id), links);
+                    self.fetch_media(peer.clone(), links);
                 }
                 self.emit(Event::Message {
-                    from: self.jid(id),
+                    from: peer.clone(),
                     resource: self.cfg.plugin.clone(),
                     body,
                     truncated,
@@ -1836,6 +1851,7 @@ impl Session {
                     ids,
                     extra,
                 });
+                self.media_now(&peer, &marks);
             }
             "chat-state" => {
                 let id = str_id(args, "from")?;
@@ -2450,6 +2466,8 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "styles": hejka_core::format::MORE_STYLES,
             // Od 0.9.24: akcje, w których program czyta `media` (sieć z funkcją `files`).
             "media": ["message", "room-message", "history-page"],
+            // Od 0.9.24: `media` w `message` także przy pustym `body` i razem z `sent: true`.
+            "message_media": ["empty", "sent"],
         },
     })
 }

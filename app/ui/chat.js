@@ -3002,9 +3002,11 @@ listen("chat-line", async ({ account, jid, line }) => {
     if (key(c) === view.active && document.hasFocus()) invoke("chat_read", { account, jid }).catch(() => {});
     else {
       if (!c.first_unread && !line.history) c.first_unread = line.id;
+      // Następne pliki tej samej wiadomości (bez własnego identyfikatora, ciche) – już policzone.
+      const more = line.silent && !line.has_id && isMediaMark(line.body);
       // Pokój: licznik tylko ze wzmianką pseudonimu, reszta – sam znak „nowe”. Zaległy obrazek – nic.
-      if (!c.room || mentions(line.body, c.room.nick)) c.unread += 1;
-      else if (!(line.history && isMediaMark(line.body))) c.fresh = true;
+      if (!c.room ? !more : mentions(line.body, c.room.nick)) c.unread += 1;
+      else if (c.room && !(line.history && isMediaMark(line.body))) c.fresh = true;
     }
     renderTabs();
     renderStatus();

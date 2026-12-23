@@ -120,5 +120,7 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   `media_lines_belong_to_their_message`, `linked_media_points_to_an_existing_copy`; okno w Chrome bez okna (komputer i telefon).
 - ☐ Telefon i prawdziwe konto. ☐ Wycofanie wiadomości z kilkoma obrazkami usuwa z archiwum tylko jej własny wiersz –
   pozostałe obrazki nie mają w nim identyfikatora.
-- ☐ `message` z samym obrazkiem i pustą treścią program dalej pomija; dodatek Discord 1.31.1 wysyła wtedy adres w treści.
-  Zmiana wymaga osobnej zgody.
+- ✅ API (za osobną zgodą użytkownika): `media` w `message` także przy pustej treści i z `sent: true`; wtyczka rozpoznaje to
+  po `host.message_media`. Sam obrazek jest wierszem wiadomości: identyfikator, czas, licznik, powiadomienie „[obrazek]”;
+  zaległy i własny cicho, ten sam `id` drugi raz się nie pokazuje. Wiadomość z treścią i `media` od rozmówcy (GG) bez zmian.
+  Testy: `api3_message_media_empty_and_sent`, `private_picture_is_a_message`. Dodatek Discord 1.31.2.

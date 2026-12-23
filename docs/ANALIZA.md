@@ -1523,6 +1523,9 @@ i ze strony historii – gdy okno pokaże zastępnik (`IntersectionObserver` →
 100 pozycji po 4 pliki do 16 MiB. Koniec pobierania to `Event::MediaReady`, zwykła zmiana wiersza. Obok kopii leży
 `media/<SHA-1 adresu>.link` z nazwą pliku – ten sam adres nie pobiera się ponownie, a samego adresu (bywa podpisany) na dysku
 nie ma. Znacznik wpisany przez rozmówcę zostaje tekstem (`plain_media_mark`: niewidoczny łącznik po klamrze).
+Tą samą drogą idzie `message` bez treści i własna z innego klienta (`host.message_media`), ale jej pliki sesja pobiera od razu,
+także zaległe – prywatnych jest mało, a bez pobrania nie trafiłyby do archiwum. Wiadomość z treścią i `media` od rozmówcy
+zostaje na starej drodze (`chat_media`, osobny wiersz po pobraniu), bo okno łączy wtedy adres z kopią w jeden dymek (GG).
 
 Dysk GG – odnośnik `https://www.gg.pl/dysk/<id>/<nazwa>` (prawdziwy serwer, 2026-12-13): bezpośredni plik
 `https://p.gg.pl/p/d/<id>/<nazwa>` bez ciasteczka daje 403 `{"errorMsg":"publink managed page not visited"}` –

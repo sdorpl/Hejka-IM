@@ -13,7 +13,9 @@
 //! razu, a pozostałe jako oczekujące. Wiadomość bieżącą sesja pobiera sama (archiwum), a zaległą
 //! i ze strony historii dopiero na prośbę okna (`media-load`, gdy wiersz widać) – strona do 100
 //! pozycji nie pobiera więc setek plików. Naraz najwyżej [`MAX_FETCHES`] pobrań sesji; koniec
-//! każdego to [`Event::MediaReady`].
+//! każdego to [`Event::MediaReady`]. Tak samo działa `message` bez treści i własna z innego klienta
+//! (`host.message_media`), ale jej pliki sesja pobiera od razu także z `time` – zaległych wiadomości
+//! prywatnych jest mało, a bez pobrania nie trafiłyby do archiwum.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -156,7 +158,7 @@ impl Session {
         out
     }
 
-    /// Pliki bieżącej wiadomości konferencji `peer` – od razu, po wierszu wiadomości.
+    /// Pliki wiadomości rozmowy `peer` (konferencja – tylko bieżącej) – od razu, po wierszu wiadomości.
     pub(super) fn media_now(&mut self, peer: &str, marks: &[String]) {
         for mark in marks {
             if lock(&self.media.running).len() < MAX_QUEUED {

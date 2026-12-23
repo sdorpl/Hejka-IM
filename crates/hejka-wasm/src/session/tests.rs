@@ -3025,6 +3025,7 @@ fn start_gives_host_utc_offset() {
         m["host"]["media"],
         json!(["message", "room-message", "history-page"])
     );
+    assert_eq!(m["host"]["message_media"], json!(["empty", "sent"]));
     assert_eq!(m["host"]["api"], API);
     // Spoza zakresu stref – przycięte.
     assert_eq!(start_message(&cfg, -5000)["host"]["utc_offset"], -840);
@@ -4915,6 +4916,112 @@ async fn api3_room_message_media() {
     send(&file_mark("/ok"), Value::Null);
     let (_, body, media) = message(&mut rx).await;
     assert!(media.is_empty() && hejka_core::media::MediaMark::parse(&body).is_none());
+}
+
+/// API 3 `media` w `message` bez treści i z `sent: true` (`host.message_media`, od 0.9.24): pliki
+/// są wierszami wiadomości; z treścią od rozmówcy – po staremu, plik osobno (`chat_media`).
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_message_media_empty_and_sent() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = vec!["files".into()];
+    cfg.http = vec!["drive.example.com".into()];
+    let (addr, server) = media_server().await;
+    cfg.http_test = Some(addr);
+    let (_handle, mut rx, peer) = online(cfg).await;
+    async fn next(rx: &mut UnboundedReceiver<Event>) -> Event {
+        until(rx, |e| {
+            matches!(
+                e,
+                Event::Message { .. } | Event::MessageSent { .. } | Event::MediaReady { .. }
+            )
+        })
+        .await
+    }
+    // Puste `media` i brak treści – jak dotąd nic; zły odnośnik – napis.
+    peer.act("message", json!({ "from": "ala", "body": "", "media": [] }));
+    let bad = json!([{ "url": "https://example.net/ok", "name": "a.png" }]);
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": " ", "media": bad }),
+    );
+    let Event::Message { extra, .. } = next(&mut rx).await else {
+        panic!()
+    };
+    assert_eq!(extra.media, ["[obrazek niedostępny]"]);
+    peer.act(
+        "message",
+        json!({ "to": "ala", "sent": true, "body": "tekst", "media": bad }),
+    );
+    let Event::MessageSent { body, extra, .. } = next(&mut rx).await else {
+        panic!()
+    };
+    assert!(body == "tekst" && extra.media.is_empty());
+    assert!(server.paths.lock().unwrap().is_empty());
+    // Sam obrazek od rozmówcy, także zaległy: identyfikator i czas, plik od razu po wierszu.
+    for (path, time) in [("/ok-1", None), ("/ok-2", Some(1_700_000_000))] {
+        peer.act(
+            "message",
+            json!({ "from": "ala", "body": "", "id": "77", "time": time, "media": [media_link(path)] }),
+        );
+        let Event::Message {
+            from,
+            body,
+            sent,
+            ids,
+            extra,
+            ..
+        } = next(&mut rx).await
+        else {
+            panic!()
+        };
+        assert_eq!((from.as_str(), body.as_str()), ("ala@demo", ""));
+        assert_eq!((sent, ids.mid.as_str()), (time, "77"));
+        assert_eq!(extra.media, [wait_mark(path)]);
+        let Event::MediaReady { peer, mark, body } = next(&mut rx).await else {
+            panic!()
+        };
+        assert_eq!(peer, "ala@demo");
+        assert_eq!((mark, body), (wait_mark(path), file_mark(path)));
+    }
+    // Własna z innego klienta – z treścią i bez.
+    for (path, text) in [("/ok-3", ""), ("/ok-4", "patrz")] {
+        peer.act(
+            "message",
+            json!({ "to": "ala", "sent": true, "body": text, "media": [media_link(path)] }),
+        );
+        let Event::MessageSent {
+            to, body, extra, ..
+        } = next(&mut rx).await
+        else {
+            panic!()
+        };
+        assert_eq!((to.as_str(), body.as_str()), ("ala@demo", text));
+        assert_eq!(extra.media, [wait_mark(path)]);
+        let Event::MediaReady { body, .. } = next(&mut rx).await else {
+            panic!()
+        };
+        assert_eq!(body, file_mark(path));
+    }
+    assert!(host.media.lock().unwrap().is_empty());
+    // Treść i plik od rozmówcy (GG) – bez znaczników, plik do programu osobno.
+    let url = "https://drive.example.com/ok-5";
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": url, "media": [media_link("/ok-5")] }),
+    );
+    let Event::Message { body, extra, .. } = next(&mut rx).await else {
+        panic!()
+    };
+    assert!(body == url && extra.media.is_empty());
+    for _ in 0..50 {
+        if !host.media.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(host.media.lock().unwrap().len(), 1);
 }
 
 /// Sieć bez funkcji `files`: `media` pominięte, wiadomości zostają.

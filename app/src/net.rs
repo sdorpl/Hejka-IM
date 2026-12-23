@@ -1083,7 +1083,10 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                     if !room {
                         let shown = hejka_core::format::hidden(&line.body, &line.styles);
                         crate::services::message_popup(app, account, &jid, &shown);
-                        crate::plugins::message_in(app, account, &jid, &line.body);
+                        // Znacznik pliku to wewnętrzny zapis programu – wtyczki go nie dostają.
+                        if hejka_core::media::MediaMark::parse(&line.body).is_none() {
+                            crate::plugins::message_in(app, account, &jid, &line.body);
+                        }
                     }
                 }
                 if !line.system

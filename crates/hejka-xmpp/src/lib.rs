@@ -542,7 +542,8 @@ pub struct MessageExtra {
     /// Nazwa rozmówcy spoza listy kontaktów (sieć wtyczki, akcja `message` z `nick`, od 0.9.21);
     /// kontakt z listy zostaje pod swoją nazwą.
     pub nick: Option<String>,
-    /// Obrazki i nagrania wiadomości konferencji (sieć wtyczki, pole `media`, od 0.9.24): gotowe
+    /// Obrazki i nagrania wiadomości konferencji, a w rozmowie prywatnej – wiadomości bez treści
+    /// i własnej z innego klienta (sieć wtyczki, pole `media`, od 0.9.24): gotowe
     /// znaczniki wierszy ([`hejka_core::media::MediaMark`]) albo napisy zamiast plików. Program
     /// stawia je pod wiadomością, od tego samego nadawcy i z jej czasem.
     pub media: Vec<String>,

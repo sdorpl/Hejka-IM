@@ -89,7 +89,7 @@ pub struct ChatLine {
     pub markable: bool,
     /// Bez powiadomienia (sieć wtyczki, `silent: true` – np. wyciszona rozmowa): bez dźwięku,
     /// dymka i otwierania okna.
-    #[serde(skip)]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub silent: bool,
     /// Treść poprawiona przez nadawcę (XEP-0308; klasa `.edited`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -576,6 +576,45 @@ impl Model {
         }
         chat.lines.push_back(line.clone());
         line
+    }
+
+    /// Pliki `media` wiadomości `of` rozmowy prywatnej – osobne wiersze pod nią.
+    fn media_lines(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        of: &ChatLine,
+        media: impl Iterator<Item = String>,
+    ) -> Vec<Ui> {
+        let Some(i) = self.chat_index(account, jid) else {
+            return Vec::new();
+        };
+        media
+            .map(|m| Ui::ChatLine {
+                account: account.0,
+                jid: jid.to_owned(),
+                line: self.append(i, media_line(of, m)),
+                open: false,
+            })
+            .collect()
+    }
+
+    /// Wiadomość bez treści (sam obrazek) z identyfikatorem, który rozmowa już ma – np. ze strony
+    /// historii albo z archiwum.
+    fn picture_shown(
+        &self,
+        account: AccountId,
+        jid: &str,
+        incoming: bool,
+        body: &str,
+        ids: &hejka_xmpp::MessageIds,
+    ) -> bool {
+        body.trim().is_empty()
+            && !ids.mid.is_empty()
+            && self.chat_index(account, jid).is_some_and(|i| {
+                let mut lines = self.chats[i].lines.iter();
+                lines.any(|l| l.incoming == incoming && l.ids.mid == ids.mid)
+            })
     }
 
     /// Komunikat programu w otwartej rozmowie (pokoju); `None`, gdy zakładki nie ma.
@@ -1647,11 +1686,13 @@ impl Model {
                 truncated,
                 sent,
                 ids,
-                extra,
+                mut extra,
             } => {
                 // Wiadomość wysłana do własnego, bieżącego połączenia wraca od niego samego – jest już
                 // w rozmowie jako wysłana, drugi raz (jako przychodząca) jej nie pokazujemy.
-                if self.own_full(account) == Some(from.as_str()) {
+                if self.own_full(account) == Some(from.as_str())
+                    || self.picture_shown(account, &from, true, &body, &ids)
+                {
                     return ui;
                 }
                 if !from.contains('/') && self.roster.get(account, &from).is_none() {
@@ -1678,18 +1719,25 @@ impl Model {
                 }
                 // Wiadomość doręczona z opóźnieniem (XEP-0203) – z czasem wysłania, nie odbioru.
                 let time = sent.map_or(now, |t| t.min(now));
+                // Sam obrazek (sieć wtyczki, `media`) – pierwszy plik jest wierszem wiadomości;
+                // zaległy bez dźwięku i powiadomienia.
+                let mut media = std::mem::take(&mut extra.media).into_iter();
+                extra.silent |= sent.is_some() && body.trim().is_empty();
+                let body = line_body(body, &mut media);
                 let preview = hejka_core::format::hidden(&body, &extra.styles);
                 let body = (body, preview.as_str());
                 let (mut line, open) =
                     self.push_previewed(account, &from, true, body, resource, time);
                 self.set_ids(account, &from, &mut line, ids);
                 self.set_extra(account, &from, &mut line, &extra);
+                let files = self.media_lines(account, &from, &line, media);
                 ui.push(Ui::ChatLine {
                     account: account.0,
                     jid: from,
                     line,
                     open,
                 });
+                ui.extend(files);
                 if truncated {
                     ui.push(Ui::Notice(tr!(
                         "Otrzymana wiadomość była za długa i została skrócona"
@@ -1700,24 +1748,30 @@ impl Model {
                 to,
                 body,
                 ids,
-                extra,
+                mut extra,
             } => {
                 // Kopia z innego połączenia: wiersz wysłany, bez otwierania okna rozmów.
-                if self.own_full(account) == Some(to.as_str()) {
+                if self.own_full(account) == Some(to.as_str())
+                    || self.picture_shown(account, &to, false, &body, &ids)
+                {
                     return ui;
                 }
+                let mut media = std::mem::take(&mut extra.media).into_iter();
+                let body = line_body(body, &mut media);
                 let preview = hejka_core::format::hidden(&body, &extra.styles);
                 let body = (body, preview.as_str());
                 let (mut line, _) =
                     self.push_previewed(account, &to, false, body, String::new(), now);
                 self.set_ids(account, &to, &mut line, ids);
                 self.set_extra(account, &to, &mut line, &extra);
+                let files = self.media_lines(account, &to, &line, media);
                 ui.push(Ui::ChatLine {
                     account: account.0,
                     jid: to,
                     line,
                     open: false,
                 });
+                ui.extend(files);
             }
             Event::Delivered { from, id } => {
                 // Potwierdzenie tylko dla naszej, wysłanej i jeszcze niepotwierdzonej wiadomości.
@@ -3604,6 +3658,114 @@ mod tests {
         // Nic starszego – to też wynik (0), nie powód do ponowienia; zamknięta zakładka – brak wyniku.
         assert_eq!(m.prepend_before(A, "ola@x", Some(20), vec![]), Some(0));
         assert_eq!(m.prepend_before(A, "nie@x", None, page(1)), None);
+    }
+
+    /// Sam obrazek w rozmowie prywatnej (od 0.9.24): wiersz wiadomości z identyfikatorem, licznikiem
+    /// i napisem na liście; zaległy cicho, własny z innego klienta przeczytany, żaden dwa razy.
+    #[test]
+    fn private_picture_is_a_message() {
+        use hejka_xmpp::{HistoryLine, MessageExtra, MessageIds};
+        const H: &str = "16700108f5df2fcc2b77e748b2f7fe03aa11bb22";
+        let wait = |n: u32| format!("{{media-wait:{}{n}.image}}", &H[..39]);
+        let ids = |id: &str| MessageIds {
+            sid: id.into(),
+            mid: id.into(),
+        };
+        let extra = |media: Vec<String>| MessageExtra {
+            media,
+            ..Default::default()
+        };
+        let msg = |id: &str, sent: Option<i64>, media: Vec<String>| Event::Message {
+            from: "ola@d".into(),
+            resource: "discord".into(),
+            body: String::new(),
+            truncated: false,
+            sent,
+            ids: ids(id),
+            extra: extra(media),
+        };
+        let own = |id: &str, body: &str, media: Vec<String>| Event::MessageSent {
+            to: "ola@d".into(),
+            body: body.into(),
+            ids: ids(id),
+            extra: extra(media),
+        };
+        let mut m = Model {
+            recent_bodies: true,
+            ..Default::default()
+        };
+        let lines = |ui: &[Ui]| -> Vec<ChatLine> {
+            ui.iter()
+                .filter_map(|u| match u {
+                    Ui::ChatLine { line, .. } => Some(line.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        // Dwa obrazki jednej wiadomości: licznik 1, dźwięk tylko dla pierwszego wiersza.
+        let l = lines(&m.apply(A, msg("1", None, vec![wait(1), wait(2)]), 10));
+        assert_eq!(
+            l.iter()
+                .map(|l| (l.body.clone(), l.ids.mid.as_str(), l.silent, l.history))
+                .collect::<Vec<_>>(),
+            [(wait(1), "1", false, false), (wait(2), "", true, false)]
+        );
+        assert_eq!(m.chats[0].unread, 1);
+        assert_eq!(m.recent.get(A, "ola@d").unwrap().preview, "[obrazek]");
+        assert_eq!(
+            hejka_core::format::hidden(&l[0].body, &l[0].styles),
+            "[obrazek]"
+        );
+        // Zaległy: czas wysłania, cicho; ta sama wiadomość drugi raz – nic.
+        let l = lines(&m.apply(A, msg("2", Some(5), vec![wait(3)]), 11));
+        assert!(l[0].time == 5 && l[0].silent && !l[0].history);
+        assert!(m.apply(A, msg("2", None, vec![wait(3)]), 12).is_empty());
+        // Własny z innego klienta: sam obrazek i podpis z obrazkiem pod nim.
+        let l = lines(&m.apply(A, own("3", "", vec![wait(4)]), 13));
+        assert!(!l[0].incoming && l[0].body == wait(4) && l[0].ids.mid == "3");
+        assert_eq!(m.chats[0].unread, 0);
+        assert!(m.apply(A, own("3", "", vec![wait(4)]), 13).is_empty());
+        let l = lines(&m.apply(A, own("4", "patrz", vec![wait(5)]), 14));
+        assert_eq!((l[0].body.as_str(), &l[1].body), ("patrz", &wait(5)));
+        assert!(!l[1].incoming && l[1].time == 14);
+        // Strona historii z tymi samymi wiadomościami niczego nie dokłada.
+        let page = [
+            ("1", true, "", 1),
+            ("3", false, "", 4),
+            ("4", false, "patrz", 5),
+        ]
+        .map(|(id, incoming, body, n)| HistoryLine {
+            time: 10,
+            incoming,
+            body: body.into(),
+            ids: ids(id),
+            media: vec![wait(n)],
+            ..Default::default()
+        });
+        assert_eq!(m.prepend_page(A, "ola@d", page.into()), 0);
+        // Reakcja i wycofanie trafiają w wiersz obrazka i jego pliki.
+        m.apply(
+            A,
+            Event::Reacted {
+                peer: "ola@d".into(),
+                incoming: true,
+                id: "1".into(),
+                reactions: vec!["👍".into()],
+            },
+            15,
+        );
+        assert_eq!(m.chats[0].lines[0].their_reactions, ["👍"]);
+        m.apply(
+            A,
+            Event::Retracted {
+                peer: "ola@d".into(),
+                incoming: true,
+                id: "1".into(),
+            },
+            16,
+        );
+        let gone: Vec<bool> = m.chats[0].lines.iter().map(|l| l.retracted).collect();
+        assert_eq!(gone, [true, true, false, false, false, false]);
     }
 
     /// Obrazki konferencji i strony historii: osobne wiersze pod wiadomością, od jej nadawcy i z jej
