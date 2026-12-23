@@ -60,3 +60,15 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   wariancie zrzut zmienionego okna (`tools/screenshots.sh`) i test na emulatorze.
 - Rozstrzygnięte 2026-12-15: zakładki zostają obok drzewa; uczestnicy na telefonie – panel z prawej (gest od
   prawej krawędzi i 👥); zdolności w API wtyczek – tak.
+
+## Poprawki po porównaniu z klientem Discorda (2026-12-23)
+
+- ✅ Kanał z drzewa sieci (serwer) – bez wpisów „wchodzi / wychodzi z pokoju”; lista uczestników to tam lista obecnych.
+  Pokoje spoza drzewa (Jabber, IRC, rozmowy grupowe) bez zmian.
+- ✅ Odpowiedź z cytatem programu – bez drugiego cytatu z treści wtyczki (`↪ kto: …`); w archiwum wiersz zostaje.
+- ✅ Szuflada: najwyżej 4 nieotwarte kanały ze wzmianką, reszta pod „Pozostałe wzmianki (n)”, żeby było widać „Ostatnie”.
+- ✅ Okno wyboru reakcji: zestawy emoji sieci pojawiają się także, gdy przyjdą po otwarciu okna; na ekranie dotykowym
+  klawiatura dopiero po dotknięciu pola szukania.
+- ✅ Awatar, który nie dotarł: program prosi o niego ponownie po 15 minutach, a nie dopiero po uruchomieniu od nowa
+  (dodatek Discord 1.28.0 ponawia pobieranie sam).
+- ☐ Odnośnik z napisem jako klikalny napis – dziś „napis: adres” (dodatek 1.28.0); wymaga formatowania w programie.

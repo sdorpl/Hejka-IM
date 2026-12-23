@@ -167,7 +167,7 @@ function lineNode(c, line, prev, link, group) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, tr("Wiadomość wycofana"))]
     : group ? [galleryNode(group), reactionsNode(c, line)]
-    : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(c, line.body, line.styles, line) : bodyNodes(c, line.body, link, line)),
+    : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(c, line.body, line.styles, line) : bodyNodes(c, line.reply && line.reply.text ? withoutQuote(line.body) : line.body, link, line)),
       attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
@@ -204,13 +204,16 @@ const chatOpt = (name, c) => {
   return !p || Hejka.hasFeature(p, name);
 };
 
+/** Treść bez wiersza cytatu od wtyczki (`↪ kto: początek`) – gdy cytat rysuje program. */
+const withoutQuote = (body) => body.replace(/^↪ [^\n]*(?:\n|$)/, "");
+
 /** Cytat wiadomości, na którą odpowiada wiersz (kliknięcie przewija do niej). */
 function quoteNode(c, line) {
   const q = line.reply;
   if (!q) return null;
   // Pokój – autor cytowanej wiadomości (pseudonim), rozmowa – nazwa rozmówcy.
   const who = !q.incoming ? tr("Ja") : c.room ? (q.who || tr("uczestnik")) : c.name;
-  const text = Hejka.emojiText(q.text) || tr("wiadomość spoza okna rozmowy");
+  const text = Hejka.emojiText(withoutQuote(q.text)) || tr("wiadomość spoza okna rozmowy");
   return h("div", {
     class: "msg-quote", title: `${who}: ${text}`,
     onclick: () => {

@@ -121,7 +121,8 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   własnym pseudonimie; kolumna uczestników zwijana przyciskiem „Uczestnicy”. Tab w polu pisania dokańcza
   pseudonim przed kursorem (kolejne Tab / Shift+Tab – następny / poprzedni pasujący; na początku wiadomości
   z „: ”). Wejścia i wyjścia uczestników jako wpisy w pokoju („Ola wchodzi do pokoju”, „Ola wychodzi z pokoju
-  (opis)”; opcja „Pokazuj w pokoju wejścia i wyjścia uczestników”, `chat.room_notices`, domyślnie włączona). Bez
+  (opis)”; opcja „Pokazuj w pokoju wejścia i wyjścia uczestników”, `chat.room_notices`, domyślnie włączona; bez kanałów
+  z drzewa sieci, np. serwerów Discorda). Bez
   wpisów: lista obecnych, którą serwer wysyła zaraz po naszym wejściu (2 s od wejścia – XEP-0045 nie ma znacznika
   końca listy, a program dostaje ją z bufora wejścia), zmiana samego stanu obecnego uczestnika i powrót pod
   nowym pseudonimem po jego zmianie (zostaje wpis „zmienia pseudonim”). Test – `model::room_presence_notices_skip_listing_and_renames`.

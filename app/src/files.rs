@@ -148,7 +148,8 @@ pub struct Staged {
 #[derive(Default)]
 pub struct Files {
     avatars: Mutex<Option<AvatarStore>>,
-    fetching: Mutex<HashSet<String>>,
+    /// Awatary, o które program poprosił: skrót → kiedy.
+    fetching: Mutex<HashMap<String, Instant>>,
     /// Usługa wysyłania plików każdego konta: limit rozmiaru (jeśli podany).
     upload: Mutex<BTreeMap<u32, Option<u64>>>,
     transfers: Mutex<VecDeque<Transfer>>,
@@ -319,6 +320,22 @@ fn content_type(name: &str, image: Option<media::ImageKind>) -> &'static str {
 
 // ---------------------------------------------------------------- zdarzenia połączenia
 
+/// Ponowna prośba o ten sam awatar najwcześniej po tym czasie (poprzednia mogła przepaść razem
+/// z połączeniem).
+const AVATAR_AGAIN: Duration = Duration::from_secs(15 * 60);
+
+/// Czy poprosić o awatar `hash` (i zapamiętanie prośby).
+fn ask_again(asked: &mut HashMap<String, Instant>, hash: &str, now: Instant) -> bool {
+    if asked
+        .get(hash)
+        .is_some_and(|t| now.saturating_duration_since(*t) < AVATAR_AGAIN)
+    {
+        return false;
+    }
+    asked.insert(hash.to_owned(), now);
+    true
+}
+
 /// Zdarzenia awatarów i wysyłania plików z połączenia konta.
 pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
     let files = app.state::<Files>();
@@ -347,7 +364,7 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
                         {
                             let _ = app.emit("avatars-changed", ());
                         }
-                    } else if lock(&files.fetching).insert(h.clone()) {
+                    } else if ask_again(&mut lock(&files.fetching), &h, Instant::now()) {
                         let _ = app.state::<Net>().send(
                             AccountId(account),
                             Command::FetchAvatar { jid, hash: h, pep },
@@ -3056,6 +3073,16 @@ pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), Stri
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn avatar_is_asked_again_after_a_while() {
+        let mut asked = std::collections::HashMap::new();
+        let t = std::time::Instant::now();
+        assert!(super::ask_again(&mut asked, "a", t));
+        assert!(!super::ask_again(&mut asked, "a", t));
+        assert!(super::ask_again(&mut asked, "b", t));
+        assert!(super::ask_again(&mut asked, "a", t + super::AVATAR_AGAIN));
+    }
 
     #[test]
     fn thumb_source_only_known_kinds() {

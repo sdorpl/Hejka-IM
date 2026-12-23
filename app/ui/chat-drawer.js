@@ -9,6 +9,9 @@
 const DRAWER_CHANNELS = true;
 /** Najwięcej rozmów w „Ostatnie” (otwarte karty – zawsze). */
 const DRAWER_RECENT = 30;
+/** Najwięcej nieotwartych kanałów ze wzmianką w „Nieprzeczytane” – reszta po dotknięciu „Pozostałe wzmianki”. */
+const DRAWER_MENTIONS = 4;
+let drawerMentions = false;
 
 /** Szuflada pokazuje wspólną listę (inaczej – drzewo konta `contextAccount`). */
 let drawerAll = true;
@@ -47,6 +50,7 @@ async function loadRecents() {
 function drawerStart() {
   if (!Hejka.touch.modern()) return;
   drawerShown = "";
+  drawerMentions = false;
   const c = current();
   const tree = (c && c.room && trees[c.account]) || [];
   const id = c ? lowJid(c.jid.split("@")[0]) : "";
@@ -196,7 +200,15 @@ function renderDrawer() {
       ? html`<div class="ctx-head">${label}</div>${Lit.repeat(list, (r) => r.key, row)}` : nothing);
     const action = (label, run) => html`<button type="button" class="ctx-item ctx-join" @click=${run}><span
       class="ctx-hash" aria-hidden="true">＋</span><span class="ctx-name">${label}</span></button>`;
-    draw(html`<div class="ctx-title">${tr("Rozmowy")}</div>${section(tr("Nieprzeczytane ({n})", { n: news.length }), news)}${
+    // Kanały z samą wzmianką (bez rozmowy) zajmowały cały ekran i spychały „Ostatnie”.
+    const far = news.filter((r) => r.node && !r.chat && !r.time);
+    const extra = far.length > DRAWER_MENTIONS + 1 ? far.slice(DRAWER_MENTIONS) : [];
+    const near = drawerMentions ? news : news.filter((r) => !extra.includes(r));
+    const more = extra.length ? html`<button type="button" class="ctx-item ctx-join" aria-expanded=${String(drawerMentions)}
+      @click=${() => { drawerMentions = !drawerMentions; renderContext(); }}><span class="ctx-hash"
+      aria-hidden="true">${drawerMentions ? "▴" : "▾"}</span><span class="ctx-name">${drawerMentions ? tr("Zwiń wzmianki")
+        : tr("Pozostałe wzmianki ({n})", { n: extra.length })}</span></button>` : nothing;
+    draw(html`<div class="ctx-title">${tr("Rozmowy")}</div>${section(tr("Nieprzeczytane ({n})", { n: news.length }), near)}${more}${
       section(tr("Ostatnie"), rest)}${action(tr("Nowa rozmowa…"), drawerNewChat)}${
       action(tr("Dołącz do pokoju…"), drawerJoin)}`, pane);
   }

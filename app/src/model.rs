@@ -913,6 +913,14 @@ impl Model {
             .is_some_and(|i| self.chats[i].no_reply)
     }
 
+    /// Pokój jest kanałem albo wątkiem z drzewa kanałów konta (sieć wtyczki).
+    fn in_tree(&self, account: AccountId, room: &str) -> bool {
+        let id = room.split('@').next().unwrap_or(room);
+        self.channels
+            .get(&account)
+            .is_some_and(|nodes| nodes.iter().any(|n| n.id.eq_ignore_ascii_case(id)))
+    }
+
     /// Cytat wiadomości o identyfikatorze `mid` (pusty tekst – nie ma jej w rozmowie).
     pub fn quote(&self, account: AccountId, jid: &str, mid: &str) -> Quote {
         let Some(chat) = self.chat_index(account, jid).map(|i| &self.chats[i]) else {
@@ -1845,7 +1853,8 @@ impl Model {
                 removed,
                 new_nick,
             } => {
-                let notices = self.room_notices;
+                // Kanał z drzewa sieci (serwer): uczestnicy to lista obecnych, nie wejścia do pokoju.
+                let notices = self.room_notices && !self.in_tree(account, &room);
                 let Some(state) = self.room_mut(account, &room) else {
                     return ui;
                 };
@@ -2984,6 +2993,17 @@ mod tests {
         assert_eq!(m.chats[0].lines.back().unwrap().kind, "error");
         m.chats[0].lines.truncate(shown - 2);
         m.room_notices = true;
+        // Kanał z drzewa sieci (serwer) – bez wpisów o wejściu i wyjściu.
+        let nodes = hejka_core::channels::parse(
+            &serde_json::json!([{ "id": "kawa", "kind": "channel", "name": "kawa" }]),
+            &[],
+        )
+        .unwrap();
+        m.apply(A, Event::Channels { nodes }, 116);
+        m.apply(A, ev("Ewa", "", false, None), 117);
+        m.apply(A, ev("Ewa", "", true, None), 118);
+        assert_eq!(m.chats[0].lines.len(), shown - 2);
+        m.channels.clear();
         // Wyłączone w ustawieniach – tylko zmiana pseudonimu.
         m.room_notices = false;
         m.apply(A, ev("Ewa", "", false, None), 120);

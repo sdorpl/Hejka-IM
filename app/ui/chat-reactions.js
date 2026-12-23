@@ -66,8 +66,12 @@ const HejkaReactions = (() => {
   }
 
   let host = null;
+  let redraw = null;
+  // Zestawy emoji sieci przyszły po otwarciu okna.
+  document.addEventListener("hejka-emoji", () => { if (redraw) redraw(); });
   function close() {
     if (!host) return false;
+    redraw = null;
     Lit.render(Lit.nothing, host);
     host.remove();
     host = null;
@@ -130,7 +134,9 @@ const HejkaReactions = (() => {
         </div></div>`, host);
     };
     draw();
-    host.querySelector("input").focus();
+    redraw = draw;
+    // Dotyk: klawiatura zasłaniałaby połowę emoji – dopiero po dotknięciu pola (jak w Discordzie).
+    if (!matchMedia("(pointer: coarse)").matches) host.querySelector("input").focus();
   }
 
   return { record, frequent, picker, close };
