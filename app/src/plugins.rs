@@ -24,8 +24,10 @@ use std::time::Instant;
 
 use hejka_core::account::AccountId;
 use hejka_core::contact::{self, Availability};
+use hejka_core::i18n;
 use hejka_core::settings::is_valid_addon_id;
 use hejka_core::store::{self, StoreError};
+use hejka_core::{tr, tr_mark};
 use hejka_theme::plugin::{API, MIN_API, Permission, Place, Plugin, Protocol};
 use hejka_theme::{AddonInfo, Kind, Library};
 use serde::{Deserialize, Serialize};
@@ -515,9 +517,9 @@ impl Plugins {
                 l.value,
                 false,
                 l.quarantined.map(|p| {
-                    format!(
-                        "Plik wtyczek był uszkodzony – odłożono go jako {}",
-                        p.display()
+                    tr!(
+                        "Plik wtyczek był uszkodzony – odłożono go jako {file}",
+                        file = p.display()
                     )
                 }),
             ),
@@ -587,7 +589,9 @@ impl Plugins {
 
     fn save(&self, store: &Store) -> Result<(), String> {
         if self.locked {
-            return Err("Plik wtyczek jest nieczytelny – zmiany nie zostaną zapisane".into());
+            return Err(tr!(
+                "Plik wtyczek jest nieczytelny – zmiany nie zostaną zapisane"
+            ));
         }
         store::save_json(&self.path, store).map_err(|e: StoreError| e.to_string())
     }
@@ -1033,15 +1037,17 @@ impl Plugins {
     /// Dane do uruchomienia sesji konta sieci z wtyczki (sprawdzone przy każdym połączeniu).
     pub fn protocol_start(&self, id: &str) -> Result<ProtocolStart, String> {
         if self.safe_mode() {
-            return Err("Program działa bez wtyczek (tryb awaryjny)".into());
+            return Err(tr!("Program działa bez wtyczek (tryb awaryjny)"));
         }
         let r = self
             .record(id)
             .filter(|r| r.enabled)
-            .ok_or("Wtyczka tej sieci jest wyłączona albo nie jest zainstalowana")?;
+            .ok_or_else(|| tr!("Wtyczka tej sieci jest wyłączona albo nie jest zainstalowana"))?;
         let (m, p, module) = self.lib.plugin_module(id).map_err(|e| e.to_string())?;
         let settings = Self::values(&p, &r);
-        let protocol = p.protocol.ok_or("To nie jest wtyczka protokołowa")?;
+        let protocol = p
+            .protocol
+            .ok_or_else(|| tr!("To nie jest wtyczka protokołowa"))?;
         let (http, http_plain) = if r.granted.contains(&Permission::Http) {
             (p.http, p.http_plain)
         } else {
@@ -2138,7 +2144,7 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
             Action::FileUploadError {
                 upload: upload_arg(a)?,
                 text: if text.trim().is_empty() {
-                    "wysyłka nieudana".into()
+                    tr!("wysyłka nieudana")
                 } else {
                     text
                 },
@@ -2154,10 +2160,10 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
     if let Some(p) = action.permission()
         && !granted.contains(&p)
     {
-        return Err(format!(
-            "brak uprawnienia „{}” ({})",
-            p.id(),
-            p.label().to_lowercase()
+        return Err(tr!(
+            "brak uprawnienia „{id}” ({label})",
+            id = p.id(),
+            label = i18n::tr(p.label()).to_lowercase()
         ));
     }
     Ok(action)
@@ -2190,7 +2196,7 @@ impl ProtocolHost {
         if self.granted.contains(&p) {
             Ok(())
         } else {
-            Err(format!("brak uprawnienia „{}”", p.id()))
+            Err(tr!("brak uprawnienia „{id}”", id = p.id()))
         }
     }
 }
@@ -2289,9 +2295,12 @@ impl hejka_wasm::PluginHost for ProtocolHost {
             .map(|a| a.jid)
             .unwrap_or_default();
         let text = if saved {
-            format!("Nowe hasło konta {jid} zostało zapamiętane.")
+            tr!("Nowe hasło konta {jid} zostało zapamiętane.", jid = jid)
         } else {
-            format!("Hasło konta {jid} zostało zmienione (program nie pamięta hasła tego konta).")
+            tr!(
+                "Hasło konta {jid} zostało zmienione (program nie pamięta hasła tego konta).",
+                jid = jid
+            )
         };
         let _ = self.app.emit("notice", text);
         Ok(())
@@ -2639,7 +2648,7 @@ async fn xmpp_iq(
 ) -> Result<Value, String> {
     let acc = checked_account(app, account)?;
     if is_protocol_account(app, acc) {
-        return Err("rozszerzenia XMPP – tylko dla kont Jabber".into());
+        return Err(tr!("rozszerzenia XMPP – tylko dla kont Jabber"));
     }
     let plugins = app.state::<Plugins>();
     payload.check(&plugins.xmpp_namespaces_of(id))?;
@@ -2651,7 +2660,7 @@ async fn xmpp_iq(
     {
         let mut w = lock(&plugins.xmpp_out);
         if w.values().filter(|(p, _)| p == id).count() >= MAX_XMPP_IQ {
-            return Err(format!("najwyżej {MAX_XMPP_IQ} zapytań XMPP naraz"));
+            return Err(tr!("najwyżej {max} zapytań XMPP naraz", max = MAX_XMPP_IQ));
         }
         w.insert(request, (id.to_owned(), tx));
     }
@@ -2669,12 +2678,12 @@ async fn xmpp_iq(
         Ok(()) => tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(XMPP_IQ_WAIT))
             .await
             .map_err(|e| e.to_string())
-            .and_then(|r| r.map_err(|_| "brak odpowiedzi (15 s)".to_owned())),
+            .and_then(|r| r.map_err(|_| tr!("brak odpowiedzi (15 s)"))),
     };
     lock(&app.state::<Plugins>().xmpp_out).remove(&request);
     match result? {
         Ok(payload) => Ok(json!({ "payload": payload })),
-        Err(condition) => Err(format!("błąd XMPP: {condition}")),
+        Err(condition) => Err(tr!("błąd XMPP: {error}", error = condition)),
     }
 }
 
@@ -3001,8 +3010,9 @@ pub async fn filter(app: &AppHandle, phase: Phase, info: Value, body: String) ->
                 .plugin(&id)
                 .map(|(m, _, _)| m.name)
                 .unwrap_or_else(|_| id.clone());
-            let text = format!(
-                "Filtr wiadomości wtyczki „{name}” nie odpowiadał na czas i został wyłączony do jej ponownego uruchomienia."
+            let text = tr!(
+                "Filtr wiadomości wtyczki „{name}” nie odpowiadał na czas i został wyłączony do jej ponownego uruchomienia.",
+                name = name
             );
             if let Some(rt) = lock(&plugins.runtime).get_mut(&id) {
                 rt.message = text.clone();
@@ -3038,13 +3048,13 @@ pub fn plugin_filter_reply(
     cancel: bool,
 ) -> Result<(), String> {
     if !is_valid_addon_id(&id) {
-        return Err("Nieprawidłowy identyfikator wtyczki".into());
+        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     if body
         .as_ref()
         .is_some_and(|b| b.len() > 2 * contact::MAX_MESSAGE)
     {
-        return Err("Treść filtra jest za długa".into());
+        return Err(tr!("Treść filtra jest za długa"));
     }
     // Spóźniona odpowiedź (filtr już skończył czekać) – bez błędu, nic się nie dzieje.
     app.state::<Plugins>()
@@ -3386,7 +3396,7 @@ pub fn plugin_tab_activated(app: AppHandle, account: u32, jid: String) -> Result
         .find(|c| c.account == account && c.jid == jid)
         .map(|c| c.room.is_some());
     let Some(room) = open else {
-        return Err("Nie ma takiej karty".into());
+        return Err(tr!("Nie ma takiej karty"));
     };
     dispatch(
         &app,
@@ -3501,7 +3511,7 @@ pub fn plugin_report(
     message: String,
 ) -> Result<(), String> {
     if !is_valid_addon_id(&id) {
-        return Err("Nieprawidłowy identyfikator wtyczki".into());
+        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     let plugins = app.state::<Plugins>();
     let message = contact::clean_text(&message, MAX_MESSAGE);
@@ -3522,17 +3532,14 @@ pub fn plugin_report(
             .plugin(&id)
             .map(|(m, _, _)| m.name)
             .unwrap_or_else(|_| id.clone());
-        let why = if state == RunState::Hung {
-            "przestała odpowiadać"
-        } else {
-            "wysyłała za dużo wiadomości"
-        };
-        let text = format!("Wtyczka „{name}” {why} i została wyłączona.");
+        let why = if state == RunState::Hung { HUNG } else { FLOOD };
+        // W pliku zostaje tekst polski ([`disabled_reason`] tłumaczy go przy pokazaniu).
+        let text = why.replace("{name}", &name);
         plugins.edit(&id, |r| {
             r.enabled = false;
-            r.error = text.clone();
+            r.error = text;
         })?;
-        let _ = app.emit("notice", &text);
+        let _ = app.emit("notice", i18n::tr_with(why, &[("name", name)]));
         changed(&app);
     }
     if matches!(
@@ -3560,22 +3567,22 @@ pub fn plugin_report(
 #[tauri::command]
 pub async fn plugin_action(app: AppHandle, id: String, request: Value) -> Result<Value, String> {
     if !is_valid_addon_id(&id) {
-        return Err("Nieprawidłowy identyfikator wtyczki".into());
+        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     let plugins = app.state::<Plugins>();
     if plugins.safe_mode() {
-        return Err("Tryb awaryjny – wtyczki są wyłączone".into());
+        return Err(tr!("Tryb awaryjny – wtyczki są wyłączone"));
     }
     let record = plugins
         .record(&id)
         .filter(|r| r.enabled)
-        .ok_or("Wtyczka nie jest włączona")?;
+        .ok_or_else(|| tr!("Wtyczka nie jest włączona"))?;
     if !lock(&plugins.buckets)
         .entry(id.clone())
         .or_insert_with(|| Bucket::new(Instant::now()))
         .take(Instant::now())
     {
-        return Err("Za dużo akcji naraz – spróbuj za chwilę".into());
+        return Err(tr!("Za dużo akcji naraz – spróbuj za chwilę"));
     }
     let action = parse_action(&record.granted, &request)?;
     execute(&app, &id, action).await
@@ -3612,7 +3619,7 @@ fn window_action(app: &AppHandle, id: &str, name: &str, args: &Value) -> Result<
         let mut windows = lock(&plugins.windows);
         // Akcja w drodze przy wyłączaniu – okna wtyczki już zamknięte (`close_windows` po zapisie stanu).
         if !plugins.record(id).is_some_and(|r| r.enabled) {
-            return Err("Wtyczka nie jest włączona".into());
+            return Err(tr!("Wtyczka nie jest włączona"));
         }
         let w = windows
             .entry(id.to_owned())
@@ -3771,7 +3778,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                 Some(a) => a,
                 None => {
                     crate::links::first_online(app)
-                        .ok_or("Żadne konto nie jest połączone")?
+                        .ok_or_else(|| tr!("Żadne konto nie jest połączone"))?
                         .0
                 }
             };
@@ -3815,7 +3822,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                 None => crate::net::account_presence_apply(app, account, availability, description),
                 Some(to) => {
                     if is_protocol_account(app, acc) {
-                        return Err("stan kierowany – tylko dla kont Jabber".into());
+                        return Err(tr!("stan kierowany – tylko dla kont Jabber"));
                     }
                     app.state::<Net>().send(
                         acc,
@@ -3937,7 +3944,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         } => {
             let acc = checked_account(app, account)?;
             if is_protocol_account(app, acc) {
-                return Err("rozszerzenia XMPP – tylko dla kont Jabber".into());
+                return Err(tr!("rozszerzenia XMPP – tylko dla kont Jabber"));
             }
             payload.check(&plugins.xmpp_namespaces_of(id))?;
             app.state::<Net>().send(
@@ -3964,7 +3971,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                         w.remove(&request);
                         r
                     }
-                    _ => return Err("zapytanie już bez odpowiedzi (minęło 5 s)".into()),
+                    _ => return Err(tr!("zapytanie już bez odpowiedzi (minęło 5 s)")),
                 }
             };
             let checked = match &payload {
@@ -3984,19 +3991,17 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         }
         Action::LocationGet => {
             if !plugins.take_gesture(id, Instant::now()) {
-                return Err(
+                return Err(tr!(
                     "o położenie wtyczka może prosić tylko w ciągu 5 s po działaniu użytkownika"
-                        .into(),
-                );
+                ));
             }
             crate::location::ask_script(app, id).await
         }
         Action::OpenUrl { url } => {
             if !plugins.take_gesture(id, Instant::now()) {
-                return Err(
+                return Err(tr!(
                     "stronę można otworzyć tylko w ciągu 5 s po kliknięciu polecenia wtyczki"
-                        .into(),
-                );
+                ));
             }
             crate::services::open_url(app.clone(), url)?;
             Ok(Value::Null)
@@ -4040,7 +4045,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         Action::ContactVCard { account, jid } => {
             let acc = checked_account(app, account)?;
             if is_protocol_account(app, acc) {
-                return Err("wizytówki – tylko dla kont Jabber".into());
+                return Err(tr!("wizytówki – tylko dla kont Jabber"));
             }
             let rx = plugins.wait_vcard(account, &jid)?;
             app.state::<Net>().send(
@@ -4053,7 +4058,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             let card = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(VCARD_WAIT))
                 .await
                 .map_err(|e| e.to_string())?
-                .map_err(|_| "serwer nie przysłał wizytówki".to_owned())?;
+                .map_err(|_| tr!("serwer nie przysłał wizytówki"))?;
             serde_json::to_value(card).map_err(|e| e.to_string())
         }
         Action::ContactAdd {
@@ -4085,7 +4090,7 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
         } => {
             let acc = checked_account(app, account)?;
             if is_protocol_account(app, acc) {
-                return Err("blokowanie – tylko dla kont Jabber".into());
+                return Err(tr!("blokowanie – tylko dla kont Jabber"));
             }
             app.state::<Net>().send(
                 acc,
@@ -4171,7 +4176,12 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
                 .plugin(id)
                 .map(|(m, _, _)| m.name)
                 .unwrap_or_else(|_| id.to_owned());
-            crate::net::info_from_plugin(app, account, &jid, &format!("Wtyczka „{name}”: {text}"))?;
+            crate::net::info_from_plugin(
+                app,
+                account,
+                &jid,
+                &tr!("Wtyczka „{plugin}”: {text}", plugin = name, text = text),
+            )?;
             Ok(Value::Null)
         }
         Action::TabBadge {
@@ -4377,10 +4387,11 @@ fn command_extra(
 ) -> Result<Value, String> {
     match place {
         Place::Contacts => {
-            let list = contacts.ok_or("Brak kontaktów dla polecenia")?;
+            let list = contacts.ok_or_else(|| tr!("Brak kontaktów dla polecenia"))?;
             if list.is_empty() || list.len() > MAX_COMMAND_CONTACTS {
-                return Err(format!(
-                    "Polecenie dotyczy od 1 do {MAX_COMMAND_CONTACTS} kontaktów"
+                return Err(tr!(
+                    "Polecenie dotyczy od 1 do {max} kontaktów",
+                    max = MAX_COMMAND_CONTACTS
                 ));
             }
             let mut out: Vec<ContactRef> = Vec::new();
@@ -4404,7 +4415,7 @@ fn command_extra(
                 .take(MAX_COMMAND_TEXT)
                 .collect();
             if t.trim().is_empty() {
-                return Err("Brak tekstu dla polecenia".into());
+                return Err(tr!("Brak tekstu dla polecenia"));
             }
             Ok(json!({ "text": t }))
         }
@@ -4424,7 +4435,7 @@ fn network_target<'a>(
     }
     jid.strip_suffix(&format!("@{domain}"))
         .map(|c| ("contact", c))
-        .ok_or_else(|| format!("To polecenie dotyczy kontaktów sieci {name}"))
+        .ok_or_else(|| tr!("To polecenie dotyczy kontaktów sieci {name}", name = name))
 }
 
 /// Polecenie wtyczki kliknięte w menu albo na pasku okna rozmów; `contacts` – zaznaczone
@@ -4445,20 +4456,20 @@ pub fn plugin_command(
     space: Option<String>,
 ) -> Result<(), String> {
     if !is_valid_addon_id(&id) || !is_valid_addon_id(&command) {
-        return Err("Nieprawidłowe polecenie wtyczki".into());
+        return Err(tr!("Nieprawidłowe polecenie wtyczki"));
     }
     let plugins = app.state::<Plugins>();
     if plugins.safe_mode() || !plugins.record(&id).is_some_and(|r| r.enabled) {
-        return Err("Wtyczka nie jest włączona".into());
+        return Err(tr!("Wtyczka nie jest włączona"));
     }
     let (_, p, _) = plugins.lib.plugin(&id).map_err(|e| e.to_string())?;
     let cmd = p
         .commands
         .iter()
         .find(|c| c.id == command)
-        .ok_or("Wtyczka nie ma takiego polecenia")?;
+        .ok_or_else(|| tr!("Wtyczka nie ma takiego polecenia"))?;
     if plugins.hidden(&id, &command) {
-        return Err("To polecenie wtyczki jest teraz ukryte".into());
+        return Err(tr!("To polecenie wtyczki jest teraz ukryte"));
     }
     let extra = command_extra(cmd.place, contacts, text)?;
     if let Some(list) = extra.get("contacts").and_then(Value::as_array) {
@@ -4471,10 +4482,10 @@ pub fn plugin_command(
     let jid = match (cmd.place, jid) {
         (Place::Program | Place::Contacts | Place::Settings | Place::Space, _) => None,
         (_, Some(j)) => Some(crate::net::bare_jid(&j)?),
-        (_, None) => return Err("Brak kontaktu dla polecenia".into()),
+        (_, None) => return Err(tr!("Brak kontaktu dla polecenia")),
     };
     let account = if jid.is_some() || cmd.place == Place::Space {
-        let a = account.ok_or("Brak konta dla polecenia")?;
+        let a = account.ok_or_else(|| tr!("Brak konta dla polecenia"))?;
         crate::net::account_id(&app.state::<AppState>(), a)?;
         Some(a)
     } else {
@@ -4491,14 +4502,14 @@ pub fn plugin_command(
         };
         // Menu przestrzeni na szynie (od 0.9.24): tylko przestrzeń, którą sieć podała w drzewie.
         if cmd.place == Place::Space {
-            let a = account.ok_or("Brak konta dla polecenia")?;
-            let s = space.ok_or("Brak przestrzeni dla polecenia")?;
+            let a = account.ok_or_else(|| tr!("Brak konta dla polecenia"))?;
+            let s = space.ok_or_else(|| tr!("Brak przestrzeni dla polecenia"))?;
             if !app
                 .state::<crate::net::Net>()
                 .model()
                 .is_space(AccountId(a), &s)
             {
-                return Err("Tej przestrzeni nie ma już w drzewie sieci".into());
+                return Err(tr!("Tej przestrzeni nie ma już w drzewie sieci"));
             }
             data["account"] = json!(a);
             data["space"] = json!(s);
@@ -4506,7 +4517,7 @@ pub fn plugin_command(
         // Menu wiadomości (od 0.9.6): identyfikator wiadomości z sieci z wiersza okna.
         if cmd.place == Place::Message {
             let (Some(j), Some(a)) = (&jid, account) else {
-                return Err("Brak rozmowy dla polecenia".into());
+                return Err(tr!("Brak rozmowy dla polecenia"));
             };
             let l = line
                 .and_then(|n| {
@@ -4515,28 +4526,28 @@ pub fn plugin_command(
                         .line(AccountId(a), j, n)
                 })
                 .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty())
-                .ok_or("Ta wiadomość nie ma identyfikatora sieci")?;
+                .ok_or_else(|| tr!("Ta wiadomość nie ma identyfikatora sieci"))?;
             data["message"] = json!(l.ids.mid);
             data["sent"] = json!(!l.incoming);
         }
         // Menu uczestnika konferencji (od 0.9.8): login uczestnika z listy pokoju.
         if cmd.place == Place::Participant {
             let (Some(j), Some(a)) = (&jid, account) else {
-                return Err("Brak konferencji dla polecenia".into());
+                return Err(tr!("Brak konferencji dla polecenia"));
             };
             if data.get("room").is_none() {
-                return Err("To polecenie dotyczy uczestników konferencji".into());
+                return Err(tr!("To polecenie dotyczy uczestników konferencji"));
             }
             let nick = participant
                 .filter(|n| !n.is_empty() && n.len() <= 256)
-                .ok_or("Brak uczestnika dla polecenia")?;
+                .ok_or_else(|| tr!("Brak uczestnika dla polecenia"))?;
             let who = app
                 .state::<crate::net::Net>()
                 .model()
                 .occupant_jid(AccountId(a), j, &nick)
-                .ok_or("Tego uczestnika nie ma już w konferencji")?;
+                .ok_or_else(|| tr!("Tego uczestnika nie ma już w konferencji"))?;
             let ("contact", login) = network_target(&proto.domain, &proto.name, &who)? else {
-                return Err("Ten uczestnik nie ma loginu sieci".into());
+                return Err(tr!("Ten uczestnik nie ma loginu sieci"));
             };
             data["participant"] = json!(login);
             data["nick"] = json!(nick);
@@ -4557,7 +4568,10 @@ pub fn plugin_command(
             },
         ) == 0
         {
-            return Err(format!("Konto sieci {} nie jest połączone", proto.name));
+            return Err(tr!(
+                "Konto sieci {name} nie jest połączone",
+                name = proto.name
+            ));
         }
         return Ok(());
     }
@@ -4686,8 +4700,25 @@ pub fn plugin_ui(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<UiCommand> 
 #[derive(Serialize)]
 pub struct PermissionView {
     id: &'static str,
+    #[serde(serialize_with = "i18n::serialize_tr")]
     label: &'static str,
     granted: bool,
+}
+
+/// Powody wyłączenia przez program – w `plugins.json` zapisane po polsku, z nazwą wtyczki.
+const HUNG: &str = tr_mark!("Wtyczka „{name}” przestała odpowiadać i została wyłączona.");
+const FLOOD: &str = tr_mark!("Wtyczka „{name}” wysyłała za dużo wiadomości i została wyłączona.");
+const FAILED_START: &str = tr_mark!("Wyłączona po nieudanym uruchomieniu programu.");
+
+/// Zapisany powód wyłączenia w języku programu; nieznany tekst (np. po zmianie nazwy wtyczki) bez zmian.
+fn disabled_reason(saved: &str, name: &str) -> String {
+    [HUNG, FLOOD, FAILED_START]
+        .into_iter()
+        .find(|t| t.replace("{name}", name) == saved)
+        .map_or_else(
+            || saved.to_owned(),
+            |t| i18n::tr_with(t, &[("name", name.to_owned())]),
+        )
 }
 
 /// Wtyczka w menedżerze (okno „Dodatki” → Wtyczki).
@@ -4738,7 +4769,7 @@ pub struct PluginsView {
 #[tauri::command]
 pub fn plugin_log(id: String) -> Result<Vec<hejka_core::plugin_log::Entry>, String> {
     if !is_valid_addon_id(&id) {
-        return Err("Nieprawidłowy identyfikator wtyczki".into());
+        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     Ok(hejka_core::plugin_log::entries(&id))
 }
@@ -4746,7 +4777,7 @@ pub fn plugin_log(id: String) -> Result<Vec<hejka_core::plugin_log::Entry>, Stri
 #[tauri::command]
 pub fn plugin_log_clear(id: String) -> Result<(), String> {
     if !is_valid_addon_id(&id) {
-        return Err("Nieprawidłowy identyfikator wtyczki".into());
+        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     hejka_core::plugin_log::clear(&id);
     Ok(())
@@ -4803,7 +4834,7 @@ pub fn plugin_list(plugins: State<'_, Plugins>, st: State<'_, AppState>) -> Plug
                     account: accounts
                         .iter()
                         .find(|x| x.id == *a)
-                        .map_or_else(|| format!("konto {a}"), |x| x.jid.clone()),
+                        .map_or_else(|| tr!("konto {id}", id = a), |x| x.jid.clone()),
                     rows: rows.clone(),
                 })
                 .collect();
@@ -4826,7 +4857,7 @@ pub fn plugin_list(plugins: State<'_, Plugins>, st: State<'_, AppState>) -> Plug
                 values,
                 state: rt.map(|x| x.state),
                 message: rt.map(|x| x.message.clone()).unwrap_or_default(),
-                disabled_reason: r.error.clone(),
+                disabled_reason: disabled_reason(&r.error, &info.name),
                 api,
                 wasm,
                 info,
@@ -4850,7 +4881,7 @@ pub fn plugin_news_set(
     let plugins = app.state::<Plugins>();
     check_installed(&plugins, &id)?;
     if !hejka_core::events::valid_news_source(&source) {
-        return Err("Nieprawidłowe źródło".into());
+        return Err(tr!("Nieprawidłowe źródło"));
     }
     plugins.edit(&id, |r| {
         r.news_off.retain(|s| *s != source);
@@ -4895,7 +4926,7 @@ pub fn news_fetch(app: AppHandle) {
 
 pub(crate) fn check_installed(plugins: &Plugins, id: &str) -> Result<Plugin, String> {
     if !is_valid_addon_id(id) {
-        return Err("Nieprawidłowy identyfikator wtyczki".into());
+        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     plugins
         .lib
@@ -4910,7 +4941,7 @@ pub fn plugin_set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(
     if enabled {
         check_installed(&plugins, &id)?;
     } else if !is_valid_addon_id(&id) {
-        return Err("Nieprawidłowy identyfikator wtyczki".into());
+        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     plugins.edit(&id, |r| {
         r.enabled = enabled;
@@ -4939,9 +4970,9 @@ pub fn plugin_grant(app: AppHandle, id: String, granted: Vec<String>) -> Result<
             .copied()
             .find(|x| x.id() == g)
             .ok_or_else(|| {
-                format!(
-                    "Wtyczka nie deklaruje uprawnienia „{}”",
-                    contact::clean_text(g, 40)
+                tr!(
+                    "Wtyczka nie deklaruje uprawnienia „{id}”",
+                    id = contact::clean_text(g, 40)
                 )
             })?;
         if !list.contains(&perm) {
@@ -4966,12 +4997,15 @@ pub fn plugin_settings_set(
     let p = check_installed(&plugins, &id)?;
     let mut clean = BTreeMap::new();
     for (k, v) in &values {
-        let f = p
-            .field(k)
-            .ok_or_else(|| format!("Wtyczka nie ma pola „{}”", contact::clean_text(k, 40)))?;
+        let f = p.field(k).ok_or_else(|| {
+            tr!(
+                "Wtyczka nie ma pola „{id}”",
+                id = contact::clean_text(k, 40)
+            )
+        })?;
         let v = f
             .check(v)
-            .ok_or_else(|| format!("Nieprawidłowa wartość pola „{}”", f.label))?;
+            .ok_or_else(|| tr!("Nieprawidłowa wartość pola „{label}”", label = f.label))?;
         clean.insert(k.clone(), v);
     }
     let r = plugins.edit(&id, |r| {
@@ -5025,13 +5059,13 @@ pub fn plugin_fix(app: AppHandle, choice: FixChoice) -> Result<(), String> {
     let plugins = app.state::<Plugins>();
     let suspects = match lock(&plugins.safe).clone() {
         Some(Safe::Crash { suspects }) => suspects,
-        _ => return Err("Nie ma problemu do rozwiązania".into()),
+        _ => return Err(tr!("Nie ma problemu do rozwiązania")),
     };
     for s in &suspects {
         match choice {
             FixChoice::Disable => plugins.edit(&s.id, |r| {
                 r.enabled = false;
-                r.error = "Wyłączona po nieudanym uruchomieniu programu.".into();
+                r.error = FAILED_START.into();
             })?,
             FixChoice::Remove => {
                 match plugins.lib.remove(Kind::Plugin, &s.id) {
@@ -5054,6 +5088,17 @@ pub fn plugin_fix(app: AppHandle, choice: FixChoice) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_reason_known_and_unknown() {
+        for t in [HUNG, FLOOD, FAILED_START] {
+            let saved = t.replace("{name}", "Radio");
+            assert_eq!(disabled_reason(&saved, "Radio"), saved);
+        }
+        let old = HUNG.replace("{name}", "Stara nazwa");
+        assert_eq!(disabled_reason(&old, "Radio"), old);
+        assert_eq!(disabled_reason("", "Radio"), "");
+    }
     use std::time::Duration;
 
     #[test]
