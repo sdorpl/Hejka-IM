@@ -921,6 +921,15 @@ impl Model {
             .is_some_and(|nodes| nodes.iter().any(|n| n.id.eq_ignore_ascii_case(id)))
     }
 
+    /// Przestrzeń (serwer) z drzewa kanałów konta.
+    pub fn is_space(&self, account: AccountId, id: &str) -> bool {
+        self.channels.get(&account).is_some_and(|nodes| {
+            nodes
+                .iter()
+                .any(|n| n.id == id && n.kind == hejka_core::channels::Kind::Space)
+        })
+    }
+
     /// Cytat wiadomości o identyfikatorze `mid` (pusty tekst – nie ma jej w rozmowie).
     pub fn quote(&self, account: AccountId, jid: &str, mid: &str) -> Quote {
         let Some(chat) = self.chat_index(account, jid).map(|i| &self.chats[i]) else {
@@ -938,7 +947,10 @@ impl Model {
                 } else {
                     String::new()
                 },
-                text: l.body.chars().take(QUOTE_LEN).collect(),
+                text: hejka_core::format::hidden(&l.body, &l.styles)
+                    .chars()
+                    .take(QUOTE_LEN)
+                    .collect(),
             })
             .unwrap_or_default()
     }
@@ -1094,14 +1106,28 @@ impl Model {
         resource: String,
         time: i64,
     ) -> (ChatLine, bool) {
+        let preview = body.clone();
+        self.push_previewed(account, jid, incoming, (body, &preview), resource, time)
+    }
+
+    /// Jak [`Self::push_line`]; `body` – treść i jej podgląd na liście ostatnich (bez spoilerów).
+    fn push_previewed(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        incoming: bool,
+        (body, preview): (String, &str),
+        resource: String,
+        time: i64,
+    ) -> (ChatLine, bool) {
         let was_open = self.chat_index(account, jid).is_some();
         let i = self.open_chat(account, jid);
         let kind = self.recent_kind(account, jid);
         if incoming {
-            self.note_recent(account, jid, kind, time, false, &body, "", Bump::Count);
+            self.note_recent(account, jid, kind, time, false, preview, "", Bump::Count);
         } else {
             // Odpowiedź (także z innego urządzenia – kopia) = rozmowa przeczytana.
-            self.note_recent(account, jid, kind, time, true, &body, "", Bump::None);
+            self.note_recent(account, jid, kind, time, true, preview, "", Bump::None);
             self.read_recent(account, jid);
         }
         self.next_line += 1;
@@ -1596,7 +1622,10 @@ impl Model {
                 }
                 // Wiadomość doręczona z opóźnieniem (XEP-0203) – z czasem wysłania, nie odbioru.
                 let time = sent.map_or(now, |t| t.min(now));
-                let (mut line, open) = self.push_line(account, &from, true, body, resource, time);
+                let preview = hejka_core::format::hidden(&body, &extra.styles);
+                let body = (body, preview.as_str());
+                let (mut line, open) =
+                    self.push_previewed(account, &from, true, body, resource, time);
                 self.set_ids(account, &from, &mut line, ids);
                 self.set_extra(account, &from, &mut line, &extra);
                 ui.push(Ui::ChatLine {
@@ -1621,7 +1650,10 @@ impl Model {
                 if self.own_full(account) == Some(to.as_str()) {
                     return ui;
                 }
-                let (mut line, _) = self.push_line(account, &to, false, body, String::new(), now);
+                let preview = hejka_core::format::hidden(&body, &extra.styles);
+                let body = (body, preview.as_str());
+                let (mut line, _) =
+                    self.push_previewed(account, &to, false, body, String::new(), now);
                 self.set_ids(account, &to, &mut line, ids);
                 self.set_extra(account, &to, &mut line, &extra);
                 ui.push(Ui::ChatLine {
@@ -1670,9 +1702,11 @@ impl Model {
                 incoming,
                 replaces,
                 body,
+                styles,
             } => {
                 let changed = self.change_line(account, &peer, incoming, &replaces, |l| {
                     l.body = body;
+                    l.styles = styles;
                     l.edited = true;
                 });
                 ui.extend(changed);
@@ -1988,7 +2022,8 @@ impl Model {
                     .map(|r| r.nick.clone())
                     .unwrap_or_default();
                 if time.is_none() {
-                    let (body, sender) = (line.body.clone(), line.resource.clone());
+                    let body = hejka_core::format::hidden(&line.body, &line.styles);
+                    let sender = line.resource.clone();
                     if own {
                         self.note_recent(
                             account,
@@ -2006,7 +2041,7 @@ impl Model {
                     } else {
                         // Licznik tylko ze wzmianką pseudonimu; reszta – sam znak „nowe”.
                         // Wiadomość `silent` (wyciszony kanał sieci wtyczki) – bez licznika.
-                        let mention = !silent && mentions(&body, &room_nick);
+                        let mention = !silent && mentions(&line.body, &room_nick);
                         let bump = if mention { Bump::Count } else { Bump::Mark };
                         self.note_recent(
                             account,
@@ -2656,11 +2691,16 @@ mod tests {
                 incoming: true,
                 replaces: "o1".into(),
                 body: "też!".into(),
+                styles: vec![hejka_core::format::Span {
+                    end: 3,
+                    bold: true,
+                    ..Default::default()
+                }],
             },
             5,
         );
         assert!(
-            matches!(&ui[0], Ui::LineChanged { line, .. } if line.body == "też!" && line.edited)
+            matches!(&ui[0], Ui::LineChanged { line, .. } if line.body == "też!" && line.edited && line.styles.len() == 1)
         );
         let none = m.apply(
             A,
@@ -2669,6 +2709,7 @@ mod tests {
                 incoming: false,
                 replaces: "o1".into(),
                 body: "x".into(),
+                styles: Vec::new(),
             },
             5,
         );
@@ -2905,6 +2946,7 @@ mod tests {
         let ui = m.apply(A, Event::Channels { nodes }, 1);
         assert!(matches!(ui[..], [Ui::ChannelsChanged { account: 1 }]));
         assert_eq!(m.channels[&A][0].name, "ogólny");
+        assert!(!m.is_space(A, &m.channels[&A][0].id) && !m.is_space(A, "brak"));
         m.apply(A, Event::Connecting, 2);
         assert!(!m.channels.contains_key(&A));
     }

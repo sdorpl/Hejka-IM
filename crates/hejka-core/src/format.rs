@@ -1,5 +1,6 @@
 //! Formatowanie wiadomości sieci wtyczek (API 3, funkcja `formatting`, od programu 0.9.8):
-//! zakresy stylów nad zwykłym tekstem – pogrubienie, kursywa, podkreślenie, przekreślenie, kolor.
+//! zakresy stylów nad zwykłym tekstem – pogrubienie, kursywa, podkreślenie, przekreślenie, kolor;
+//! od 0.9.24 także kod, spoiler, odnośnik z napisem i akapity (cytat, nagłówek, blok kodu).
 //!
 //! Pozycje liczone w znakach (Unicode) treści, `start` włącznie, `end` wyłącznie. Wtyczka podaje
 //! zakresy w akcjach wiadomości (`styles`), program – w zdarzeniach wysyłania. Pole pisania nie
@@ -12,6 +13,25 @@ use serde_json::Value;
 
 /// Najwięcej zakresów stylów jednej wiadomości.
 pub const MAX_SPANS: usize = 256;
+/// Pola zakresów dodane w 0.9.24 – zdarzenie `start` podaje je wtyczce (`host.styles`); starszy
+/// program takie zakresy po cichu pomija.
+pub const MORE_STYLES: [&str; 4] = ["code", "spoiler", "link", "block"];
+/// Najdłuższy adres odnośnika z napisem (`link`).
+pub const MAX_LINK: usize = 2048;
+
+/// Rodzaj całego fragmentu (`block`, od 0.9.24): osobny akapit w oknie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Block {
+    /// Blok kodu – pismo o stałej szerokości, bez emotikonów i odnośników.
+    Code,
+    Quote,
+    H1,
+    H2,
+    H3,
+    /// Drobny dopisek.
+    Small,
+}
 
 /// Zakres stylu w treści wiadomości.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,12 +49,95 @@ pub struct Span {
     /// Kolor `#rrggbb` (małe litery); `None` – kolor wiersza.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Kod w wierszu (od 0.9.24) – jak [`Block::Code`], bez osobnego akapitu.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub code: bool,
+    /// Treść zakryta do kliknięcia (od 0.9.24).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spoiler: bool,
+    /// Adres http(s) odnośnika, którego napisem jest zakres (od 0.9.24).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
+    /// Osobny akapit (od 0.9.24).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<Block>,
 }
 
 impl Span {
     fn plain(&self) -> bool {
-        !(self.bold || self.italic || self.underline || self.strike || self.color.is_some())
+        !(self.bold
+            || self.italic
+            || self.underline
+            || self.strike
+            || self.color.is_some()
+            || self.code
+            || self.spoiler
+            || self.link.is_some()
+            || self.block.is_some())
     }
+}
+
+/// Adres odnośnika z napisem: http(s) z hostem, bez odstępów i znaków sterujących.
+pub fn valid_link(url: &str) -> bool {
+    let host = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"));
+    host.is_some_and(|h| !h.is_empty() && !h.starts_with('/'))
+        && url.len() <= MAX_LINK
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"'))
+}
+
+/// Treść z adresami odnośników obok napisów („napis (adres)”) – dla miejsc bez stylów (archiwum).
+pub fn with_links(text: &str, spans: &[Span]) -> String {
+    let mut links: Vec<(usize, &str)> = spans
+        .iter()
+        .filter_map(|s| s.link.as_deref().map(|l| (s, l)))
+        .filter(|(s, l)| {
+            let label: String = text
+                .chars()
+                .skip(s.start as usize)
+                .take((s.end - s.start) as usize)
+                .collect();
+            label.trim() != *l
+        })
+        .map(|(s, l)| (s.end as usize, l))
+        .collect();
+    if links.is_empty() {
+        return text.to_owned();
+    }
+    links.sort_by_key(|l| l.0);
+    let mut out =
+        String::with_capacity(text.len() + links.iter().map(|l| l.1.len() + 3).sum::<usize>());
+    let mut links = links.into_iter().peekable();
+    let end = text.chars().count();
+    for (i, ch) in text.chars().map(Some).chain([None]).enumerate() {
+        while let Some((_, l)) = links.next_if(|l| l.0.min(end) == i) {
+            out.push_str(&format!(" ({l})"));
+        }
+        out.extend(ch);
+    }
+    out
+}
+
+/// Treść z zakrytymi spoilerami – dla miejsc bez stylów, które widać bez kliknięcia (powiadomienia, cytaty).
+pub fn hidden(text: &str, spans: &[Span]) -> String {
+    if !spans.iter().any(|s| s.spoiler) {
+        return text.to_owned();
+    }
+    text.chars()
+        .enumerate()
+        .map(|(i, c)| {
+            let i = u32::try_from(i).unwrap_or(u32::MAX);
+            let cover = spans.iter().any(|s| s.spoiler && s.start <= i && i < s.end);
+            if cover && !c.is_whitespace() {
+                '▒'
+            } else {
+                c
+            }
+        })
+        .collect()
 }
 
 /// Kolor `#rrggbb` (bez przezroczystości) – zwraca zapis małymi literami.
@@ -84,6 +187,18 @@ pub fn from_json(v: Option<&Value>, text: &str) -> Result<Vec<Span>, String> {
             }
             Some(_) => return Err(tr!("zakres stylu: „color” – #rrggbb")),
         };
+        let link = match o.get("link") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(l)) if valid_link(l) => Some(l.clone()),
+            Some(_) => return Err(tr!("zakres stylu: „link” – adres http(s)")),
+        };
+        let block =
+            match o.get("block") {
+                None | Some(Value::Null) => None,
+                Some(b) => Some(serde_json::from_value(b.clone()).map_err(|_| {
+                    tr!("zakres stylu: „block” – code, quote, h1, h2, h3 albo small")
+                })?),
+            };
         let span = Span {
             start,
             end: end.min(len),
@@ -92,6 +207,10 @@ pub fn from_json(v: Option<&Value>, text: &str) -> Result<Vec<Span>, String> {
             underline: flag("underline")?,
             strike: flag("strike")?,
             color,
+            code: flag("code")?,
+            spoiler: flag("spoiler")?,
+            link,
+            block,
         };
         if span.start < span.end && !span.plain() {
             out.push(span);
@@ -217,6 +336,7 @@ pub fn from_markup(text: &str) -> (String, Vec<Span>) {
                 underline: *m == Mark::Underline,
                 strike: *m == Mark::Strike,
                 color: color.clone(),
+                ..Span::default()
             })
         })
         .collect();
@@ -271,6 +391,18 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn spoilers_hidden_in_previews() {
+        let s = |start, end| Span {
+            start,
+            end,
+            spoiler: true,
+            ..Span::default()
+        };
+        assert_eq!(hidden("żaba to on i ona", &[s(8, 12)]), "żaba to ▒▒ ▒ ona");
+        assert_eq!(hidden("abc", &[]), "abc");
+    }
+
+    #[test]
     fn markup_to_spans_and_back() {
         let (plain, spans) = from_markup("**Ala** ma _kota_ i {#FF0000}psa{/}, snake_case");
         assert_eq!(plain, "Ala ma kota i psa, snake_case");
@@ -308,5 +440,58 @@ mod tests {
             .map(|_| json!({ "start": 0, "end": 1, "bold": true }))
             .collect();
         assert!(from_json(Some(&Value::Array(many)), "abc").is_err());
+    }
+
+    #[test]
+    fn code_links_blocks_from_plugin() {
+        let v = json!([
+            { "start": 0, "end": 5, "link": "https://example.org/a_b" },
+            { "start": 6, "end": 9, "code": true, "spoiler": true },
+            { "start": 0, "end": 9, "block": "quote" },
+            { "start": 0, "end": 3, "nieznane": true }
+        ]);
+        let s = from_json(Some(&v), "strona kod").unwrap();
+        assert_eq!(s.len(), 3);
+        assert_eq!(s[0].link.as_deref(), Some("https://example.org/a_b"));
+        assert!(s[1].code && s[1].spoiler);
+        assert_eq!(s[2].block, Some(Block::Quote));
+        assert_eq!(
+            to_json(&s)[2],
+            json!({ "start": 0, "end": 9, "block": "quote" })
+        );
+        assert_eq!(from_json(Some(&to_json(&s)), "strona kod").unwrap(), s);
+        for bad in [
+            json!([{ "start": 0, "end": 3, "link": "javascript:alert(1)" }]),
+            json!([{ "start": 0, "end": 3, "link": "https://a b" }]),
+            json!([{ "start": 0, "end": 3, "link": "https://" }]),
+            json!([{ "start": 0, "end": 3, "link": format!("https://a/{}", "x".repeat(MAX_LINK)) }]),
+            json!([{ "start": 0, "end": 3, "block": "h9" }]),
+            json!([{ "start": 0, "end": 3, "code": "tak" }]),
+        ] {
+            assert!(from_json(Some(&bad), "abc").is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn links_spelled_out_for_plain_text() {
+        let link = |start, end, l: &str| Span {
+            start,
+            end,
+            link: Some(l.into()),
+            ..Span::default()
+        };
+        assert_eq!(
+            with_links("żółta strona, dalej", &[link(0, 12, "https://a.pl")]),
+            "żółta strona (https://a.pl), dalej"
+        );
+        // Napis równy adresowi i brak odnośników – bez zmian; odnośnik na końcu.
+        assert_eq!(
+            with_links("https://a.pl", &[link(0, 12, "https://a.pl")]),
+            "https://a.pl"
+        );
+        assert_eq!(
+            with_links("tu", &[link(0, 2, "https://a.pl")]),
+            "tu (https://a.pl)"
+        );
     }
 }

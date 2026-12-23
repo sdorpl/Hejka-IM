@@ -80,8 +80,8 @@ impl Session {
     }
 
     /// Zakresy stylów z pola `styles` (funkcja `formatting`, od 0.9.8) dla oczyszczonej treści
-    /// `clean`; `body` – treść po wstawieniu obrazków: gdy obrazki ją zmieniły, pozycje by się
-    /// rozjechały, więc wiadomość idzie bez stylów.
+    /// `clean`; `body` – treść po wstawieniu obrazków. Obrazki dopisane na końcu pozycji nie
+    /// zmieniają; gdy zmieniły początek, wiadomość idzie bez stylów.
     pub(super) fn styles(
         &self,
         args: &Value,
@@ -95,7 +95,11 @@ impl Session {
             return Err("sieć bez funkcji „formatting” w protocol.features".into());
         }
         let spans = hejka_core::format::from_json(args.get("styles"), clean)?;
-        Ok(if clean == body { spans } else { Vec::new() })
+        Ok(if body.starts_with(clean) {
+            spans
+        } else {
+            Vec::new()
+        })
     }
 
     /// Treść do wysłania: w sieci z `formatting` znaczniki pola pisania (`**`, `_`, `__`, `~~`,
@@ -199,17 +203,20 @@ impl Session {
                     .get("body")
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
-                let (body, truncated) = clean_message(body);
-                let body = super::emoji::listed(args, &body)?;
+                let (clean, truncated) = clean_message(body);
+                let body = super::emoji::listed(args, &clean)?;
                 if body.trim().is_empty() {
                     return Err("pusta poprawka".into());
                 }
+                // Od 0.9.24: formatowanie nowej treści (wcześniej wiersz tracił style).
+                let styles = self.styles(args, &clean, &body)?;
                 if self.extras.corrections {
                     self.emit(Event::Corrected {
                         peer,
                         incoming,
                         replaces,
                         body,
+                        styles,
                     });
                 } else if incoming && args.get("room").is_none() {
                     // Poprawki wyłączone – nowa treść jak zwykła wiadomość (jak w XMPP); w konferencji
@@ -221,7 +228,10 @@ impl Session {
                         truncated,
                         sent: None,
                         ids: MessageIds::default(),
-                        extra: MessageExtra::default(),
+                        extra: MessageExtra {
+                            styles,
+                            ..MessageExtra::default()
+                        },
                     });
                 }
             }

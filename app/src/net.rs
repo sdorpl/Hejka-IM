@@ -349,7 +349,11 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     incoming,
                     replaces,
                     body,
-                } => archive_amend(&app, account, peer, *incoming, replaces, Amend::Edit(body)),
+                    styles,
+                } => {
+                    let text = hejka_core::format::with_links(body, styles);
+                    archive_amend(&app, account, peer, *incoming, replaces, Amend::Edit(&text))
+                }
                 hejka_xmpp::Event::Retracted { peer, incoming, id } => {
                     archive_amend(&app, account, peer, *incoming, id, Amend::Retract)
                 }
@@ -593,12 +597,14 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
     }
     let peer = app.state::<Net>().model().archive_peer(account, jid);
     let line = line.clone();
+    // Archiwum trzyma sam tekst – adres odnośnika z napisem obok napisu.
+    let body = hejka_core::format::with_links(&line.body, &line.styles);
     archive_write(app, move |app, net, ar| {
         let msg = Message {
             kind,
             incoming: line.incoming,
             sender: &line.resource,
-            body: &line.body,
+            body: &body,
             time: line.time,
             sid: &line.ids.sid,
             mid: &line.ids.mid,
@@ -970,8 +976,13 @@ async fn filter_display(app: &AppHandle, account: AccountId, mut ui: Vec<Ui>) ->
         {
             app.state::<Net>()
                 .model()
-                .change_line_by_id(account, jid, line.id, |l| l.body.clone_from(&new));
+                .change_line_by_id(account, jid, line.id, |l| {
+                    l.body.clone_from(&new);
+                    l.styles.clear();
+                });
+            // Pozycje stylów dotyczyły poprzedniej treści.
             line.body = new;
+            line.styles.clear();
         }
     }
     ui
@@ -1048,7 +1059,8 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                         },
                     );
                     if !room {
-                        crate::services::message_popup(app, account, &jid, &line.body);
+                        let shown = hejka_core::format::hidden(&line.body, &line.styles);
+                        crate::services::message_popup(app, account, &jid, &shown);
                         crate::plugins::message_in(app, account, &jid, &line.body);
                     }
                 }
@@ -2629,15 +2641,7 @@ pub async fn chat_send(
         },
     };
     net.send(account, cmd)?;
-    // Sieć z `formatting` (od 0.9.8): okno pokazuje tekst bez znaczników, ze stylami (sesja
-    // wtyczki robi z nich zakresy dla sieci tak samo).
-    let formatting = crate::protocols::features_of(&app, account.0)
-        .is_some_and(|f| f.iter().any(|x| x == "formatting"));
-    let (shown, styles) = if formatting {
-        hejka_core::format::from_markup(&clean)
-    } else {
-        (clean, Vec::new())
-    };
+    let (shown, styles) = shown_text(&app, account, clean);
     let (mut line, _) = net
         .model()
         .push_line(account, &jid, false, shown, String::new(), now());
@@ -2663,7 +2667,10 @@ pub async fn chat_send(
             line: t.id,
             incoming: t.incoming,
             who: String::new(),
-            text: t.body.chars().take(crate::model::QUOTE_LEN).collect(),
+            text: hejka_core::format::hidden(&t.body, &t.styles)
+                .chars()
+                .take(crate::model::QUOTE_LEN)
+                .collect(),
         };
         net.model()
             .change_line_by_id(account, &jid, line.id, |l| l.reply = Some(quote.clone()));
@@ -3192,6 +3199,22 @@ fn own_line(
         .ok_or_else(|| tr!("Nie można zmienić tej wiadomości"))
 }
 
+/// Własna treść do okna: w sieci z `formatting` (od 0.9.8) bez znaczników, ze stylami (sesja wtyczki
+/// robi z nich zakresy dla sieci tak samo); w innych – bez zmian.
+fn shown_text(
+    app: &AppHandle,
+    account: AccountId,
+    clean: String,
+) -> (String, Vec<hejka_core::format::Span>) {
+    let formatting = crate::protocols::features_of(app, account.0)
+        .is_some_and(|f| f.iter().any(|x| x == "formatting"));
+    if formatting {
+        hejka_core::format::from_markup(&clean)
+    } else {
+        (clean, Vec::new())
+    }
+}
+
 /// Poprawka ostatniej wysłanej wiadomości (XEP-0308).
 #[tauri::command]
 pub fn chat_correct(
@@ -3217,8 +3240,9 @@ pub fn chat_correct(
     if clean.trim().is_empty() || truncated {
         return Err(tr!("Pusta albo za długa wiadomość"));
     }
+    let (shown, styles) = shown_text(&app, account, clean.clone());
     // Bez zmian – nic do wysłania.
-    if clean == target.body {
+    if shown == target.body && styles == target.styles {
         return Ok(target);
     }
     let stanza = net.model().new_stanza_id();
@@ -3239,10 +3263,11 @@ pub fn chat_correct(
         &jid,
         false,
         &target.ids.mid,
-        Amend::Edit(&clean),
+        Amend::Edit(&shown),
     );
     changed_line(&app, account, &jid, line, |l| {
-        l.body = clean;
+        l.body = shown;
+        l.styles = styles;
         l.edited = true;
     })
 }

@@ -71,7 +71,7 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   klawiatura dopiero po dotknięciu pola szukania.
 - ✅ Awatar, który nie dotarł: program prosi o niego ponownie po 15 minutach, a nie dopiero po uruchomieniu od nowa
   (dodatek Discord 1.28.0 ponawia pobieranie sam).
-- ☐ Odnośnik z napisem jako klikalny napis – dziś „napis: adres” (dodatek 1.28.0); wymaga formatowania w programie.
+- ✅ Odnośnik z napisem jako klikalny napis – niżej, „Formatowanie jak w sieci”.
 
 ## Dotyk i menu po przytrzymaniu (2026-12-23)
 
@@ -85,5 +85,19 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ Kanał otwarty bez nowych wiadomości sam wczytuje ostatnią stronę historii.
 - ✅ Android 10 i starsze: klawiatura nie zasłania pola pisania (`adjustResize` w `MainActivity.kt`; od Androida 11 bez zmian).
 - ✅ Przesuwany wiersz historii nie prześwituje kolorem akcji.
-- ☐ Polecenia dodatku w menu serwera na szynie – nowe miejsce poleceń w API (decyzja użytkownika).
-- ☐ Podgląd obrazka: powiększanie dwoma palcami i zamykanie ruchem w dół.
+- ✅ Polecenia dodatku w menu serwera na szynie – sekcja `space_commands` opisu dodatku (za zgodą użytkownika; dodatek
+  Discord 1.31.0: „Ustawienia serwera…”, „Oznacz serwer jako przeczytany”).
+- ✅ Podgląd obrazka: powiększanie dwoma palcami i podwójnym stuknięciem, przesuwanie, w bok – sąsiedni obrazek, w dół
+  albo w górę – zamknięcie (`chat-viewer.js`; test dotyku w Chrome); ☐ sprawdzenie na telefonie.
+
+## Formatowanie jak w sieci (2026-12-23)
+
+- ✅ Kod w wierszu i blok kodu (bez emotikonów i odnośników w środku – `:/` w kodzie zostaje), spoiler do kliknięcia,
+  odnośnik z napisem, cytat, nagłówki i drobny tekst: nowe pola zakresów `styles` (`code`, `spoiler`, `link`, `block`).
+  Program podaje je wtyczce w `host.styles`, więc dodatek nie zgaduje po numerze wersji.
+- ✅ Napis odnośnika, który udaje inny adres, ma obok prawdziwą domenę.
+- ✅ Spoiler zakryty także w powiadomieniu, cytacie i na liście ostatnich rozmów.
+- ✅ Poprawiona wiadomość zachowuje style (wcześniej je traciła).
+- ✖ Style w archiwum – trzyma sam tekst, odnośnik jako „napis (adres)”; po ponownym uruchomieniu rozmowa z archiwum jest
+  bez stylów.
+- ☐ Sprawdzenie na telefonie i z prawdziwym kontem.

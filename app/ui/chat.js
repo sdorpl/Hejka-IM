@@ -167,7 +167,7 @@ function lineNode(c, line, prev, link, group) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, tr("Wiadomość wycofana"))]
     : group ? [galleryNode(group), reactionsNode(c, line)]
-    : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(c, line.body, line.styles, line) : bodyNodes(c, line.reply && line.reply.text ? withoutQuote(line.body) : line.body, link, line)),
+    : [kindNode(line), quoteNode(c, line), ...(line.styles ? styledNodes(c, ...quoteless(line), line) : bodyNodes(c, line.reply && line.reply.text ? withoutQuote(line.body) : line.body, link, line)),
       attachmentNode(c, line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
@@ -310,7 +310,7 @@ function lineMenu(c, line, ev) {
   if (!line.retracted) {
     if (items.length) items.push(null);
     items.push({ label: tr("Kopiuj treść"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
-      action: () => navigator.clipboard.writeText(Hejka.emojiText(line.body)).catch(() => {}) });
+      action: () => navigator.clipboard.writeText(Hejka.emojiText(bodyWithLinks(line))).catch(() => {}) });
   }
   // API 3: polecenia wtyczek dla zaznaczonego tekstu wiadomości (bez zaznaczenia – cała treść).
   if (!line.retracted) {
@@ -320,7 +320,7 @@ function lineMenu(c, line, ev) {
   items.push(null, c.room ? null : loadPreviousItem(c), { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() });
   popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
     head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : tr("Ja"), sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
-      desc: line.retracted ? "" : Hejka.emojiText(line.body) || "" },
+      desc: line.retracted ? "" : Hejka.emojiText(hiddenBody(line)) || "" },
     chips: reactable(c, line) ? reactions : null,
   });
 }
@@ -546,7 +546,7 @@ function autoFocus() {
 /** Odpowiedź albo poprawka: pasek nad polem wpisywania. */
 function startCompose(c, line, mode) {
   view.compose = { mode, line: line.id };
-  const plain = Hejka.emojiText(line.body);
+  const plain = Hejka.emojiText(hiddenBody(line));
   const excerpt = plain.length > 80 ? `${plain.slice(0, 80)}…` : plain;
   $("#compose-text").textContent = mode === "edit" ? tr("Poprawiasz wiadomość") : tr("Odpowiedź na: {excerpt}", { excerpt });
   $("#compose-note").hidden = false;
@@ -883,9 +883,11 @@ function openImage(items, at, moved) {
   items.forEach((it, n) => { it.n = n; });
   const many = items.length > 1;
   const img = h("img", { alt: "", title: tr("Rozmiar rzeczywisty") });
+  let resetZoom = null;
   const go = (n) => {
     at = (n + items.length) % items.length;
     box.classList.remove("actual");
+    if (resetZoom) resetZoom();
     box.setAttribute("aria-label", items[at].alt);
     showItem(img, items[at], null, box);
     box.querySelector(".image-viewer-count").textContent = `${at + 1} / ${items.length}`;
@@ -895,6 +897,7 @@ function openImage(items, at, moved) {
     aria-label=${label} @click=${(ev) => { ev.stopPropagation(); go(at + d); }}>${d < 0 ? "‹" : "›"}</button>`;
   const actual = (ev) => {
     ev.stopPropagation();
+    if (ev.pointerType === "touch") return; // palcem – szczypanie i podwójne stuknięcie (chat-viewer.js)
     box.classList.toggle("actual");
     img.title = box.classList.contains("actual") ? tr("Dopasuj do okna") : tr("Rozmiar rzeczywisty");
   };
@@ -904,7 +907,7 @@ function openImage(items, at, moved) {
     class="image-viewer-tools" @click=${(ev) => ev.stopPropagation()}><span class="image-viewer-count" ?hidden=${!many}></span>${
     items.some((it) => it.save) ? saveIcon(() => items[at].save && items[at].save(), "image-viewer-get") : nothing}<button
     type="button" class="button" title=${tr("Zamknij (Esc)")} aria-label=${tr("Zamknij")} @click=${closeImage}>✕</button></div></div>`);
-  if (many) swipe(box, (d) => go(at + d));
+  resetZoom = viewerTouch(box, img, { close: closeImage, next: many ? (d) => go(at + d) : null });
   viewerKeys = many ? (d) => go(at + d) : null;
   document.body.append(box);
   go(at);
@@ -1208,58 +1211,6 @@ function bodyNodes(c, body, link, line) {
 
 /** Sieć z formatowaniem wiadomości (`formatting`, od 0.9.8): style w oknie, znaczniki w polu pisania. */
 const formattingNet = (c) => !!c && Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) : Hejka.protocolOf(c.jid), "formatting");
-
-/** Treść ze stylami (`styles`: zakresy w znakach – pogrubienie, kursywa, podkreślenie, przekreślenie, kolor).
- * Każdy kawałek między granicami zakresów to `span` z klasami stylów; odnośniki i emotikony jak w zwykłej treści. */
-function styledNodes(c, body, styles, line) {
-  const chars = Array.from(body || "");
-  const cuts = new Set([0, chars.length]);
-  for (const s of styles) {
-    cuts.add(Math.min(s.start, chars.length));
-    cuts.add(Math.min(s.end, chars.length));
-  }
-  const points = [...cuts].sort((a, b) => a - b);
-  const out = [];
-  for (let k = 0; k + 1 < points.length; k += 1) {
-    const [a, b] = [points[k], points[k + 1]];
-    if (a >= b) continue;
-    const text = chars.slice(a, b).join("");
-    const on = styles.filter((s) => s.start <= a && s.end >= b);
-    if (!on.length) {
-      out.push(...textNodes(c, text, line));
-      continue;
-    }
-    const cls = ["bold", "italic", "underline", "strike"].filter((f) => on.some((s) => s[f])).map((f) => `fmt-${f}`);
-    const color = [...on].reverse().find((s) => s.color);
-    const span = h("span", { class: cls.join(" ") }, ...textNodes(c, text, line));
-    if (color) span.style.color = color.color;
-    out.push(span);
-  }
-  return out;
-}
-
-/** Zakresy jako znaczniki pola pisania (poprawka własnej wiadomości) – jak `format::to_markup` programu. */
-function stylesToMarkup(body, styles) {
-  const marks = (s) => {
-    let o = s.color ? `{${s.color}}` : "";
-    let c = s.color ? "{/}" : "";
-    for (const [on, m] of [[s.bold, "**"], [s.italic, "_"], [s.underline, "__"], [s.strike, "~~"]]) {
-      if (on) {
-        o += m;
-        c = m + c;
-      }
-    }
-    return [o, c];
-  };
-  const chars = Array.from(body || "");
-  let out = "";
-  for (let i = 0; i <= chars.length; i += 1) {
-    for (const s of [...styles].reverse()) if (s.end === i) out += marks(s)[1];
-    for (const s of styles) if (s.start === i) out += marks(s)[0];
-    if (i < chars.length) out += chars[i];
-  }
-  return out;
-}
 
 /** Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+S w polu pisania sieci z `formatting`: znaczniki wokół zaznaczenia. */
 function wrapSelection(input, mark) {
@@ -2440,6 +2391,8 @@ function spaceMenu(account, kids, sp, ev, pick) {
   walk(sp.id);
   const fresh = channels.filter((n) => n.mentions || (n.unread && !n.muted)).sort((a, b) => b.mentions - a.mentions);
   const cats = (kids.get(sp.id) || []).filter((n) => n.kind === "category");
+  // Polecenia wtyczki sieci dla przestrzeni (`space_commands`, od 0.9.24).
+  const own = pluginCommands.filter((x) => x.place === "space" && forChat(x, { account, jid: nodeRoom(account, sp), room: {} }));
   const fold = (on) => {
     for (const n of cats) { if (on) foldedCats.add(`${account}|${n.id}`); else foldedCats.delete(`${account}|${n.id}`); }
     treeFolds += 1;
@@ -2451,6 +2404,7 @@ function spaceMenu(account, kids, sp, ev, pick) {
       action: () => navigator.clipboard.writeText(sp.name).catch(() => {}) },
     ...(fresh.length ? [null, { label: tr("Nieprzeczytane kanały ({n})", { n: fresh.length }), icon: "message",
       sub: fresh.slice(0, 20).map((n) => ({ label: n.mentions ? `${n.name} (@${n.mentions})` : n.name, action: () => enterNode(account, n) })) }] : []),
+    ...(own.length ? [null, ...pluginMenuItems(own, { space: { account, id: sp.id } })] : []),
     ...(cats.length ? [null, { label: tr("Zwiń wszystkie kategorie"), icon: "up", action: () => fold(true) },
       { label: tr("Rozwiń wszystkie kategorie"), icon: "down", action: () => fold(false) }] : []),
   ], ev.clientX, ev.clientY, { head: { name: sp.name } });
@@ -3170,6 +3124,10 @@ listen("chat-prefill", takePrefill);
 // z paczki wtyczki, polecenia z tym samym `group` – jeden przycisk z menu; polecenia miejsca „text” – w menu
 // pola pisania i wiadomości (pluginTextItems).
 function runPlugin(c, extra = {}) {
+  if (extra.space) {
+    invoke("plugin_command", { id: c.plugin, command: c.id, account: extra.space.account, space: extra.space.id }).catch(notice);
+    return;
+  }
   const cur = extra.chat || current(); // `chat` – inna rozmowa niż bieżąca (menu kanału w szufladzie)
   if (!cur) return;
   invoke("plugin_command", { id: c.plugin, command: c.id, account: cur.account, jid: cur.jid,

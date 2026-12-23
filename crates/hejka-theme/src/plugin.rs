@@ -54,6 +54,8 @@ pub const MAX_COMMANDS: usize = 16;
 /// Najwięcej poleceń wtyczki API 3 – z podmenu (`group`) mieszczą się w menu bez zalewania go
 /// (do 0.9.13 – 32; od 0.9.14 – 96, wtyczki sieci z wieloma poleceniami miejsc, np. Discord).
 pub const MAX_COMMANDS_API3: usize = 96;
+/// Najwięcej poleceń menu przestrzeni (`space_commands`, od 0.9.24).
+pub const MAX_SPACE_COMMANDS: usize = 16;
 /// Najwięcej działań na stronie wtyczki (`place: "settings"`, API 3, od 0.9.9) – liczone osobno,
 /// bo nie trafiają do menu.
 pub const MAX_SETTINGS_COMMANDS: usize = 16;
@@ -276,6 +278,11 @@ pub enum Place {
     /// API 3 (program 0.9.8), tylko wtyczki sieci: menu uczestnika na liście konferencji tej
     /// sieci – `room` i login uczestnika (`participant`) w zdarzeniu `command` (np. „Wyrzuć”).
     Participant,
+    /// API 3 (program 0.9.24), tylko wtyczki sieci: menu przestrzeni (serwera) na szynie okna
+    /// rozmowy – `space` (identyfikator z drzewa `channels`) w zdarzeniu `command`. Opisane w sekcji
+    /// `space_commands` poza `plugin`: starszy program odrzuciłby nieznane miejsce polecenia.
+    #[serde(skip_deserializing)]
+    Space,
 }
 
 /// Polecenie wtyczki (pozycja menu albo przycisk). Kliknięcie daje wtyczce zdarzenie `command`.
@@ -1088,23 +1095,84 @@ fn opens(v: &serde_json::Value, api: u32, commands: &mut [Command]) -> Result<()
         return Err(bad(tr!("„opens” wymaga API w wersji 3")));
     }
     for (command, target) in map {
-        let view = &target.view;
         let what = clean_text(&command, 40, false);
         let c = commands
             .iter_mut()
             .find(|c| c.id == command)
             .ok_or_else(|| bad(tr!("opens: nie ma polecenia „{command}”", command = what)))?;
-        let ok = (1..=32).contains(&view.len())
-            && view
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
-        if !ok {
+        c.opens = Some(opened_view(target, &what)?);
+    }
+    Ok(())
+}
+
+/// Widok otwierany przez polecenie `what` – sprawdzony identyfikator.
+fn opened_view(target: Opens, what: &str) -> Result<Opens, Error> {
+    let view = target.view.as_bytes();
+    let ok = (1..=32).contains(&view.len())
+        && view
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+    if ok {
+        Ok(target)
+    } else {
+        Err(bad(tr!(
+            "opens: „{view}” – zły identyfikator widoku",
+            view = what
+        )))
+    }
+}
+
+/// Polecenie menu przestrzeni (`space_commands`).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSpaceCommand {
+    id: String,
+    label: String,
+    #[serde(default)]
+    icon: Option<String>,
+    /// Jak `opens` innych poleceń; tu w opisie polecenia, bo starszy program odrzuca `opens` z poleceniem,
+    /// którego nie zna.
+    #[serde(default)]
+    opens: Option<Opens>,
+}
+
+/// Dokłada polecenia z `space_commands` (od 0.9.24) do poleceń wtyczki; `icon` – czy ikona istnieje.
+fn space_commands(
+    v: &serde_json::Value,
+    icon: impl Fn(&str) -> bool,
+    commands: &mut Vec<Command>,
+) -> Result<(), Error> {
+    let list: Vec<RawSpaceCommand> =
+        serde_json::from_value(v.clone()).map_err(|e| bad(format!("space_commands: {e}")))?;
+    if list.len() > MAX_SPACE_COMMANDS {
+        return Err(bad(tr!(
+            "space_commands: najwięcej {max} poleceń",
+            max = MAX_SPACE_COMMANDS
+        )));
+    }
+    for c in list {
+        if !is_valid_id(&c.id) || commands.iter().any(|x| x.id == c.id) {
             return Err(bad(tr!(
-                "opens: „{view}” – zły identyfikator widoku",
-                view = what
+                "polecenie „{id}”: zły albo powtórzony identyfikator",
+                id = clean_text(&c.id, 40, false)
             )));
         }
-        c.opens = Some(target);
+        let what = tr!("polecenie „{id}”", id = c.id);
+        if let Some(i) = c.icon.as_deref().filter(|i| !icon(i)) {
+            return Err(bad(tr!(
+                "{what}: ikona „{icon}” nie występuje w „plugin.icons” ani w zestawie programu",
+                what = what,
+                icon = clean_text(i, 40, false)
+            )));
+        }
+        commands.push(Command {
+            label: label(&c.label, &what)?,
+            id: c.id,
+            place: Place::Space,
+            icon: c.icon,
+            group: None,
+            opens: c.opens.map(|o| opened_view(o, &what)).transpose()?,
+        });
     }
     Ok(())
 }
@@ -1679,6 +1747,18 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
     // Kontrakt okien i wygląd domyślny (od 0.9.20) – błąd odrzuca paczkę; używa ich `Library::plugin_ui`.
     if crate::plugin_ui::load(m, files)?.is_some() && raw.api < 3 {
         return Err(bad(tr!("„ui” wymaga API w wersji 3")));
+    }
+    if let Some(v) = m.section("space_commands") {
+        let tree = |p: &Protocol| p.features.iter().any(|f| f == "channels");
+        if raw.api < 3 || !protocol.as_ref().is_some_and(tree) {
+            return Err(bad(tr!(
+                "space_commands – tylko dla wtyczki sieci z funkcją „channels”"
+            )));
+        }
+        let icon = |i: &str| {
+            raw.icons.contains_key(i) || crate::icons::builtin().iter().any(|b| b.name == i)
+        };
+        space_commands(v, icon, &mut commands)?;
     }
     if let Some(v) = m.section("opens") {
         opens(v, raw.api, &mut commands)?;
@@ -2637,6 +2717,53 @@ mod tests {
         ] {
             assert!(with(features, extra).is_err(), "{extra}");
         }
+    }
+
+    /// Menu przestrzeni (`space_commands`, od 0.9.24) – sekcja poza `plugin`.
+    #[test]
+    fn space_commands_section() {
+        let load_with = |features: &str, extra: &str| {
+            let raw = format!(
+                r#"{{"format":1,"kind":"plugin","id":"p","name":"P","plugin":{{"api":3,"module":"gg.wasm",
+                "commands":[{{"id":"zwykle","label":"Zwykłe","place":"chat"}}],
+                "protocol":{{"name":"N","domain":"n","login":{{"label":"L"}},"features":{features}}}}},{extra}}}"#
+            );
+            load(&Manifest::parse(raw.as_bytes()).unwrap(), &wasm_files())
+        };
+        let tree = r#"["rooms","room-list","channels"]"#;
+        let (p, _) = load_with(
+            tree,
+            r#""space_commands":[{"id":"ustaw","label":"Ustawienia…","icon":"advanced","opens":{"view":"serwer"}}]"#,
+        )
+        .unwrap();
+        assert_eq!(p.commands.len(), 2);
+        assert_eq!(p.commands[1].place, Place::Space);
+        assert_eq!(p.commands[1].opens.as_ref().unwrap().view, "serwer");
+        for (features, bad) in [
+            (
+                r#"["rooms"]"#,
+                r#""space_commands":[{"id":"a","label":"A"}]"#,
+            ),
+            (tree, r#""space_commands":[{"id":"zwykle","label":"A"}]"#),
+            (tree, r#""space_commands":[{"id":"a","label":""}]"#),
+            (
+                tree,
+                r#""space_commands":[{"id":"a","label":"A","icon":"brak"}]"#,
+            ),
+            (
+                tree,
+                r#""space_commands":[{"id":"a","label":"A","inne":1}]"#,
+            ),
+            (
+                tree,
+                r#""space_commands":[{"id":"a","label":"A","opens":{"view":"zły widok"}}]"#,
+            ),
+            (tree, r#""space_commands":{}"#),
+        ] {
+            assert!(load_with(features, bad).is_err(), "{bad}");
+        }
+        // Miejsce „space” wprost w poleceniach – błąd (starszy program też by je odrzucił).
+        assert!(serde_json::from_str::<Place>("\"space\"").is_err());
     }
 
     /// Wtyczka protokołowa API 3 (od 0.9.4): własne nagłówki żądań i nowe funkcje sieci.

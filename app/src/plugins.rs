@@ -4400,6 +4400,7 @@ pub fn plugin_command(
     text: Option<String>,
     line: Option<u64>,
     participant: Option<String>,
+    space: Option<String>,
 ) -> Result<(), String> {
     if !is_valid_addon_id(&id) || !is_valid_addon_id(&command) {
         return Err("Nieprawidłowe polecenie wtyczki".into());
@@ -4426,11 +4427,11 @@ pub fn plugin_command(
         }
     }
     let jid = match (cmd.place, jid) {
-        (Place::Program | Place::Contacts | Place::Settings, _) => None,
+        (Place::Program | Place::Contacts | Place::Settings | Place::Space, _) => None,
         (_, Some(j)) => Some(crate::net::bare_jid(&j)?),
         (_, None) => return Err("Brak kontaktu dla polecenia".into()),
     };
-    let account = if jid.is_some() {
+    let account = if jid.is_some() || cmd.place == Place::Space {
         let a = account.ok_or("Brak konta dla polecenia")?;
         crate::net::account_id(&app.state::<AppState>(), a)?;
         Some(a)
@@ -4446,6 +4447,20 @@ pub fn plugin_command(
             }
             _ => json!({ "command": command }),
         };
+        // Menu przestrzeni na szynie (od 0.9.24): tylko przestrzeń, którą sieć podała w drzewie.
+        if cmd.place == Place::Space {
+            let a = account.ok_or("Brak konta dla polecenia")?;
+            let s = space.ok_or("Brak przestrzeni dla polecenia")?;
+            if !app
+                .state::<crate::net::Net>()
+                .model()
+                .is_space(AccountId(a), &s)
+            {
+                return Err("Tej przestrzeni nie ma już w drzewie sieci".into());
+            }
+            data["account"] = json!(a);
+            data["space"] = json!(s);
+        }
         // Menu wiadomości (od 0.9.6): identyfikator wiadomości z sieci z wiersza okna.
         if cmd.place == Place::Message {
             let (Some(j), Some(a)) = (&jid, account) else {

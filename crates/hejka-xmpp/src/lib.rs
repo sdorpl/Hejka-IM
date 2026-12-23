@@ -846,6 +846,8 @@ pub enum Event {
         incoming: bool,
         replaces: String,
         body: String,
+        /// Zakresy stylów nowej treści (sieć wtyczki z `formatting`, od 0.9.24); XMPP – puste.
+        styles: Vec<hejka_core::format::Span>,
     },
     /// Obrazki wiadomości `id` od rozmówcy `peer` doładowane przez sieć wtyczki (od 0.9.11): każda
     /// para – nazwa ze znacznika `{image-wait:<nazwa>}` i plik obrazka zapisany przez program

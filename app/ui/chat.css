@@ -255,6 +255,10 @@ html[data-hk-opt-glow="off"] #toolbar button:hover { border-color: transparent; 
 #image-viewer { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
   overflow: auto; background: rgba(0, 0, 0, 0.88); cursor: zoom-out; }
 #image-viewer > img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+/* Palcem: szczypanie, przesuwanie i zamykanie ruchem w pionie liczy chat-viewer.js. */
+.mobile #image-viewer:not(.actual) { overflow: hidden; touch-action: none; }
+.mobile #image-viewer > img { user-select: none; -webkit-user-drag: none; }
+#image-viewer.zoomed .image-viewer-arrow { display: none; }
 #image-viewer.actual { display: block; }
 #image-viewer.actual > img { max-width: none; max-height: none; cursor: zoom-out; }
 .image-viewer-tools { position: fixed; top: max(8px, env(safe-area-inset-top)); right: 8px; display: flex; gap: 8px; }
@@ -459,6 +463,20 @@ html[data-hk-conv]:not(.mobile) #occupants { width: 170px; }
 .fmt-underline { text-decoration: underline; }
 .fmt-strike { text-decoration: line-through; }
 .fmt-underline.fmt-strike { text-decoration: underline line-through; }
+/* Formatowanie sieci (od 0.9.24): kod, spoiler, akapity. */
+.fmt-code, .fmt-block-code { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: 0.9em;
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); border-radius: 3px; }
+.fmt-code { padding: 0 4px; }
+.fmt-block-code { margin: 4px 0; padding: 6px 8px; max-height: 50vh; overflow: auto; white-space: pre; overflow-wrap: normal; }
+.fmt-quote { margin: 2px 0; padding-left: 8px; border-left: 3px solid var(--hk-dim); }
+.fmt-h1, .fmt-h2, .fmt-h3 { margin: 4px 0 2px; font-weight: bold; line-height: 1.25; }
+.fmt-h1 { font-size: 1.4em; }
+.fmt-h2 { font-size: 1.2em; }
+.fmt-h3 { font-size: 1.05em; }
+.fmt-small { color: var(--hk-dim); font-size: 0.85em; }
+.fmt-spoiler { border-radius: 3px; background: var(--hk-hover); }
+.fmt-spoiler:not(.shown) { background: var(--hk-dim); color: transparent; cursor: pointer; user-select: none; }
+.fmt-spoiler:not(.shown) * { visibility: hidden; }
 
 /* Szuflada rozmów (telefon): szyna kont i drzewo pokoi i rozmów nad przyciemnioną rozmową. */
 #context { position: fixed; inset: 0; z-index: 35; display: flex; background: rgba(0, 0, 0, 0.45); }

@@ -241,6 +241,7 @@ impl Session {
                 incoming,
                 replaces,
                 body,
+                styles: Vec::new(),
             }),
             Special::Retracted(id) => self.emit(Event::Retracted { peer, incoming, id }),
             Special::Reacted { id, reactions } => self.emit(Event::Reacted {

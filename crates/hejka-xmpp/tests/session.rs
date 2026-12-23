@@ -1502,7 +1502,8 @@ async fn modern_message_extensions_when_enabled() {
             peer: "ola@hejka.test".into(),
             incoming: true,
             replaces: "m1".into(),
-            body: "pierwsza!".into()
+            body: "pierwsza!".into(),
+            styles: Vec::new(),
         }
     );
 

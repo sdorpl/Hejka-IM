@@ -2427,6 +2427,8 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "utc_offset": utc_offset.clamp(-MAX_UTC_OFFSET, MAX_UTC_OFFSET),
             // Od 0.9.21: największa odpowiedź `http-request` tej wtyczki (`http.max_response`).
             "http_max": cfg.limits.http,
+            // Od 0.9.24: rodzaje zakresów `styles` ponad pierwszy zestaw (pogrubienie … kolor).
+            "styles": hejka_core::format::MORE_STYLES,
         },
     })
 }

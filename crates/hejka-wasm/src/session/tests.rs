@@ -3000,6 +3000,11 @@ fn start_gives_host_utc_offset() {
     let cfg = config(3, None);
     let m = start_message(&cfg, 60);
     assert_eq!(m["host"]["utc_offset"], 60);
+    // Rodzaje stylów ponad pierwszy zestaw (od 0.9.24).
+    assert_eq!(
+        m["host"]["styles"],
+        json!(["code", "spoiler", "link", "block"])
+    );
     assert_eq!(m["host"]["api"], API);
     // Spoza zakresu stref – przycięte.
     assert_eq!(start_message(&cfg, -5000)["host"]["utc_offset"], -840);
@@ -3335,7 +3340,8 @@ async fn api3_message_changes() {
             peer: "bob@demo".into(),
             incoming: true,
             replaces: "n-1".into(),
-            body: "Cześć!".into()
+            body: "Cześć!".into(),
+            styles: Vec::new(),
         }
     );
     peer.act(
@@ -3684,7 +3690,8 @@ async fn api3_room_message_changes() {
             peer: "k1@rooms.demo".into(),
             incoming: true,
             replaces: "n-1".into(),
-            body: "Poprawione".into()
+            body: "Poprawione".into(),
+            styles: Vec::new(),
         }
     );
     peer.act(

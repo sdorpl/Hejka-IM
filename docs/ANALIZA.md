@@ -1057,7 +1057,9 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
 - **API dla dodatków GG i Discord („od 0.9.8”, 2026-12-17).** Wspólne braki obu sieci, ponad wzór:
   formatowanie (funkcja `formatting` – zakresy stylów w znakach, `hejka_core::format`; pole pisania zna tylko
   znaczniki `** _ __ ~~ {#rrggbb}…{/}`, które program zamienia na zakresy, bo edytor z formatowaniem to osobny
-  komponent okna dla każdej platformy; archiwum trzyma sam tekst, żeby nie zmieniać jego formatu), `silent`
+  komponent okna dla każdej platformy; archiwum trzyma sam tekst, żeby nie zmieniać jego formatu; od 0.9.24 także kod, spoiler, odnośnik z napisem i akapity –
+  rozpoznawane po `host.styles`, a nie po numerze wersji, bo stary program nieznane pola zakresu pomija po cichu
+  i wtyczka musi wtedy sama zamienić je na tekst), `silent`
   w konferencjach, miejsce poleceń `participant`, pola obrazka okna, konferencje tylko do odczytu, podpowiedzi
   w polu pisania (`protocol.suggest`, odpowiedź tylko na ostatnią prośbę – stara przychodząca po nowej literze nie
   podmienia listy) i widoki wtyczki (`view-open`). Widoki są deklaratywne jak `dialog`: program składa okno
@@ -1458,6 +1460,9 @@ bez cytatu, stylów i wycofania) tego samego kierunku i nadawcy, do 90 s od popr
 wiersza: duży obrazek, ‹ › (i przesunięcie palcem), licznik „2 / 4”, ⤓ bieżącego obrazka, miniatury. Kliknięcie –
 powiększenie z ‹ ›, ←/→ i licznikiem; galeria idzie za nim. Archiwum bez zmian (wiersze osobno). Menu wiersza
 (odpowiedź, wycofanie) dotyczy pierwszego obrazka grupy.
+Gesty powiększenia (2026-12-23, `chat-viewer.js`): na ekranie dotykowym szczypanie i podwójne stuknięcie zmieniają
+skalę, palec przesuwa powiększony obrazek, przy dopasowanym ruch w bok zmienia obrazek, a w pionie zamyka. Kliknięcie
+palcem nie przełącza „rozmiaru rzeczywistego” – kolidowałoby z podwójnym stuknięciem; mysz działa jak wcześniej.
 Miniatury galerii (2026-12-19, zgłoszenie: zawieszenie przy 25 obrazkach na Linuksie): wcześniej każda miniatura
 ładowała pełny obrazek (`data:` do 8 MiB przez IPC, dekodowanie w pełnym rozmiarze), a `chat_image`/`chat_media`
 były komendami synchronicznymi (wątek główny). Teraz pasek woła `image_thumb` (`kind`: `media` / `image` / `url`
