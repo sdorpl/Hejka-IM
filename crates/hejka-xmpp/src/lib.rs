@@ -542,6 +542,9 @@ pub struct MessageExtra {
     /// Odpowiedź na wiadomość o tym identyfikatorze (XEP-0461); puste – zwykła wiadomość.
     /// Cytat zastępczy jest wtedy usunięty z treści.
     pub reply_to: String,
+    /// Cytat zastępczy wycięty z treści (XEP-0428, bez „> ”) – początek cytowanej wiadomości według
+    /// nadawcy odpowiedzi; do pokazania tylko wtedy, gdy program sam jej nie zna.
+    pub reply_text: String,
     /// Bez powiadomienia: bez dźwięku, dymka i otwierania okna (sieć wtyczki, np. wyciszona
     /// rozmowa – akcja `message` z `silent: true`, API 3). Wiersz trafia do rozmowy i archiwum.
     pub silent: bool,

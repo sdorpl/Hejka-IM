@@ -2884,7 +2884,9 @@ pub async fn chat_send(
     }
     if let Some(t) = target {
         let quote = crate::model::Quote {
+            mid: t.ids.mid.clone(),
             line: t.id,
+            known: true,
             incoming: t.incoming,
             who: String::new(),
             text: hejka_core::format::hidden(&t.body, &t.styles)
@@ -3226,6 +3228,80 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
         more: more && added > 0,
         full: more && model.history_room(account, &jid) == 0,
     })
+}
+
+/// Wynik [`chat_quote`].
+#[derive(Serialize)]
+pub struct QuoteAt {
+    quote: crate::model::Quote,
+    /// Wiadomość jest w archiwum przed najstarszym pokazanym wierszem – wczytanie starszych do niej dojdzie.
+    older: bool,
+}
+
+/// Cytat wiersza `line` od nowa: z wierszy rozmowy, a gdy cytowanej wiadomości tam nie ma – z archiwum
+/// programu; nieznana zostaje z tym, co podał nadawca odpowiedzi. `jump` – kliknięcie cytatu: karta dostaje
+/// miejsce na wiersze do cytowanej wiadomości. `None` – wiersz bez cytatu.
+/// `async` – jak [`chat_archive_older`].
+#[tauri::command(async)]
+pub fn chat_quote(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    line: u64,
+    jump: bool,
+) -> Result<Option<QuoteAt>, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let (old, shown, peer, room, oldest) = {
+        let m = net.model();
+        let Some(old) = m.line(account, &jid, line).and_then(|l| l.reply) else {
+            return Ok(None);
+        };
+        (
+            old.clone(),
+            m.quote(account, &jid, &old.mid),
+            m.archive_peer(account, &jid),
+            m.is_room(account, &jid),
+            m.oldest_line(account, &jid).flatten().map(|l| l.time),
+        )
+    };
+    let mut older = false;
+    let quote = match shown {
+        Some(q) => q,
+        None => {
+            let entry = net
+                .archive(&state, |ar| ar.find_message(account, &peer, &old.mid))
+                .map_err(|e| e.to_string())?;
+            match entry {
+                Some(e) => {
+                    older = oldest.is_none_or(|t| e.time <= t);
+                    let who = if room {
+                        e.sender.clone()
+                    } else {
+                        String::new()
+                    };
+                    let l = old_line(e);
+                    crate::model::Quote {
+                        mid: old.mid,
+                        line: 0,
+                        known: true,
+                        incoming: l.incoming,
+                        who,
+                        text: l.body.chars().take(crate::model::QUOTE_LEN).collect(),
+                    }
+                }
+                None => crate::model::Quote { line: 0, ..old },
+            }
+        }
+    };
+    let mut model = net.model();
+    if jump && quote.line == 0 {
+        model.widen(account, &jid);
+    }
+    let _ = model.change_line_by_id(account, &jid, line, |l| l.reply = Some(quote.clone()));
+    Ok(Some(QuoteAt { quote, older }))
 }
 
 /// Najdłuższe czekanie na starsze wiadomości z sieci.

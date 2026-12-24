@@ -66,6 +66,11 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ Kanał z drzewa sieci (serwer) – bez wpisów „wchodzi / wychodzi z pokoju”; lista uczestników to tam lista obecnych.
   Pokoje spoza drzewa (Jabber, IRC, rozmowy grupowe) bez zmian.
 - ✅ Odpowiedź z cytatem programu – bez drugiego cytatu z treści wtyczki (`↪ kto: …`); w archiwum wiersz zostaje.
+- ✅ Cytat wiadomości spoza okna rozmowy (2026-12-24, zgłoszenie użytkownika; wszystkie sieci): treść z archiwum, a bez
+  niej – z danych nadawcy odpowiedzi; kliknięcie wczytuje starsze wiadomości i przewija do cytowanej (`chat_quote`,
+  `chat-quote.js`; testy `message_is_found_by_sender_id`, `quote_of_a_message_outside_the_window`,
+  `jump_to_a_quote_widens_only_its_chat`; zrzuty `48c`–`48e`, scenariusz `cytat`). ☐ Telefon i prawdziwe konta.
+- ☐ Cytat w wierszach wczytanych z archiwum i z historii sieci: archiwum nie zapisuje, na co jest odpowiedź.
 - ✅ Szuflada: najwyżej 4 nieotwarte kanały ze wzmianką, reszta pod „Pozostałe wzmianki (n)”, żeby było widać „Ostatnie”.
 - ✅ Okno wyboru reakcji: zestawy emoji sieci pojawiają się także, gdy przyjdą po otwarciu okna; na ekranie dotykowym
   klawiatura dopiero po dotknięciu pola szukania.

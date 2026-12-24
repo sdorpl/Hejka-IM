@@ -21,6 +21,8 @@ use serde::Serialize;
 pub const STRANGERS: &str = "Spoza listy";
 /// Najwięcej wiadomości trzymanych w pamięci jednej rozmowy (całość – w archiwum).
 pub const MAX_LINES: usize = 500;
+/// Jak [`MAX_LINES`] w rozmowie, w której kliknięto cytat wiadomości spoza okna (do zamknięcia karty).
+pub const MAX_JUMP_LINES: usize = 1500;
 /// Najwięcej otwartych rozmów.
 ///
 /// 128 konferencji jednej sieci wtyczki i 64 rozmowy; mniej niż ostatnich rozmów konta (200), żeby wyparta
@@ -235,14 +237,39 @@ fn media_line(of: &ChatLine, body: String) -> ChatLine {
 /// Cytat odpowiedzi: wiadomość, na którą odpowiedziano.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Quote {
+    /// Identyfikator cytowanej wiadomości – szukanie jej w archiwum i w starszych wierszach.
+    #[serde(skip)]
+    pub mid: String,
     /// Wiersz w rozmowie (0 – spoza okna, np. starsza niż historia).
     pub line: u64,
+    /// Treść i autor z rozmowy albo archiwum; `false` – najwyżej to, co podał nadawca odpowiedzi
+    /// (niesprawdzone, więc bez autora).
+    pub known: bool,
     pub incoming: bool,
     /// Autor w pokoju (pseudonim; od 0.9.14) – okno pokazuje go zamiast nazwy rozmowy.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub who: String,
-    /// Początek treści (do [`QUOTE_LEN`] znaków); pusty – wiadomości nie ma w rozmowie.
+    /// Początek treści (do [`QUOTE_LEN`] znaków); pusty – nieznana.
     pub text: String,
+}
+
+impl Quote {
+    /// Cytat wiadomości spoza rozmowy: początek według nadawcy odpowiedzi – cytat zastępczy XMPP
+    /// (`text`) albo pierwszy wiersz treści od wtyczki (`↪ kto: początek`).
+    fn unknown(mid: &str, text: &str, body: &str) -> Self {
+        let text = if text.is_empty() {
+            body.strip_prefix("↪ ")
+                .and_then(|b| b.lines().next())
+                .unwrap_or_default()
+        } else {
+            text
+        };
+        Self {
+            mid: mid.to_owned(),
+            text: text.chars().take(QUOTE_LEN).collect(),
+            ..Self::default()
+        }
+    }
 }
 
 fn message_kind(k: hejka_xmpp::MessageKind) -> &'static str {
@@ -310,6 +337,8 @@ pub struct Conversation {
     pub viewed: bool,
     /// Pierwszy nieprzeczytany wiersz (kreska „Nowe wiadomości”); 0 – brak.
     pub first_unread: u64,
+    /// Najwięcej wierszy tej karty ([`MAX_LINES`] albo [`MAX_JUMP_LINES`]).
+    pub max_lines: usize,
 }
 
 /// Ostatnio zamknięta zakładka (menu zasobnika i okna rozmów).
@@ -557,6 +586,7 @@ impl Model {
             displayed_sent: String::new(),
             viewed: false,
             first_unread: 0,
+            max_lines: MAX_LINES,
         });
         self.chats.len() - 1
     }
@@ -625,7 +655,7 @@ impl Model {
         self.next_line += 1;
         line.id = self.next_line;
         let chat = &mut self.chats[i];
-        if chat.lines.len() >= MAX_LINES {
+        if chat.lines.len() >= chat.max_lines {
             chat.lines.pop_front();
         }
         chat.lines.push_back(line.clone());
@@ -1064,7 +1094,7 @@ impl Model {
         line: &mut ChatLine,
         extra: &hejka_xmpp::MessageExtra,
     ) {
-        let reply = (!extra.reply_to.is_empty()).then(|| self.quote(account, jid, &extra.reply_to));
+        let reply = self.reply_quote(account, jid, extra, &line.body);
         if let Some(i) = self.chat_index(account, jid)
             && let Some(l) = self.chats[i]
                 .lines
@@ -1119,17 +1149,32 @@ impl Model {
         })
     }
 
-    /// Cytat wiadomości o identyfikatorze `mid` (pusty tekst – nie ma jej w rozmowie).
-    pub fn quote(&self, account: AccountId, jid: &str, mid: &str) -> Quote {
-        let Some(chat) = self.chat_index(account, jid).map(|i| &self.chats[i]) else {
-            return Quote::default();
-        };
+    /// Cytat w nowym wierszu z treścią `body`; bez wiadomości w rozmowie – dane nadawcy odpowiedzi
+    /// (okno pyta potem o archiwum: `net::chat_quote`).
+    fn reply_quote(
+        &self,
+        account: AccountId,
+        jid: &str,
+        extra: &hejka_xmpp::MessageExtra,
+        body: &str,
+    ) -> Option<Quote> {
+        (!extra.reply_to.is_empty()).then(|| {
+            self.quote(account, jid, &extra.reply_to)
+                .unwrap_or_else(|| Quote::unknown(&extra.reply_to, &extra.reply_text, body))
+        })
+    }
+
+    /// Cytat wiadomości o identyfikatorze `mid`, jeśli jest w wierszach rozmowy.
+    pub fn quote(&self, account: AccountId, jid: &str, mid: &str) -> Option<Quote> {
+        let chat = &self.chats[self.chat_index(account, jid)?];
         chat.lines
             .iter()
             .rev()
             .find(|l| !l.system && l.ids.mid == mid)
             .map(|l| Quote {
+                mid: mid.to_owned(),
                 line: l.id,
+                known: true,
                 incoming: l.incoming,
                 who: if chat.room.is_some() {
                     l.resource.clone()
@@ -1141,7 +1186,13 @@ impl Model {
                     .take(QUOTE_LEN)
                     .collect(),
             })
-            .unwrap_or_default()
+    }
+
+    /// Miejsce na wiersze do cytowanej wiadomości: karta trzyma ich do [`MAX_JUMP_LINES`].
+    pub fn widen(&mut self, account: AccountId, jid: &str) {
+        if let Some(i) = self.chat_index(account, jid) {
+            self.chats[i].max_lines = MAX_JUMP_LINES;
+        }
     }
 
     /// Wiersz rozmowy (kopia).
@@ -1379,7 +1430,7 @@ impl Model {
             ..Default::default()
         };
         let chat = &mut self.chats[i];
-        if chat.lines.len() >= MAX_LINES {
+        if chat.lines.len() >= chat.max_lines {
             chat.lines.pop_front();
         }
         chat.lines.push_back(line.clone());
@@ -1493,7 +1544,9 @@ impl Model {
         let Some(i) = self.chat_index(account, jid) else {
             return 0;
         };
-        let room = MAX_LINES.saturating_sub(self.chats[i].lines.len());
+        let room = self.chats[i]
+            .max_lines
+            .saturating_sub(self.chats[i].lines.len());
         let skip = lines.len().saturating_sub(room);
         let mut added = 0;
         for l in lines.into_iter().skip(skip).rev() {
@@ -1560,7 +1613,8 @@ impl Model {
     /// Wolne miejsce na starsze wiersze w zakładce (do [`MAX_LINES`]).
     pub fn history_room(&self, account: AccountId, jid: &str) -> usize {
         self.chat_index(account, jid)
-            .map_or(0, |i| MAX_LINES.saturating_sub(self.chats[i].lines.len()))
+            .map(|i| &self.chats[i])
+            .map_or(0, |c| c.max_lines.saturating_sub(c.lines.len()))
     }
 
     /// Strona historii z sieci (od najstarszej) nad wierszami zakładki, bez wiadomości już
@@ -1604,7 +1658,7 @@ impl Model {
             .filter(|l| !shown.iter().any(|s| same(l, s)))
             .flat_map(page_lines)
             .collect();
-        let room = MAX_LINES.saturating_sub(shown.len());
+        let room = self.chats[i].max_lines.saturating_sub(shown.len());
         let skip = fresh.len().saturating_sub(room);
         let added = fresh.len() - skip;
         for mut l in fresh.into_iter().skip(skip).rev() {
@@ -2333,6 +2387,8 @@ impl Model {
                     return ui;
                 };
                 let own = self.chats[i].room.as_ref().map(|r| r.nick.as_str()) == Some(&nick);
+                // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) – cytat z autorem.
+                let reply = self.reply_quote(account, &room, &extra, &body);
                 let mut media = extra.media.into_iter();
                 let body = line_body(body, &mut media);
                 // Zaległy obrazek bez treści – tylko do obejrzenia, bez otwierania okna.
@@ -2340,9 +2396,6 @@ impl Model {
                 let silent = extra.silent || old_file;
                 // Z czasu przerwy w połączeniu: nowa mimo czasu z serwera, ale bez serii dźwięków.
                 let fresh = time.is_none() || extra.missed;
-                // Odpowiedź w konferencji sieci wtyczki (od 0.9.14) – cytat z autorem.
-                let reply = (!extra.reply_to.is_empty())
-                    .then(|| self.quote(account, &room, &extra.reply_to));
                 let line = self.append(
                     i,
                     ChatLine {
@@ -3357,6 +3410,75 @@ mod tests {
             3,
         );
         assert!(m.roster.members(STRANGERS).is_empty());
+    }
+
+    #[test]
+    fn quote_of_a_message_outside_the_window() {
+        let mut m = Model::default();
+        let reply = |id: &str, body: &str, text: &str| Event::Message {
+            from: "ola@x".into(),
+            resource: String::new(),
+            body: body.into(),
+            truncated: false,
+            sent: None,
+            ids: hejka_xmpp::MessageIds {
+                sid: String::new(),
+                mid: id.into(),
+            },
+            extra: hejka_xmpp::MessageExtra {
+                reply_to: "dawna".into(),
+                reply_text: text.into(),
+                ..Default::default()
+            },
+        };
+        m.apply(A, reply("a", "tak", "Kiedy?"), 10);
+        m.apply(A, reply("b", "↪ Ewa: Kto idzie?\nja", ""), 11);
+        m.apply(A, reply("c", "nie", ""), 12);
+        let quotes: Vec<Quote> = m.chats[0]
+            .lines
+            .iter()
+            .filter_map(|l| l.reply.clone())
+            .collect();
+        let texts: Vec<&str> = quotes.iter().map(|q| q.text.as_str()).collect();
+        assert_eq!(texts, ["Kiedy?", "Ewa: Kto idzie?", ""]);
+        assert!(
+            quotes
+                .iter()
+                .all(|q| !q.known && q.line == 0 && q.mid == "dawna")
+        );
+        // Po dołożeniu starszych wierszy cytowana wiadomość jest w rozmowie.
+        assert!(m.quote(A, "ola@x", "dawna").is_none());
+        let old = OldLine {
+            time: 1,
+            incoming: true,
+            body: "Kiedy?".into(),
+            ids: hejka_xmpp::MessageIds {
+                sid: String::new(),
+                mid: "dawna".into(),
+            },
+            ..Default::default()
+        };
+        assert_eq!(m.prepend_history(A, "ola@x", vec![old]), 1);
+        let q = m.quote(A, "ola@x", "dawna").unwrap();
+        assert!(q.known && q.incoming && q.line == m.chats[0].lines[0].id);
+    }
+
+    #[test]
+    fn jump_to_a_quote_widens_only_its_chat() {
+        let mut m = Model::default();
+        for i in 0..MAX_LINES {
+            for jid in ["ola@x", "ewa@x"] {
+                m.push_line(A, jid, true, format!("{i}"), String::new(), i as i64);
+            }
+        }
+        assert_eq!(m.history_room(A, "ola@x"), 0);
+        m.widen(A, "ola@x");
+        assert_eq!(m.history_room(A, "ola@x"), MAX_JUMP_LINES - MAX_LINES);
+        assert_eq!(m.history_room(A, "ewa@x"), 0);
+        for i in 0..MAX_JUMP_LINES {
+            m.push_line(A, "ola@x", true, format!("{i}"), String::new(), 9000);
+        }
+        assert_eq!(m.chats[0].lines.len(), MAX_JUMP_LINES);
     }
 
     #[test]

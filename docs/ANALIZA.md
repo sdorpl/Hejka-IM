@@ -2256,6 +2256,12 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
 - **Odpowiedź (XEP-0461):** „Odpowiedz” w menu wiadomości – nad polem „Odpowiedź na: …”. Wysyłana z cytatem
   zastępczym (`> …`, XEP-0428) dla programów bez odpowiedzi; przychodząca – cytat bez treści zastępczej nad
   wiadomością, kliknięcie przewija do cytowanej.
+- **Cytat wiadomości spoza okna rozmowy** (2026-12-24, wszystkie sieci): okno pyta program (`chat_quote`) i dostaje
+  początek wiadomości z archiwum, szukanej po identyfikatorze. Gdy archiwum jej nie ma – to, co podał nadawca odpowiedzi
+  (cytat zastępczy XMPP albo wiersz `↪ kto: …` wtyczki), bez autora, bo program tego nie sprawdził. Kliknięcie
+  dokłada strony archiwum albo historii sieci i przewija do wiadomości z krótkim wyróżnieniem (`.quoted`). Karta trzyma
+  wtedy do 1500 wierszy zamiast 500, do zamknięcia. Wiadomości nieznanej archiwum szuka najwyżej 10 stron historii sieci;
+  nieosiągalna – komunikat.
 - **Reakcje (XEP-0444):** „Reakcja ▸” w menu (👍 ❤️ 😂 😮 😢 🙏) albo kliknięcie istniejącej pod wiadomością; ta sama
   drugi raz – wycofana. Reakcje nie trafiają do archiwum. Z sieci: do 20 na wiadomość, krótkie, bez znaków
   sterujących.

@@ -546,17 +546,18 @@ takiej wiadomości), `.history` (wiadomość z historii), `.delivered` (wiadomo�
 rozmówca (XEP-0184)), `.displayed` (wiadomość wysłana, którą rozmówca przeczytał (XEP-0333; gdy włączone)), `.edited`
 (wiadomość poprawiona przez nadawcę (XEP-0308; gdy włączone)), `.retracted` (wiadomość wycofana przez nadawcę
 (XEP-0424; zamiast treści span.msg-retracted)), `.msg-quote` (cytat wiadomości, na którą odpowiada wiadomość
-(XEP-0461) – na początku miejsca text), `.msg-reactions` (reakcje pod treścią (XEP-0444; przyciski, własne – klasa
-mine; „☺+” – klasa react-add, w każdej wiadomości, na którą można zareagować; bez reakcji pojemnik ma klasę add-only)
-– na końcu miejsca text), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy (na
-<html>)), `[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting),
-`[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) –
-arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Archiwum)), `[data-hk-plugin]` (okno widoku wtyczki:
-identyfikator dodatku (skórka celuje w nie sekcją „plugins”, od 0.9.20)), `[data-hk-view]` (widok wtyczki (razem z
-data-hk-plugin)), `[data-hk-part]` (część z kontraktu okien wtyczki (wtyczka.nazwa)), `[data-hk-state]` (stany z
-kontraktu okien wtyczki (rozdzielone odstępem)), `[data-hk-busy]` (czekanie na wtyczkę (tylko tu animacje bez końca)),
-`[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę skórki (na
-<html>)), `[data-hk-active]` (okno aktywne: true, false (na <html>, przy własnej ramce)), `[data-hk-maximized]` (okno
+(XEP-0461) – na początku miejsca text; kliknięcie przewija do niej), `.quoted` (wiadomość, do której przeszło
+kliknięcie cytatu (przez 2 s)), `.msg-reactions` (reakcje pod treścią (XEP-0444; przyciski, własne – klasa mine; „☺+”
+– klasa react-add, w każdej wiadomości, na którą można zareagować; bez reakcji pojemnik ma klasę add-only) – na końcu
+miejsca text), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)),
+`[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting), `[data-hk-window]`
+(okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie
+działa), `.found` (wiadomość znaleziona (Archiwum)), `[data-hk-plugin]` (okno widoku wtyczki: identyfikator dodatku
+(skórka celuje w nie sekcją „plugins”, od 0.9.20)), `[data-hk-view]` (widok wtyczki (razem z data-hk-plugin)),
+`[data-hk-part]` (część z kontraktu okien wtyczki (wtyczka.nazwa)), `[data-hk-state]` (stany z kontraktu okien wtyczki
+(rozdzielone odstępem)), `[data-hk-busy]` (czekanie na wtyczkę (tylko tu animacje bez końca)), `[data-hk-skeleton]`
+(okno ma szkielet ze skórki (na <html>)), `[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)),
+`[data-hk-active]` (okno aktywne: true, false (na <html>, przy własnej ramce)), `[data-hk-maximized]` (okno
 zmaksymalizowane albo przyklejone do krawędzi ekranu (na <html>, przy własnej ramce)), `[data-hk-transparent]` (ramka
 przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)), `[data-hk-shadow]`
 (okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)),

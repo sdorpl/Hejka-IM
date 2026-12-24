@@ -795,6 +795,40 @@ impl Archive {
         })
     }
 
+    /// Najnowsza wiadomość o identyfikatorze nadawcy `mid` (cytat wiadomości spoza okna rozmowy).
+    pub fn find_message(
+        &self,
+        account: AccountId,
+        jid: &str,
+        mid: &str,
+    ) -> Result<Option<Entry>, StoreError> {
+        if !valid_id(mid) {
+            return Ok(None);
+        }
+        let Some(mut opened) = self.open(account, &file_key(jid))? else {
+            return Ok(None);
+        };
+        // Identyfikator tak, jak stoi w pliku (JSON) – bez rozbioru pozostałych wierszy.
+        let quoted = serde_json::to_string(mid).unwrap_or_default();
+        let finder = memchr::memmem::Finder::new(quoted.as_bytes());
+        for i in opened.newest_first(|_| true) {
+            let raw = opened.raw(i)?;
+            if finder.find(&raw).is_none() {
+                continue;
+            }
+            let found = raw
+                .split(|b| *b == b'\n')
+                .filter(|l| finder.find(l).is_some())
+                .filter_map(parse)
+                .filter(|e| e.mid == mid)
+                .max_by_key(|e| e.time);
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+        Ok(None)
+    }
+
     /// Identyfikatory wiadomości zapisanych w rozmowie.
     pub fn known_ids(&self, account: AccountId, jid: &str) -> Result<KnownIds, StoreError> {
         let mut known = KnownIds::default();
@@ -1462,6 +1496,24 @@ mod tests {
         );
         // Pusta lista – pusta rozmowa.
         assert_eq!(last_conversation(&[]).len(), 0);
+    }
+
+    #[test]
+    fn message_is_found_by_sender_id() {
+        let dir = test_dir("archive-find-message");
+        let ar = Archive::new(dir.join("archive"));
+        for i in 0..2000 {
+            let (mid, body) = (format!("m{i}"), format!("treść {i} \"m7\""));
+            let mut m = msg(Kind::Chat, true, "", &body, i);
+            m.mid = &mid;
+            ar.append(A, "ola@x", m).unwrap();
+        }
+        let find = |jid: &str, mid: &str| ar.find_message(A, jid, mid).unwrap().map(|e| e.time);
+        assert_eq!(find("ola@x", "m7"), Some(7));
+        assert_eq!(find("ola@x", "m1999"), Some(1999));
+        assert_eq!(find("ola@x", "m2000"), None);
+        assert_eq!(find("ola@x", ""), None);
+        assert_eq!(find("ewa@x", "m7"), None);
     }
 
     #[test]

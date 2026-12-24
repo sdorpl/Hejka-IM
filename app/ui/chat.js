@@ -212,22 +212,6 @@ const chatOpt = (name, c) => {
 /** Treść bez wiersza cytatu od wtyczki (`↪ kto: początek`) – gdy cytat rysuje program. */
 const withoutQuote = (body) => body.replace(/^↪ [^\n]*(?:\n|$)/, "");
 
-/** Cytat wiadomości, na którą odpowiada wiersz (kliknięcie przewija do niej). */
-function quoteNode(c, line) {
-  const q = line.reply;
-  if (!q) return null;
-  // Pokój – autor cytowanej wiadomości (pseudonim), rozmowa – nazwa rozmówcy.
-  const who = !q.incoming ? tr("Ja") : c.room ? (q.who || tr("uczestnik")) : c.name;
-  const text = Hejka.emojiText(withoutQuote(q.text)) || tr("wiadomość spoza okna rozmowy");
-  return h("div", {
-    class: "msg-quote", title: `${who}: ${text}`,
-    onclick: () => {
-      const el = q.line && $(`#messages [data-line="${q.line}"]`);
-      if (el) el.scrollIntoView({ block: "center" });
-    },
-  }, `${who}: ${text}`);
-}
-
 /** Reakcje pod wiadomością: rozmówcy i własne (własne – zaznaczone; kliknięcie wycofuje). „☺+” stoi w każdym dymku,
  *  na który można zareagować; bez reakcji – na końcu treści (klasa `add-only`), żeby nie dokładać wiersza. */
 function reactionsNode(c, line) {
@@ -402,9 +386,10 @@ function showOlder() {
   if (box.scrollTop > 0) box.scrollTop += box.scrollHeight - before;
 }
 
-async function loadOlder(c, again) {
+/** `quiet` – bez rysowania wierszy (przejście do cytatu wczytuje kilka stron i rysuje raz); wynik – liczba dołożonych. */
+async function loadOlder(c, again, quiet) {
   const k = key(c);
-  if ((older.has(k) && !again) || older.get(k)?.state === "loading") return;
+  if ((older.has(k) && !again) || older.get(k)?.state === "loading") return 0;
   if (again) netDone.delete(k);
   older.set(k, { state: "loading" });
   showOlder();
@@ -426,16 +411,17 @@ async function loadOlder(c, again) {
   } catch (e) {
     next = { state: "error", text: String(e) };
   }
-  if (added) view.chats = await invoke("chat_list").catch(() => view.chats);
+  if (added && !quiet) view.chats = await invoke("chat_list").catch(() => view.chats);
   if (next) older.set(k, next);
   else older.delete(k);
-  if (key(current() || {}) !== k) return;
+  if (quiet || key(current() || {}) !== k) return added;
   // Wiersze czytane przed wczytaniem zostają na swoim miejscu na ekranie.
   const box = $("#messages");
   const fromEnd = box.scrollHeight - box.scrollTop;
   renderMessages();
   stickToEnd = false;
   box.scrollTop = box.scrollHeight - fromEnd;
+  return added;
 }
 /** Kanał sieci otwarty bez wierszy (nic nowego od ostatniego razu): ostatnia strona historii od razu, bez ciągnięcia
  *  w dół. Chwila zwłoki – wiadomości z samego wejścia do kanału mają pierwszeństwo; raz na otwarcie karty. */
@@ -2857,7 +2843,9 @@ function appendLine(c, line) {
   if (c.lines.some((l) => l.id === line.id)) return;
   const prev = c.lines[c.lines.length - 1];
   c.lines.push(line);
-  if (c.lines.length > 500) c.lines.shift();
+  // Limit karty z programu – większy po przejściu do dawnej cytowanej wiadomości.
+  const most = c.max_lines || 500;
+  if (c.lines.length > most) c.lines.shift();
   if (key(c) === view.active) {
     const box = $("#messages");
     // Plik i jego odnośnik (para – `mediaPairs`): cały widok od nowa, żeby powstał jeden dymek.
@@ -2874,7 +2862,7 @@ function appendLine(c, line) {
     if (day) box.append(day);
     box.append(lineNode(c, line, prev));
     if (sending) box.append(sending); // dymki wysyłanych plików zostają na końcu
-    while (box.children.length > 500) box.firstElementChild.remove();
+    while (box.children.length > most) box.firstElementChild.remove();
     // Własna wiadomość zawsze przewija na dół; przychodząca – tylko gdy widok był przy dole.
     if (!line.incoming) stickToEnd = true;
     if (stickToEnd) scrollToEnd();

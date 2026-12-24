@@ -29,6 +29,7 @@ uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwa
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
 zasoby|Kontakt z dwoma zasobami: menu zasobów po dwukliku, podmenu „Wiadomość”, rozmowa z zasobem
 wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
+cytat|Cytat wiadomości spoza okna rozmowy: treść z archiwum, kliknięcie przewija do niej
 przypiete|Grupa „Przypięte” na liście kontaktów: liczniki, otwarcie kliknięciem, kolejność, zwinięcie, odpięcie; telefon
 powiadomienia|Nieprzeczytane po ponownym uruchomieniu, kreska „Nowe wiadomości”, ostatnio zamknięte, widok „Powiadomienia”
 profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
@@ -860,6 +861,47 @@ sleep 1
 grep -q '"retracted":true' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wycofanie nie trafiło do archiwum"
 shot 49-wycofana
 wait "$peer_pid" 2>/dev/null || true
+}
+
+# Cytat wiadomości spoza okna rozmowy: treść z archiwum, kliknięcie dokłada strony i przewija do niej
+sc_cytat() {
+echo "Cytat wiadomości spoza okna rozmowy"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I - "$HEJKA_DATA_DIR" <<'PY'
+import json, os, sys, time
+d, now = sys.argv[1], int(time.time())
+p = f"{d}/settings.json"
+s = json.load(open(p))
+s.setdefault("chat", {}).update(replies=True)
+json.dump(s, open(p, "w"))
+os.makedirs(f"{d}/archive/1", exist_ok=True)
+with open(f"{d}/archive/1/ola@hejka.test.jsonl", "w") as f:
+    for i in range(1, 701):
+        f.write(json.dumps({"id": i, "time": now - 90000 + 60 * i, "incoming": i % 3 == 0, "mid": f"stara-{i}",
+                            "body": f"Dawna wiadomość {i}"}, ensure_ascii=False) + "\n")
+PY
+start_app
+sleep 2
+M="<message to='jan@hejka.test' type='chat'"
+R="<reply xmlns='urn:xmpp:reply:0'"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --stay 30 \
+    --stanza 3 "$M id='c1'><body>Odpowiedz bez archiwum</body>$R id='nieznana'/></message>" \
+    --stanza 4 "$M id='c2'><body>Odpowiedz na dawna</body>$R id='stara-60'/></message>" \
+    >"$out/peer-cytat.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 5
+shot 48c-cytat-spoza-okna
+click 200 260                    # fokus okna – pierwszy klik potrafi przepaść przy rysowaniu rozmowy od nowa
+click 100 70                     # cytat, którego nie ma skąd wziąć – komunikat
+sleep 1
+shot 48d-cytat-nieznany
+click 437 14                     # komunikat zamknięty
+click 100 152                    # cytat ostatniej wiadomości
+sleep 1.2
+shot 48e-cytat-przewiniety
+stop_peer
 }
 
 # Przypięte rozmowy (etap 12e): kontakt z nieprzeczytaną, pokój z nową wiadomością i wpis konta, którego nie ma
