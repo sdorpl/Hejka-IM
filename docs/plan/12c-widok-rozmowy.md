@@ -146,7 +146,9 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   przeciągnięciem – działają na wiadomości, do której należy (`messageOf` w `chat.js`).
 - ✅ Przeczytanie w innym kliencie sieci zdejmuje też znak „nowe” bez licznika i powiadomienie telefonu, a przeczytanie
   z listy ostatnich – powiadomienie telefonu.
-- ☐ Sprawdzenie na telefonie i na prawdziwym koncie.
+- ✅ Sprawdzone na telefonie (OnePlus 6T, kopia testowa z siecią testową): przejście z cytatu, reakcja z obrazka, odczyt
+  w innym kliencie.
+- ☐ Sprawdzenie na prawdziwym koncie Discorda.
 
 ## Ankieta, „pisze…” w pokoju i forum (od 0.9.26, 2026-12-24)
 
