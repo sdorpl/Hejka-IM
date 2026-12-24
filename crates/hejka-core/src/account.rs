@@ -335,6 +335,54 @@ impl fmt::Debug for Secret {
     }
 }
 
+/// Zapamiętane logowanie konta XMPP (XEP-0484, FAST): stały identyfikator tego programu na serwerze
+/// i jednorazowo wydany token zastępujący hasło przy następnych połączeniach. Token działa tylko
+/// z mechanizmem, dla którego serwer go wydał.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedLogin {
+    /// Adres konta bez zasobu – po zmianie adresu zapis jest nieważny.
+    pub jid: String,
+    /// Losowy UUID wysyłany serwerowi (XEP-0388, `user-agent`).
+    pub client_id: String,
+    /// Mechanizm tokenu, np. `HT-SHA-256-EXPR`; pusty – nie ma tokenu.
+    #[serde(default)]
+    pub mechanism: String,
+    #[serde(default)]
+    pub token: Secret,
+    /// Ważność tokenu (sekundy od 1970).
+    #[serde(default)]
+    pub expiry: i64,
+}
+
+impl SavedLogin {
+    /// Czy zapis (z pliku) mieści się w granicach.
+    pub fn is_valid(&self) -> bool {
+        let short = |s: &str, max: usize| {
+            s.len() <= max && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        };
+        !self.jid.is_empty()
+            && self.jid.len() <= 3071
+            && self.client_id.len() == 36
+            && short(&self.client_id, 36)
+            && short(&self.mechanism, 64)
+            && self.token.0.len() <= MAX_PASSWORD
+            && !self.token.0.contains('\0')
+            && self.token.is_empty() == self.mechanism.is_empty()
+    }
+
+    /// Token ważny w chwili `now` (sekundy od 1970) z mechanizmem.
+    pub fn token(&self, now: i64) -> Option<(&str, &Secret)> {
+        (!self.token.is_empty() && self.expiry > now).then_some((&*self.mechanism, &self.token))
+    }
+
+    /// Usuwa token (identyfikator programu zostaje).
+    pub fn forget_token(&mut self) {
+        self.mechanism.clear();
+        self.token = Secret::default();
+        self.expiry = 0;
+    }
+}
+
 /// Hasła kont (`secrets.json`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Secrets {
@@ -349,6 +397,9 @@ pub struct Secrets {
     /// Sekret dostawcy zapasowego TURN (`media.fallback_provider`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     turn: Option<Secret>,
+    /// Zapamiętane logowania kont XMPP (XEP-0484).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    logins: BTreeMap<AccountId, SavedLogin>,
 }
 
 impl Secrets {
@@ -356,8 +407,29 @@ impl Secrets {
         self.passwords.get(&id).filter(|s| !s.is_empty())
     }
 
-    /// Ustawia hasło; puste hasło usuwa wpis (konto bez zapamiętanego hasła).
+    /// Zapamiętane logowanie konta o adresie `jid`.
+    pub fn login(&self, id: AccountId, jid: &str) -> Option<&SavedLogin> {
+        self.logins
+            .get(&id)
+            .filter(|l| l.jid.eq_ignore_ascii_case(jid))
+    }
+
+    /// Zapamiętuje logowanie. Token zastępuje hasło, więc tylko dla konta z zapamiętanym hasłem;
+    /// zwraca, czy zapisano.
+    pub fn set_login(&mut self, id: AccountId, login: SavedLogin) -> bool {
+        let ok = self.password(id).is_some() && login.is_valid();
+        if ok {
+            self.logins.insert(id, login);
+        }
+        ok
+    }
+
+    /// Ustawia hasło; puste hasło usuwa wpis (konto bez zapamiętanego hasła). Inne hasło unieważnia
+    /// zapamiętane logowanie.
     pub fn set_password(&mut self, id: AccountId, secret: Secret) {
+        if self.passwords.get(&id) != Some(&secret) {
+            self.logins.remove(&id);
+        }
         if secret.is_empty() {
             self.passwords.remove(&id);
         } else {
@@ -407,6 +479,9 @@ impl Secrets {
         self.passwords.retain(|id, s| {
             list.get(*id).is_some() && s.0.len() <= MAX_PASSWORD && !s.0.contains('\0')
         });
+        let passwords = &self.passwords;
+        self.logins
+            .retain(|id, l| passwords.contains_key(id) && l.is_valid());
         if self
             .proxy
             .as_ref()
@@ -564,6 +639,48 @@ mod tests {
         assert!(!format!("{secrets:?}").contains("tajne"));
         assert!(Secret::new("a\0b".into()).is_err());
         assert!(Secret::new("x".repeat(MAX_PASSWORD + 1)).is_err());
+    }
+
+    #[test]
+    fn saved_login_follows_the_password() {
+        let mut list = AccountList::default();
+        let id = list.add(&draft("jan@example.org")).unwrap();
+        let login = SavedLogin {
+            jid: "jan@example.org".into(),
+            client_id: "d4565fa7-4d72-4749-b3d3-740edbf87770".into(),
+            mechanism: "HT-SHA-256-EXPR".into(),
+            token: Secret::new("sekretny-token".into()).unwrap(),
+            expiry: 1000,
+        };
+        assert!(!format!("{login:?}").contains("sekretny"));
+        assert!(login.token(999).is_some() && login.token(1000).is_none());
+        let mut s = Secrets::default();
+        assert!(!s.set_login(id, login.clone()), "bez hasła nie zapisujemy");
+        let pw = |p: &str| Secret::new(p.into()).unwrap();
+        s.set_password(id, pw("a"));
+        assert!(s.set_login(id, login.clone()));
+        s.set_password(id, pw("a"));
+        assert_eq!(s.login(id, "Jan@example.org"), Some(&login));
+        assert_eq!(s.login(id, "ola@example.org"), None);
+        // Zapis i odczyt; wartości spoza granic odpadają.
+        let json = serde_json::to_string(&s).unwrap();
+        let mut back: Secrets = serde_json::from_str(&json).unwrap();
+        back.retain_accounts(&list);
+        assert_eq!(back, s);
+        let bad: String = json.replace("HT-SHA-256-EXPR", "HT <x/>");
+        let mut back: Secrets = serde_json::from_str(&bad).unwrap();
+        back.retain_accounts(&list);
+        assert_eq!(back.login(id, "jan@example.org"), None);
+        s.set_password(id, pw("b"));
+        assert_eq!(s.login(id, "jan@example.org"), None);
+        // Token bez mechanizmu i zły identyfikator.
+        let mut l = login.clone();
+        l.mechanism.clear();
+        assert!(!l.is_valid());
+        l.forget_token();
+        assert!(l.is_valid());
+        l.client_id = "x".into();
+        assert!(!l.is_valid());
     }
 
     #[test]

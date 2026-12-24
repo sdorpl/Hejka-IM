@@ -100,7 +100,7 @@ impl Session {
     }
 
     /// Pozycja strony: `from` albo `sent: true`, `body`, `time`, `id`; w konferencji `nick`; od
-    /// 0.9.24 `media` – pliki pobierane dopiero, gdy okno je pokaże.
+    /// 0.9.24 `media` – pliki pobierane dopiero, gdy okno je pokaże; od 0.9.26 `reply_to`.
     fn history_line(&mut self, room: Option<&str>, v: &Value) -> Result<HistoryLine, String> {
         let incoming = v.get("sent").and_then(Value::as_bool) != Some(true);
         let nick = match room {
@@ -113,10 +113,11 @@ impl Session {
         };
         let body = v.get("body").and_then(Value::as_str).ok_or("brak „body”")?;
         let (body, _) = clean_message(body);
-        let body = hejka_core::media::plain_media_mark(&body).into_owned();
+        let body = super::stickers::defuse(hejka_core::media::plain_media_mark(&body));
         // Obrazki jak w `message`; wpisany przez rozmówcę znacznik obrazka staje się tekstem.
         let clean = body;
         let body = self.with_images(v, &super::emoji::listed(v, &clean)?)?;
+        let body = self.with_stickers(v, body)?;
         let has_media = v.get("media").is_some_and(|m| !m.is_null());
         if body.trim().is_empty() && !has_media {
             return Err("pusta wiadomość".into());
@@ -160,6 +161,10 @@ impl Session {
             media,
             their_reactions,
             my_reactions,
+            reply: self.history_reply(v, room.is_some()),
+            // Zła ankieta nie gubi wiadomości – zostaje jej treść.
+            encrypted: v.get("encrypted").and_then(Value::as_bool) == Some(true),
+            poll: super::changes::message_poll(&self.cfg.plugin, v),
             ..Default::default()
         })
     }

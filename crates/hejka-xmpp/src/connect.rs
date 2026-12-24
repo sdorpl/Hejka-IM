@@ -14,15 +14,17 @@ use futures::future::BoxFuture;
 use sasl::common::Credentials;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 
 use tokio_xmpp::connect::{DnsConfig, ServerConnector};
 use tokio_xmpp::error::Error as XError;
-use tokio_xmpp::jid::{BareJid, Jid};
+use tokio_xmpp::jid::{BareJid, FullJid, Jid};
 use tokio_xmpp::parsers::ns;
-use tokio_xmpp::stanzastream::{Connection, StanzaStream};
+use tokio_xmpp::parsers::sm;
+use tokio_xmpp::stanzastream::{Connection, Reconnector, StanzaStream};
 use tokio_xmpp::xmlstream::{StreamHeader, Timeouts};
 
+use crate::sasl2_login::{self, Attempt, Store};
 use crate::tap::TapShared;
 use crate::transport::{CertInfo, PlainServerConnector, TlsServerConnector};
 use crate::{Config, ConfigError, Security, Server};
@@ -53,6 +55,8 @@ pub(crate) enum Status {
     /// Serwer zakończył połączenie, bo inne połączenie konta użyło tego samego zasobu; tekst
     /// serwera z błędu (może być pusty).
     Conflict(String),
+    /// Zmienione zapamiętane logowanie (XEP-0484).
+    Login(Box<hejka_core::account::SavedLogin>),
 }
 
 /// Strumień połączenia i kanał stanu prób.
@@ -86,9 +90,14 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
         response_timeout: KEEPALIVE_ANSWER.min(keepalive),
     };
     let tap = Arc::new(TapShared::default());
-    let password = cfg.password.expose().to_owned();
     let (tx, rx) = mpsc::unbounded_channel();
-    let jid = Jid::from(full);
+    let store = Arc::new(Store::new(
+        &bare,
+        cfg.password.clone(),
+        cfg.login.clone(),
+        tx.clone(),
+    ));
+    let jid = full;
     let untrusted: Arc<Mutex<Option<CertInfo>>> = Arc::default();
     let tls = |direct: bool| tls_connector(cfg, direct, &untrusted, &tap);
     let stream = match cfg.security {
@@ -96,8 +105,8 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
             reconnector(
                 tls(false),
                 jid,
-                password,
                 timeouts,
+                store,
                 tx,
                 untrusted.clone(),
                 tap.clone(),
@@ -108,8 +117,8 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
             reconnector(
                 tls(true),
                 jid,
-                password,
                 timeouts,
+                store,
                 tx,
                 untrusted.clone(),
                 tap.clone(),
@@ -120,15 +129,7 @@ pub(crate) fn stanza_stream(cfg: &Config) -> Result<Link, ConfigError> {
         Security::PlainLocal => {
             let c = plain_connector(cfg, &tap);
             StanzaStream::new(
-                reconnector(
-                    c,
-                    jid,
-                    password,
-                    timeouts,
-                    tx,
-                    untrusted.clone(),
-                    tap.clone(),
-                ),
+                reconnector(c, jid, timeouts, store, tx, untrusted.clone(), tap.clone()),
                 QUEUE_DEPTH,
             )
         }
@@ -266,22 +267,20 @@ pub(crate) async fn open_unauthenticated(
     }
 }
 
-type Reconnector = Box<dyn FnMut(Option<String>, oneshot::Sender<Connection>) + Send + 'static>;
-
 fn reconnector<C: ServerConnector>(
     connector: C,
-    jid: Jid,
-    password: String,
+    jid: FullJid,
     timeouts: Timeouts,
+    store: Arc<Store>,
     status: mpsc::UnboundedSender<Status>,
     untrusted: Arc<Mutex<Option<CertInfo>>>,
     tap: Arc<TapShared>,
 ) -> Reconnector {
-    Box::new(move |_location, slot| {
-        let (connector, jid, password, status, untrusted) = (
+    Box::new(move |_location, resume, slot| {
+        let (connector, jid, store, status, untrusted) = (
             connector.clone(),
             jid.clone(),
-            password.clone(),
+            store.clone(),
             status.clone(),
             untrusted.clone(),
         );
@@ -300,8 +299,9 @@ fn reconnector<C: ServerConnector>(
                 let attempt = guarded(login(
                     connector.clone(),
                     jid.clone(),
-                    password.clone(),
                     timeouts,
+                    store.clone(),
+                    resume.clone(),
                 ));
                 let reason = match tokio::time::timeout(ATTEMPT_TIMEOUT, attempt).await {
                     Err(_) => tr!("Serwer nie odpowiedział w wyznaczonym czasie"),
@@ -354,28 +354,48 @@ async fn guarded<T>(attempt: BoxFuture<'static, T>) -> Result<T, String> {
         })
 }
 
-/// Połączenie, TLS i logowanie SASL – bez wiązania zasobu (robi je `StanzaStream`).
-/// Odpowiednik prywatnego `client_auth` z `tokio-xmpp`.
+/// Połączenie, TLS i logowanie: SASL2 (zob. [`sasl2_login`]), gdy serwer je ma, inaczej zwykły SASL
+/// bez wiązania zasobu (robi je `StanzaStream`).
 fn login<C: ServerConnector>(
     connector: C,
-    jid: Jid,
-    password: String,
+    jid: FullJid,
     timeouts: Timeouts,
+    store: Arc<Store>,
+    resume: Option<sm::Resume>,
 ) -> BoxFuture<'static, Result<Connection, XError>> {
     Box::pin(async move {
+        let full = jid;
+        let jid = Jid::from(full.clone());
         let username = jid
             .node()
             .map(|n| n.as_str().to_owned())
             .unwrap_or_default();
         let (stream, binding) = connector.connect(&jid, ns::JABBER_CLIENT, timeouts).await?;
-        let (features, stream) = stream.recv_features().await?;
+        let (features, mut stream) = stream.recv_features().await?;
+        let have_exporter = matches!(binding, sasl::common::ChannelBinding::TlsExporter(_));
+        if !store.take_classic() && sasl2_login::usable(&features, have_exporter) {
+            let attempt = Attempt {
+                jid: &full,
+                cb: binding,
+                resume: resume.as_ref(),
+                store: &store,
+            };
+            let (features, established) =
+                sasl2_login::authenticate(&mut stream, &features, attempt).await?;
+            return Ok(Connection {
+                stream: stream.box_stream(),
+                features,
+                identity: jid,
+                established,
+            });
+        }
         let stream = crate::sasl_login::authenticate(
             stream,
             &features.sasl_mechanisms,
             features.sasl_cb.as_ref(),
             Credentials::default()
                 .with_username(username)
-                .with_password(password),
+                .with_password(store.password()),
             binding,
         )
         .await?;
@@ -390,6 +410,7 @@ fn login<C: ServerConnector>(
             stream: stream.box_stream(),
             features,
             identity: jid,
+            established: None,
         })
     })
 }

@@ -172,8 +172,9 @@ function lineNode(c, line, prev, link, group) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, goneText(line))]
     : group ? [galleryNode(group), reactionsNode(c, line)]
+    : line.poll ? [kindNode(line), quoteNode(c, line), pollNode(c, line), failedNode(line), reactionsNode(c, line)]
     : [kindNode(line), quoteNode(c, line), ...(SECRET_URL.test((line.body || "").trim()) && LONE_URL.test(line.body.trim()) ? [] : line.styles ? styledNodes(c, ...quoteless(line), line) : bodyNodes(c, line.reply && line.reply.text ? withoutQuote(line.body) : line.body, link, line)),
-      attachmentNode(c, line), reactionsNode(c, line)];
+      attachmentNode(c, line), failedNode(line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
     data: { line: String(line.id) },
@@ -188,7 +189,8 @@ function lineNode(c, line, prev, link, group) {
     },
     cls: `msg ${dir}${line.kind ? ` kind-${line.kind}` : ""}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
       + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`
-      + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}`,
+      + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}${typeof line.failed === "string" ? " failed" : ""}`
+      + `${!line.retracted && !line.reply && HejkaStickers.only(line.body) ? " sticker-only" : ""}`,
   });
   return el;
 }
@@ -212,27 +214,26 @@ const chatOpt = (name, c) => {
 /** Treść bez wiersza cytatu od wtyczki (`↪ kto: początek`) – gdy cytat rysuje program. */
 const withoutQuote = (body) => body.replace(/^↪ [^\n]*(?:\n|$)/, "");
 
-/** Cytat wiadomości, na którą odpowiada wiersz (kliknięcie przewija do niej). */
-function quoteNode(c, line) {
-  const q = line.reply;
-  if (!q) return null;
-  // Pokój – autor cytowanej wiadomości (pseudonim), rozmowa – nazwa rozmówcy.
-  const who = !q.incoming ? tr("Ja") : c.room ? (q.who || tr("uczestnik")) : c.name;
-  const text = Hejka.emojiText(withoutQuote(q.text)) || tr("wiadomość spoza okna rozmowy");
-  return h("div", {
-    class: "msg-quote", title: `${who}: ${text}`,
-    onclick: () => {
-      const el = q.line && $(`#messages [data-line="${q.line}"]`);
-      if (el) el.scrollIntoView({ block: "center" });
-    },
-  }, `${who}: ${text}`);
+/** Wiadomość, do której należy wiersz: plik wiadomości z treścią albo kilkoma obrazkami jest osobnym wierszem bez
+ *  identyfikatora, tuż pod jej wierszem (`media_line` w rdzeniu) – reakcje, odpowiedź i polecenia dotyczą jej. */
+function messageOf(c, line) {
+  if (line.has_id || line.system || !(line.silent || line.history) || !isMediaMark(line.body)) return line;
+  for (let i = c.lines.findIndex((l) => l.id === line.id) - 1; i >= 0; i -= 1) {
+    const l = c.lines[i];
+    if (l.system || l.time !== line.time || l.incoming !== line.incoming || (l.resource || "") !== (line.resource || "")) break;
+    if (l.has_id) return l;
+    if (!isMediaMark(l.body)) break;
+  }
+  return line;
 }
 
 /** Reakcje pod wiadomością: rozmówcy i własne (własne – zaznaczone; kliknięcie wycofuje). „☺+” stoi w każdym dymku,
  *  na który można zareagować; bez reakcji – na końcu treści (klasa `add-only`), żeby nie dokładać wiersza. */
 function reactionsNode(c, line) {
+  // Plik wiadomości: sam „☺+”; reakcje stoją przy jej treści.
+  const whole = messageOf(c, line);
   const all = [...(line.their_reactions || []), ...(line.my_reactions || [])];
-  const can = reactable(c, line);
+  const can = reactable(c, whole);
   if (!all.length && !can) return null;
   const counts = new Map();
   for (const r of all) counts.set(r, (counts.get(r) || 0) + 1);
@@ -245,7 +246,7 @@ function reactionsNode(c, line) {
   // Szybkie dodanie innej reakcji (wzór: Discord) – okno wyboru. Znak „☺+” jest z arkusza: nie trafia do
   // kopiowanego tekstu ani do wyszukiwania w rozmowie.
   can ? h("button", { type: "button", class: "react-add", title: tr("Dodaj reakcję"), "aria-label": tr("Dodaj reakcję"),
-    onclick: () => pickReaction(c, line) }) : null);
+    onclick: () => pickReaction(c, whole) }) : null);
 }
 
 /** Reakcja do pokazania: emoji sieci wtyczki – obrazek, reszta – tekst. */
@@ -287,7 +288,7 @@ function lastOwn(c) {
 
 const ownLive = (line) => !line.incoming && !line.system && !line.history && !line.retracted;
 /** Poprawić można tylko ostatnią własną wiadomość (XEP-0308; tak samo sprawdza `chat_correct`). */
-const canCorrect = (c, line) => chatOpt("corrections", c) && ownLive(line) && lastOwn(c) === line;
+const canCorrect = (c, line) => chatOpt("corrections", c) && ownLive(line) && !HejkaStickers.has(line.body) && lastOwn(c) === line;
 const canRetract = (c, line) => chatOpt("retraction", c) && ownLive(line);
 
 /** Wycofanie własnej wiadomości; `sure` – bez pytania. */
@@ -311,36 +312,46 @@ async function moderateLine(c, line) {
 function lineMenu(c, line, ev) {
   if (line.system) return;
   ev.preventDefault();
+  const whole = messageOf(c, line);
   // Szybkie reakcje (wzór: Discord): rząd najczęściej używanych emoji nad pozycjami menu (komputer i telefon),
   // na końcu „☺+” – okno wyboru z wyszukiwaniem (także `:nazwa:` własnego emoji serwera sieci wtyczki).
   const reactions = [...frequentReactions(c, 5).map((r) => ({
-    label: reactionLabel(c, r), checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
-  })), { label: "☺+", title: tr("Inna reakcja"), action: () => pickReaction(c, line) }];
-  const other = { label: tr("Inna reakcja…"), action: () => pickReaction(c, line) };
+    label: reactionLabel(c, r), checked: (whole.my_reactions || []).includes(r), action: () => react(c, whole, r),
+  })), { label: "☺+", title: tr("Inna reakcja"), action: () => pickReaction(c, whole) }];
+  const other = { label: tr("Inna reakcja…"), action: () => pickReaction(c, whole) };
   const items = [
-    canReply(c, line) ? { label: tr("Odpowiedz"), icon: "message", quick: true,
-      action: () => startCompose(c, line, "reply") } : undefined,
+    canReply(c, whole) ? { label: tr("Odpowiedz"), icon: "message", quick: true,
+      action: () => startCompose(c, whole, "reply") } : undefined,
     canCorrect(c, line)
       ? { label: tr("Popraw"), icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
-    canRetract(c, line) ? { label: tr("Wycofaj…"), danger: true, action: () => retractLine(c, line) } : undefined,
-    canModerate(c, line) ? { label: tr("Usuń wiadomość…"), danger: true, action: () => moderateLine(c, line) } : undefined,
-    reactable(c, line) ? other : undefined,
+    canRetract(c, whole) ? { label: tr("Wycofaj…"), danger: true, action: () => retractLine(c, whole) } : undefined,
+    canModerate(c, whole) ? { label: tr("Usuń wiadomość…"), danger: true, action: () => moderateLine(c, whole) } : undefined,
+    // Telefon (nowy interfejs): ten sam wybór otwiera „☺+” w rzędzie nad pozycjami arkusza.
+    reactable(c, whole) && !modernUi() ? other : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
     if (items.length) items.push(null);
     items.push({ label: tr("Kopiuj treść"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
       action: () => navigator.clipboard.writeText(Hejka.emojiText(bodyWithLinks(line))).catch(() => {}) });
   }
+  if (!line.retracted) {
+    const stickers = HejkaStickers.split(line.body).filter((p) => typeof p !== "string");
+    // Kilka naklejek w jednej wiadomości: pozycja dotyczy pierwszej.
+    if (stickers.length) {
+      const item = HejkaStickers.favoriteItem(c.account, stickers[0].id, notice);
+      if (item) items.push(item);
+    }
+  }
   // API 3: polecenia wtyczek dla zaznaczonego tekstu wiadomości (bez zaznaczenia – cała treść).
   if (!line.retracted) {
     const sel = String(window.getSelection() || "").trim();
-    items.push(...pluginTextItems(sel || Hejka.emojiText(line.body)), ...pluginMessageItems(c, line));
+    items.push(...pluginTextItems(sel || Hejka.emojiText(line.body)), ...pluginMessageItems(c, whole));
   }
   items.push(null, c.room ? null : loadPreviousItem(c), { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() });
   popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
     head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : tr("Ja"), sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
       desc: line.retracted ? "" : Hejka.emojiText(hiddenBody(line)) || "" },
-    chips: reactable(c, line) ? reactions : null,
+    chips: reactable(c, whole) ? reactions : null,
   });
 }
 
@@ -401,9 +412,10 @@ function showOlder() {
   if (box.scrollTop > 0) box.scrollTop += box.scrollHeight - before;
 }
 
-async function loadOlder(c, again) {
+/** `quiet` – bez rysowania wierszy (przejście do cytatu wczytuje kilka stron i rysuje raz); wynik – liczba dołożonych. */
+async function loadOlder(c, again, quiet) {
   const k = key(c);
-  if ((older.has(k) && !again) || older.get(k)?.state === "loading") return;
+  if ((older.has(k) && !again) || older.get(k)?.state === "loading") return 0;
   if (again) netDone.delete(k);
   older.set(k, { state: "loading" });
   showOlder();
@@ -425,16 +437,17 @@ async function loadOlder(c, again) {
   } catch (e) {
     next = { state: "error", text: String(e) };
   }
-  if (added) view.chats = await invoke("chat_list").catch(() => view.chats);
+  if (added && !quiet) view.chats = await invoke("chat_list").catch(() => view.chats);
   if (next) older.set(k, next);
   else older.delete(k);
-  if (key(current() || {}) !== k) return;
+  if (quiet || key(current() || {}) !== k) return added;
   // Wiersze czytane przed wczytaniem zostają na swoim miejscu na ekranie.
   const box = $("#messages");
   const fromEnd = box.scrollHeight - box.scrollTop;
   renderMessages();
   stickToEnd = false;
   box.scrollTop = box.scrollHeight - fromEnd;
+  return added;
 }
 /** Kanał sieci otwarty bez wierszy (nic nowego od ostatniego razu): ostatnia strona historii od razu, bez ciągnięcia
  *  w dół. Chwila zwłoki – wiadomości z samego wejścia do kanału mają pierwszeństwo; raz na otwarcie karty. */
@@ -495,10 +508,11 @@ const canReply = (c, l) => chatOpt("replies", c) && !l.system && (!l.history || 
 Hejka.touch.swipe($("#messages"), {
   item: "[data-line]",
   through: true,
-  enabled: (el) => { const x = lineOf(el); return Boolean(x && canReply(x.c, x.l)); },
+  enabled: (el) => { const x = lineOf(el); return Boolean(x && canReply(x.c, messageOf(x.c, x.l))); },
   right: { label: tr("Odpowiedz"), icon: "message", run: (el) => {
     const x = lineOf(el);
-    if (x && canReply(x.c, x.l)) startCompose(x.c, x.l, "reply");
+    const l = x && messageOf(x.c, x.l);
+    if (l && canReply(x.c, l)) startCompose(x.c, l, "reply");
   } },
 });
 
@@ -1245,6 +1259,11 @@ function textNodes(c, text, line) {
 /** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki
  *  (obrazki w drodze – kropla; `line` – wiersz, do sprawdzenia, czy nie za stary). */
 function bodyNodes(c, body, link, line) {
+  // Naklejki stoją w osobnych wierszach treści; reszta – jak zwykle.
+  const parts = HejkaStickers.split(body);
+  if (parts.some((p) => typeof p !== "string")) {
+    return parts.flatMap((p) => (typeof p === "string" ? bodyNodes(c, p, link, line) : [HejkaStickers.node(c.account, p)]));
+  }
   // Znacznik nadaje tylko rdzeń (plik w pamięci programu) – bez czekania na listę sieci z wtyczek: wiersz
   // wyrysowany przed jej wczytaniem (start, wtyczka uruchamiana od nowa) zostawał tekstem znacznika.
   const media = body ? MEDIA_MARK.exec(body.trim()) : null;
@@ -2033,10 +2052,11 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) rend
 
 function renderStatus() {
   const c = current();
-  const typing = c && c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
+  const typing = c && c.room ? roomTypingText(c)
+    : c && c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
   $("#typing").textContent = typing || "";
   // Ikona stanu pisania (typing-active, typing-composing…), bez stanu – bez ikony.
-  if (typing) $("#typing").dataset.icon = `typing-${c.typing}`;
+  if (typing) $("#typing").dataset.icon = `typing-${c.room ? "composing" : c.typing}`;
   else delete $("#typing").dataset.icon;
   renderClock();
   // Wzór: „nick - JID - opis”. Na telefonie pasek widoku jest wąski – bez nicku, gdy to sam JID.
@@ -2121,7 +2141,7 @@ function renderHead() {
   if (room) {
     const n = Object.keys(room.occupants).length;
     sub = !room.joined ? tr("Nie jesteś w tym pokoju")
-      : [people(n), plugin ? "" : tr("pseudonim: {nick}", { nick: room.nick })].filter(Boolean).join(" · ");
+      : [people(n), plugin ? "" : tr("pseudonim: {nick}", { nick: room.nick }), roomTypingText(c)].filter(Boolean).join(" · ");
   } else {
     const typing = c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
     sub = [Hejka.stateName(c.availability), c.status ? `„${c.status}”` : "", c.typing === "composing" ? typing : ""]
@@ -2206,7 +2226,7 @@ function moreMenu(c, x, y) {
   const attention = !c.jid.includes("/") && !(view.settings && view.settings.chat.allow_attention === false);
   popup([
     { label: tr("Wizytówka"), icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: bare }).catch(notice) },
-    { label: tr("Archiwum rozmów"), icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice) },
+    { label: tr("Archiwum"), icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice) },
     { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() },
     // Rozmowa prywatna z uczestnikiem pokoju istnieje tylko, dopóki on w nim jest.
     c.jid.includes("/") ? undefined : HejkaPinned.item(pinOf(c)),
@@ -2471,7 +2491,7 @@ function nodeMenu(account, n, ev, sub = "") {
 function spaceMenu(account, kids, sp, ev, pick) {
   ev.preventDefault();
   const channels = [];
-  const walk = (id) => { for (const n of kids.get(id) || []) { if (n.kind === "channel" || n.kind === "thread") channels.push(n); walk(n.id); } };
+  const walk = (id) => { for (const n of kids.get(id) || []) { if (["channel", "forum", "thread"].includes(n.kind)) channels.push(n); walk(n.id); } };
   walk(sp.id);
   const fresh = channels.filter((n) => n.mentions || (n.unread && !n.muted)).sort((a, b) => b.mentions - a.mentions);
   const cats = (kids.get(sp.id) || []).filter((n) => n.kind === "category");
@@ -2517,7 +2537,7 @@ function renderTree(account, tree, mobile, givenRail) {
     : mobile && chatAccounts.length > 1 ? Lit.repeat(chatAccounts, (x) => `konto ${x}`, accountRailItem) : null);
   $("#context").classList.toggle("with-rail", rail !== null);
   Lit.render(rail, $("#context-rail"));
-  const ICON = { channel: "#", thread: "🧵", voice: "🔊" };
+  const ICON = { channel: "#", forum: "💬", thread: "🧵", voice: "🔊" };
   const row = (n) => {
     const active = c && c.account === account && c.jid === nodeRoom(account, n);
     return html`<button type="button" ?disabled=${n.kind === "voice"}
@@ -2660,6 +2680,10 @@ function activate(k) {
   autoFocus();
 }
 
+/** Nowy interfejs telefonu: zamknięta oglądana rozmowa wraca do listy, a nie do innego pokoju otwartego w tle. */
+const leavesView = (c) => !view.chats.length || (key(c) === view.active && HejkaView.inFrame
+  && document.documentElement.classList.contains("touch-modern"));
+
 async function closeTab(c) {
   const active = key(c) === view.active;
   if (active) stopTyping();
@@ -2673,7 +2697,7 @@ async function closeTab(c) {
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
   forgetOlder(c);
-  if (!view.chats.length) return appWindow.close();
+  if (leavesView(c)) return appWindow.close();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();
 }
@@ -2682,7 +2706,8 @@ async function closeTab(c) {
 
 function sendTyping(state) {
   const c = current();
-  if (!c || c.room || view.typingSent === state) return;
+  // Konferencja – tylko sieci wtyczki, która przyjmuje stan pisania.
+  if (!c || (c.room && !c.room.typing) || view.typingSent === state) return;
   view.typingSent = state;
   invoke("chat_typing", { account: c.account, jid: c.jid, typing: state }).catch(() => {});
 }
@@ -2852,7 +2877,9 @@ function appendLine(c, line) {
   if (c.lines.some((l) => l.id === line.id)) return;
   const prev = c.lines[c.lines.length - 1];
   c.lines.push(line);
-  if (c.lines.length > 500) c.lines.shift();
+  // Limit karty z programu – większy po przejściu do dawnej cytowanej wiadomości.
+  const most = c.max_lines || 500;
+  if (c.lines.length > most) c.lines.shift();
   if (key(c) === view.active) {
     const box = $("#messages");
     // Plik i jego odnośnik (para – `mediaPairs`): cały widok od nowa, żeby powstał jeden dymek.
@@ -2869,7 +2896,7 @@ function appendLine(c, line) {
     if (day) box.append(day);
     box.append(lineNode(c, line, prev));
     if (sending) box.append(sending); // dymki wysyłanych plików zostają na końcu
-    while (box.children.length > 500) box.firstElementChild.remove();
+    while (box.children.length > most) box.firstElementChild.remove();
     // Własna wiadomość zawsze przewija na dół; przychodząca – tylko gdy widok był przy dole.
     if (!line.incoming) stickToEnd = true;
     if (stickToEnd) scrollToEnd();
@@ -2978,6 +3005,7 @@ document.addEventListener("keydown", (ev) => {
 // znak na telefonie, kod na komputerze jak wzór).
 
 let pickerSet = 0;
+let pickerTab = "emots"; // ostatnio otwarta zakładka: „emots”, „stickers” albo „gifs”
 async function toggleEmoticonPicker() {
   const old = $("#emots");
   if (old) return old.remove();
@@ -2987,7 +3015,9 @@ async function toggleEmoticonPicker() {
   const c = current();
   const netSets = () => (c && netDomain(c) ? HejkaEmoji.setsOf(c.account, spaceOf[c.account]).filter((s) => s.items.length) : []);
   const count = () => e.sets.length + netSets().length;
-  if (!count()) return notice(tr("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony)."));
+  const stickers = () => (c ? HejkaStickers.setsOf(c.account, spaceOf[c.account]) : []);
+  const gifs = () => Boolean(c && HejkaGifs.of(c.account));
+  if (!count() && !stickers().length && !gifs()) return notice(tr("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony)."));
   const asChar = e.insert === "char" || (e.insert !== "code" && document.documentElement.classList.contains("mobile"));
   const layer = node(html`<div id="emots" role="dialog" aria-label=${tr("Wybierz emotkę")} @click=${(ev) => ev.stopPropagation()}></div>`);
   const ownGrid = (set) => set.items.map((item) => html`<button type="button"
@@ -2995,18 +3025,48 @@ async function toggleEmoticonPicker() {
       emoticonNode(item.codes[0], item)}</button>`);
   const netGrid = (set) => set.items.map((item) => html`<button type="button" class="emots-net"
       title=${`:${item.name}:`} @click=${() => insertCode(`:${item.name}:`)}>${HejkaEmoji.node(c.account, item, true)}</button>`);
+  const stickerPanel = c && HejkaStickers.panel(c.account, spaceOf[c.account], {
+    pick: (id) => sendSticker(c, id),
+    menu: (id, ev) => {
+      const item = HejkaStickers.favoriteItem(c.account, id, notice);
+      if (item) popup([item], ev.clientX, ev.clientY);
+    },
+    redraw: () => fill(),
+  });
+  const gifPanel = c && HejkaGifs.panel(c.account, {
+    pick: (gif) => sendPicked(c, (reply) => invoke("chat_send", { account: c.account, jid: c.jid, body: gif.url, reply })),
+    menu: (item, ev) => popup([item], ev.clientX, ev.clientY),
+    redraw: () => { if (layer.isConnected && pickerTab === "gifs") fill(); },
+    alive: () => layer.isConnected,
+    notice,
+  });
+  const mode = ([name, text]) => html`<button type="button" class=${pickerTab === name ? "active" : nothing}
+    aria-pressed=${String(pickerTab === name)} @click=${() => { pickerTab = name; fill(); }}>${text}</button>`;
   const fill = () => {
+    const tabs = [count() && ["emots", tr("Emotki")], stickers().length && ["stickers", tr("Naklejki")], gifs() && ["gifs", tr("GIF-y")]].filter(Boolean);
+    if (!tabs.length) return layer.remove();
+    if (!tabs.some(([name]) => name === pickerTab)) pickerTab = tabs[0][0];
+    // Stała wysokość przy kilku zakładkach – inaczej przyciski uciekałyby spod wskaźnika.
+    layer.classList.toggle("with-stickers", tabs.length > 1 || pickerTab !== "emots");
+    const modes = tabs.length > 1 ? html`<div class="emots-tabs emots-modes">${tabs.map(mode)}</div>` : nothing;
+    if (pickerTab !== "emots") {
+      return draw(html`${modes}${Lit.keyed(pickerTab, pickerTab === "gifs" ? gifPanel() : stickerPanel())}`, layer);
+    }
     const net = netSets();
     pickerSet = Math.min(pickerSet, count() - 1);
     const own = e.sets[pickerSet];
     const set = own || net[pickerSet - e.sets.length];
-    draw(html`<div class="emots-tabs"><span>${tr("Zestawy:")}</span>${[...e.sets, ...net].map((s, i) => html`<button type="button"
+    draw(html`${modes}<div class="emots-tabs"><span>${tr("Zestawy:")}</span>${[...e.sets, ...net].map((s, i) => html`<button type="button"
       class=${i === pickerSet ? "active" : nothing} @click=${() => { pickerSet = i; fill(); }}>${s.name || tr("Emoji sieci")}</button>`)}</div>
     ${Lit.keyed(own ? pickerSet : `net ${set.set}`, html`<div class="emots-grid">${own ? ownGrid(own) : netGrid(set)}</div>`)}`, layer);
   };
   // Zestawy sieci wczytały się (albo zmieniły) przy otwartej warstwie.
   const refill = () => (layer.isConnected ? fill() : document.removeEventListener("hejka-emoji", refill));
   document.addEventListener("hejka-emoji", refill);
+  const restick = () => (layer.isConnected ? fill() : document.removeEventListener("hejka-stickers", restick));
+  document.addEventListener("hejka-stickers", restick);
+  const regif = () => (layer.isConnected ? fill() : document.removeEventListener("hejka-gifs", regif));
+  document.addEventListener("hejka-gifs", regif);
   fill();
   const r = $("#input").getBoundingClientRect();
   layer.style.left = "0px";
@@ -3015,6 +3075,30 @@ async function toggleEmoticonPicker() {
   const modern = document.documentElement.classList.contains("touch-modern");
   layer.style.bottom = `${innerHeight - (modern ? r.top : r.bottom)}px`;
   document.body.append(layer);
+}
+
+const sendSticker = (c, id) => sendPicked(c, async (reply) => {
+  const line = await invoke("sticker_send", { account: c.account, jid: c.jid, id, reply });
+  HejkaStickers.record(c.account, id);
+  return line;
+});
+/** Wysyła naklejkę albo GIF z okna wyboru – od razu, także jako odpowiedź; tekst w polu pisania zostaje.
+ *  `send(odpowiedź)` – wysłanie, daje wiersz rozmowy. */
+async function sendPicked(c, send) {
+  if (view.sending) return;
+  const compose = view.compose;
+  if (compose && compose.mode === "edit") return notice(tr("Najpierw dokończ albo anuluj poprawianie wiadomości."));
+  view.sending = true;
+  $("#emots")?.remove();
+  try {
+    const line = await send(compose ? compose.line : null);
+    if (compose && view.compose === compose) cancelCompose();
+    if (line) appendLine(c, line);
+  } catch (e) {
+    notice(e);
+  } finally {
+    view.sending = false;
+  }
 }
 
 function insertCode(code) {
@@ -3054,6 +3138,7 @@ listen("chat-line", async ({ account, jid, line }) => {
   appendLine(c, line);
   if (line.incoming) {
     c.typing = null;
+    if (c.room && !line.system && !line.history) setTypist(key(c), line.resource, false);
     if (!line.system && !!c.no_reply !== !!line.no_reply) {
       c.no_reply = !!line.no_reply;
       if (c.no_reply) c.stranger = false;
@@ -3113,7 +3198,7 @@ listen("chat-tab-closed", ({ account, jid }) => {
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
   forgetOlder(c);
-  if (!view.chats.length) return appWindow.close();
+  if (leavesView(c)) return appWindow.close();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();
 });
@@ -3121,6 +3206,7 @@ listen("chat-tab-closed", ({ account, jid }) => {
 listen("chat-focus", async ({ account, jid }) => {
   await load();
   activate(`${account}|${jid}`);
+  roomLinkOpened(`${account}|${jid}`);
 });
 
 /** Częste zdarzenia: pierwsze od razu, następne razem najwcześniej `ms` po poprzednim przebiegu (bez nakładania). */
@@ -3352,10 +3438,11 @@ Hejka.onTemplates(() => {
   renderRoom();
 });
 
-const started = Hejka.emoticons().then(load).then(() => { autoFocus(); takePrefill(); loadSending(); });
+const started = Hejka.emoticons().then(load).then(() => { autoFocus(); takePrefill(); takeGoto(); loadSending(); });
 // Telefon: strona wczytana zawczasu w ukrytej ramce (views.js, `prewarmChat`) – przy otwarciu widoku
 // rozmowy dociąga rozmowy z rdzenia (zdarzenia rozmów rdzeń wysyła tylko do otwartego widoku).
-window.hejkaViewShown = () => started.then(load).then(() => { autoFocus(); takePrefill(); });
+// Otwierana rozmowa jest ostatnia (pokoje otwarte w tle są przed nią) – wybór z wczytania zawczasu nie obowiązuje.
+window.hejkaViewShown = () => started.then(() => { view.active = null; return load(); }).then(() => { autoFocus(); takePrefill(); takeGoto(); });
 
 // Pasek narzędzi w wąskim oknie: gdy przyciski z napisami (skórka z napisami) się nie mieszczą, zostają same
 // ikony – żaden przycisk nie jest ucięty (pełna nazwa w podpowiedzi).

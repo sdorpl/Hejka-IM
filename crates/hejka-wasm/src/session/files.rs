@@ -197,6 +197,43 @@ impl Session {
         }
     }
 
+    /// Plik wybrany przez użytkownika (`open-file` z `transfer`, od 0.9.26): nowa wysyłka programu.
+    /// Odrzucony – program dostaje koniec transferu.
+    pub(super) fn picked(&mut self, id: u32, data: &Value) -> Result<(String, u64), String> {
+        let name = data
+            .get("name")
+            .and_then(Value::as_str)
+            .map(media::safe_file_name)
+            .unwrap_or_default();
+        let size = data
+            .get("size")
+            .and_then(Value::as_u64)
+            .filter(|s| (1..=MAX_FILE).contains(s));
+        let error = if id < OUT_BASE || self.transfers.contains_key(&id) {
+            return Err(tr!("numer transferu programu poniżej OUT_BASE"));
+        } else if self.transfers.len() >= MAX_TRANSFERS {
+            tr!("Najwięcej {max} transferów naraz", max = MAX_TRANSFERS)
+        } else if let Some(size) = size {
+            self.transfers.insert(
+                id,
+                Transfer {
+                    incoming: false,
+                    size,
+                    done: 0,
+                    accepted: true,
+                    saving: false,
+                },
+            );
+            return Ok((name, size));
+        } else {
+            tr!("zły rozmiar pliku")
+        };
+        if let Some(host) = &self.cfg.host {
+            host.file_end(id, Err(error.clone()));
+        }
+        Err(error)
+    }
+
     /// Akcje plików (API 3).
     pub(super) fn file_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
         if !self.files_on() {

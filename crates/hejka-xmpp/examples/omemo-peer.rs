@@ -34,6 +34,7 @@ async fn main() {
         network: Default::default(),
         roster: None,
         omemo: None,
+        login: None,
     };
     let peer = a[4].clone();
     let (h, mut rx) = spawn(cfg).expect("konfiguracja");

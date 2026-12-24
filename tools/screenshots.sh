@@ -29,6 +29,7 @@ uslugi|Usługi XMPP: przeglądarka usług, transporty, komendy Ad-Hoc, wyszukiwa
 drugi-klient|Drugi klient: wersja, podpowiedź, dymek, szukanie w rozmowie, centrum akcji
 zasoby|Kontakt z dwoma zasobami: menu zasobów po dwukliku, podmenu „Wiadomość”, rozmowa z zasobem
 wiadomosci|Współczesne wiadomości: przeczytane, poprawka, odpowiedź, reakcje, wycofanie
+cytat|Cytat wiadomości spoza okna rozmowy: treść z archiwum, kliknięcie przewija do niej
 przypiete|Grupa „Przypięte” na liście kontaktów: liczniki, otwarcie kliknięciem, kolejność, zwinięcie, odpięcie; telefon
 powiadomienia|Nieprzeczytane po ponownym uruchomieniu, kreska „Nowe wiadomości”, ostatnio zamknięte, widok „Powiadomienia”
 profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
@@ -366,7 +367,7 @@ wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
 shot 09-menu-kontakty
 click 120 82                     # „Archiwum”
-wait_window "Historia"
+wait_window "Archiwum"
 shot 10-archiwum
 $X key Escape                    # zamknięcie archiwum
 sleep 1
@@ -862,6 +863,67 @@ shot 49-wycofana
 wait "$peer_pid" 2>/dev/null || true
 }
 
+# Cytat wiadomości spoza okna rozmowy: treść z archiwum, kliknięcie dokłada strony i przewija do niej
+sc_cytat() {
+echo "Cytat wiadomości spoza okna rozmowy"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I - "$HEJKA_DATA_DIR" <<'PY'
+import json, os, sys, time
+d, now = sys.argv[1], int(time.time())
+p = f"{d}/settings.json"
+s = json.load(open(p))
+s.setdefault("chat", {}).update(replies=True)
+json.dump(s, open(p, "w"))
+os.makedirs(f"{d}/archive/1", exist_ok=True)
+with open(f"{d}/archive/1/ola@hejka.test.jsonl", "w") as f:
+    for i in range(1, 701):
+        f.write(json.dumps({"id": i, "time": now - 90000 + 60 * i, "incoming": i % 3 == 0, "mid": f"stara-{i}",
+                            "body": f"Dawna wiadomość {i}"}, ensure_ascii=False) + "\n")
+PY
+start_app
+sleep 2
+M="<message to='jan@hejka.test' type='chat'"
+R="<reply xmlns='urn:xmpp:reply:0'"
+python3 -I "$root/tools/xmpp-peer.py" "$port" ola ola hejka.test --stay 30 \
+    --stanza 3 "$M id='c1'><body>Odpowiedz bez archiwum</body>$R id='nieznana'/></message>" \
+    --stanza 4 "$M id='c2'><body>Odpowiedz na dawna</body>$R id='stara-60'/></message>" \
+    >"$out/peer-cytat.log" 2>&1 &
+peer_pid=$!
+wait_window "ola@hejka.test"
+sleep 5
+shot 48c-cytat-spoza-okna
+click 200 260                    # fokus okna – pierwszy klik potrafi przepaść przy rysowaniu rozmowy od nowa
+click 100 70                     # cytat, którego nie ma skąd wziąć – komunikat
+sleep 1
+shot 48d-cytat-nieznany
+click 437 14                     # komunikat zamknięty
+click 100 152                    # cytat ostatniej wiadomości
+sleep 1.2
+shot 48e-cytat-przewiniety
+stop_peer
+grep -q '"reply_to":"stara-60"' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "odpowiedź bez wskazania w archiwum"
+echo "Cytat po ponownym uruchomieniu i w archiwum"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app
+sleep 2
+click 150 200                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+sleep 1
+shot 48f-cytat-z-archiwum
+click 345 20                     # „Archiwum” w nagłówku rozmowy
+wait_window "Archiwum"
+sleep 1
+shot 48g-cytat-w-oknie-archiwum
+click 480 142                    # cytat – wiadomość z poprzedniego dnia
+sleep 1
+shot 48h-cytat-inny-dzien
+}
+
 # Przypięte rozmowy (etap 12e): kontakt z nieprzeczytaną, pokój z nową wiadomością i wpis konta, którego nie ma
 # (nie pokazuje się). Na końcu lista jest odpięta – inne scenariusze klikają w wiersze po współrzędnych.
 pinned_order() {
@@ -1322,8 +1384,8 @@ shot 62d-transfery
 $X key Escape
 wait_window "Hejka IM"
 click 30 12
-click 60 154                     # „Dostosuj swoje awatary…”
-wait_window "Dostosuj swoje awatary"
+click 60 154                     # „Moje awatary…”
+wait_window "Moje awatary"
 shot 62e-awatary
 click 375 24                     # „Zmień” – edytor awatara pierwszego konta
 wait_window "Awatar"
@@ -1335,7 +1397,7 @@ sleep 1
 shot 62f-edytor-awatara
 click 60 541                     # „Ustaw jako awatar”
 sleep 3
-wait_window "Dostosuj swoje awatary"
+wait_window "Moje awatary"
 shot 62g-awatar-ustawiony
 click 375 300                    # „Zamknij”
 wait_window "Hejka IM"
@@ -2291,7 +2353,7 @@ $X move $((WX + 120)) $((WY + 517))
 sleep 0.5
 shot 78c-otwieranie-menu-kontaktu
 click 140 543                    # „Otwórz” → „Historia rozmów” – open archive
-wait_window "Historia"
+wait_window "Archiwum"
 logged 'otwarto: historia' || fail "open archive nie zadziałał"
 shot 78d-otwieranie-historia
 $X key Escape
@@ -2629,7 +2691,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history", "subject"],
+   "limits": {"message": 20, "description": 30}, "features": ["formatting", "rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history", "subject"],
    "conversation": ["spaces", "threads", "voice", "mentions", "mute"],
    "uri": "demo", "copy": "login"},
   "commands": [{"id": "przypnij", "label": "Przypnij wiadomość", "place": "message", "icon": "favorite"}]}}
@@ -2795,19 +2857,63 @@ shot 85d8-kanal-emoji
 click 20 431                     # „☺” – okno emotek: zakładki zestawów sieci za zestawami programu
 sleep 1
 shot 85d9-emotki-zestawy
-click 210 220                    # „Serwer testowy”
+click 210 172                    # „Serwer testowy”
 sleep 1.5
 shot 85d9b-emotki-sieci
 $X key Escape
-click 412 19                     # „Historia” – emoji sieci jako obrazki także w archiwum
-wait_window "Historia"
+# Naklejki: zakładka w oknie emotek, wysłanie kliknięciem, odebrane (Lottie i obrazek), plik na prośbę `sticker-get`.
+click 20 431
+sleep 0.7
+click 89 152                     # „Naklejki”
+sleep 1.5
+shot 85d9d-naklejki-wybor
+click 45 255                     # pierwsza naklejka zestawu ulubionych
+sleep 2.5
+grep '"event": "room-send"' "$out/relay.log" | grep -q '"sticker": "s1"' || fail "naklejka nie wysłana"
+[ -f "$HEJKA_DATA_DIR/naklejki/przekaznik/s1" ] || fail "plik naklejki nie zapisany"
+grep '"event": "sticker-get"' "$out/relay.log" | grep -q '"id": "s2"' || fail "program nie poprosił o animację"
+shot 85d9e-naklejki-rozmowa
+# GIF-y: trzecia zakładka – popularne z podglądami; kliknięcie wysyła adres.
+click 20 431
+sleep 0.7
+click 142 152                    # „GIF-y”
+sleep 1.5
+shot 85d9f-gify-wybor
+click 60 270                     # pierwszy GIF
+sleep 1.5
+grep '"event": "room-send"' "$out/relay.log" | grep -q 'https://gify.pl/1' || fail "GIF nie wysłany"
+shot 85d9g-gify-rozmowa
+click 412 19                     # „Archiwum” – emoji sieci jako obrazki także w archiwum
+wait_window "Archiwum"
 sleep 1.5
 shot 85d9c-archiwum-emoji
 $X key Escape
 locate "Konferencja Przekaźnik: #c2 – Serwer testowy"
 $X raise "$WID"
+sleep 1
+click 450 385                    # pole pisania (fokus)
+# Od 0.9.26: ankieta w rozmowie, powód przy niewysłanej wiadomości, „Ola pisze…”, własny stan pisania.
+$X type "Ankieta"
+$X key Return
+sleep 1.5
+grep '"event": "chat-state"' "$out/relay.log" | grep -q '"room": "c2"' || fail "stan pisania w konferencji nie dotarł do wtyczki"
+shot 85d9d-ankieta
+click 410 192                    # głos „Dziś” – cały zestaw odpowiedzi wraca do wtyczki
 sleep 0.5
-click 450 415                    # pole pisania (fokus)
+grep '"event": "poll-vote"' "$out/relay.log" | grep -q '"answers": \[1\]' || fail "głos w ankiecie nie dotarł do wtyczki"
+# Od 0.9.27: nazwa konferencji w treści jest odnośnikiem – klik otwiera „#gry” i wskazaną wiadomość.
+click 450 385                    # pole pisania (fokus)
+$X type "Kanaly"
+$X key Return
+sleep 1.5
+shot 85d9e-odnosnik-do-konferencji
+click 362 296                    # „#gry” w treści
+wait_window "Konferencja Przekaźnik: #c3 – Serwer testowy"
+grep '"event": "room-join"' "$out/relay.log" | grep -q '"room": "c3"' || fail "klik nazwy konferencji nie dotarł do wtyczki"
+sleep 1
+shot 85d9f-konferencja-z-odnosnika
+$X key ctrl+w                    # z powrotem w „#pomoc”
+wait_window "Konferencja Przekaźnik: #c2 – Serwer testowy"
 $X move $((WX + 300)) $((WY + 150))   # wskaźnik w oknie także po zmniejszeniu – fokus zostaje
 $X resize "$WID" 460 336
 sleep 0.5
@@ -2963,13 +3069,13 @@ shot 89-skorki-podglad-rozmowa
 click 711 57                     # „Dostosuj…”
 wait_window "Dostosuj wygląd"
 shot 90-dostosuj-wyglad
-click 32 392                     # „Kompaktowy”
+click 32 "${COMPACT_Y:-433}"      # „Kompaktowy”
 click 597 353                    # suwak „Barwa” – w środku
 click 402 141                    # „Wyświetlaj przycisk z listą zakładek” – wyłączone
 sleep 1
 shot 91-dostosuj-zmiany          # kolorystyka na żywo w oknach pod spodem (bez zapisu)
 [ "$(look | cut -d' ' -f2)" = 0 ] || fail "podgląd kolorystyki zapisał ustawienia przed OK: $(look)"
-click 497 518                    # „OK” – zapis i zamknięcie
+click 497 "${LOOK_OK_Y:-493}"     # „OK” – zapis i zamknięcie
 sleep 1
 [ "$(look | cut -d' ' -f1)" = compact ] || fail "styl Kompaktowy nie zapisany: $(look)"
 [ "$(look | cut -d' ' -f2)" != 0 ] || fail "kolorystyka nie zapisana: $(look)"
@@ -3421,29 +3527,29 @@ sc_telefon_okna() {
 # Pozycja zakładki „Program” arkusza menu przewiniętego do końca (y): okno otwiera dotknięcie pozycji.
 prog_item() { nav menu; sleep 0.8; wheel 180 500 10; click 120 "$1"; }
 phone_start true false true
-echo "Telefon (nowy): Dodatki – Skórki jak Wtyczki: lista na całą szerokość, przyciski pod nią"
-prog_item 450
+echo "Telefon (nowy): Dodatki – wtyczki, przejście do Ustawień (skórki, emotikony, dźwięki)"
+prog_item 498
 wait_window "Dodatki"
-shot w01-dodatki-skorki
+shot w01-dodatki
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Transfery plików – stopka zawijana, bez „Zamknij” (Wstecz paska widoku)"
-prog_item 354
+prog_item 402
 wait_window "Transfery plików"
 shot w02-transfery
 $X key Escape
 wait_window "Hejka IM"
-echo "Telefon (nowy): Dostosuj swoje awatary – lista, Zmień/Usuń pod nią"
-prog_item 402
-wait_window "Dostosuj"
+echo "Telefon (nowy): Moje awatary – lista, Zmień/Usuń pod nią"
+prog_item 450
+wait_window "Moje awatary"
 shot w03-awatary
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Ustawienia → Dźwięki – „Graj” w jednej linii, ≥ 44 px"
-prog_item 210
+prog_item 258
 wait_window "Ustawienia"
 wheel 180 400 10                 # pulpit ustawień przewinięty do końca
-click 100 560                    # „Dźwięki”
+click 100 650                    # „Dźwięki”
 sleep 1
 shot w13-ustawienia-dzwieki
 $X key Escape                    # pulpit
@@ -3451,7 +3557,7 @@ sleep 0.8
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Ustawienia → Proxy – pola ≥ 44 px na resztę wiersza"
-prog_item 210
+prog_item 258
 wait_window "Ustawienia"
 click 100 423                    # „Proxy”
 sleep 1
@@ -3461,9 +3567,8 @@ sleep 0.8
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Dodatki – Wtyczki"
-prog_item 450
+prog_item 498
 wait_window "Dodatki"
-click 287 30
 sleep 0.5
 shot w01b-dodatki-wtyczki
 $X key Escape
@@ -3478,7 +3583,7 @@ sleep 0.5
 # Zakładka „Kontakty” arkusza menu przewiniętego do końca: pozycja (y) otwiera okno.
 contacts_item() { nav menu; sleep 0.8; click 180 381; wheel 180 500 10; click 120 "$1"; }
 echo "Telefon (nowy): Sortowanie – okno pytania z listami, Wyżej/Niżej ≥ 44 px"
-contacts_item 147
+contacts_item 195
 sleep 1
 shot w08-sortowanie
 $X key Escape
@@ -3490,22 +3595,22 @@ shot w09-import-eksport
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Przeglądarka usług – narzędzia w jednym rzędzie, adres na całą szerokość"
-prog_item 306                    # rozwinięcie sekcji „Zaawansowane”
+prog_item 354                    # rozwinięcie sekcji „Zaawansowane”
 sleep 0.8
-click 120 407
+click 120 455
 wait_window "Przeglądarka usług"
 shot w10-uslugi
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Transporty – kreator ze stopką ≥ 44 px"
-prog_item 254                    # sekcja „Zaawansowane” zostaje rozwinięta – Transporty
+prog_item 302                    # sekcja „Zaawansowane” zostaje rozwinięta – Transporty
 
 wait_window "Transport"
 shot w11-transporty
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Komendy Ad-Hoc"
-prog_item 302
+prog_item 350
 wait_window "Komendy"
 shot w12-adhoc
 $X key Escape
@@ -3597,41 +3702,62 @@ sleep 0.8
 shot v17-kreator-wstecz
 $X key Escape                    # Wstecz na pierwszym kroku – Anuluj
 sleep 0.8
-echo "Telefon (układ telefonu, R2): Dodatki – rodzaje, lista z przełącznikiem, strona dodatku"
+echo "Telefon (układ telefonu, R2): Dodatki – wtyczki; skórki przez Ustawienia → Skórki → „Szczegóły i usuwanie…”"
 r2_prog_item() { nav menu; sleep 0.8; wheel 180 500 10; click 120 "$1"; }
-r2_prog_item 450                 # „Dodatki…”
+r2_prog_item 498                 # „Dodatki…”
 wait_window "Dodatki"
-shot v20-dodatki-rodzaje
-click 150 88                     # „Skórki”
+shot v20-dodatki
+click 150 "${LOOKS_Y:-232}"      # „Skórki, emotikony i dźwięki” – Ustawienia
+wait_window "Ustawienia"
 sleep 1
-shot v21-dodatki-skorki
+click 120 535                    # „Skórki”
+sleep 1.5
+shot v21-ustawienia-skorki
+# Bez menedżera okien (Xvfb) otwarte już okno nie wychodzi na wierzch – Ustawienia przy zamkniętych Dodatkach.
+$X key Escape
+sleep 0.8
+$X key Escape
+sleep 0.8
+$X key Escape
+wait_window "Hejka IM"
+r2_prog_item 258                 # „Ustawienia”
+wait_window "Ustawienia"
+click 120 535                    # „Skórki”
+sleep 1.5
+wheel 180 640 20                 # koniec strony – przyciski instalacji i usuwania
+sleep 0.5
+click "${MANAGE_X:-250}" "${MANAGE_Y:-640}"   # „Szczegóły i usuwanie…”
+wait_window "Dodatki"
+shot v21a-dodatki-skorki
 click 150 88                     # pierwsza skórka – strona dodatku
 sleep 1
 shot v22-dodatki-skorka
 $X key Escape                    # Wstecz – lista
 sleep 0.8
-$X key Escape                    # Wstecz – rodzaje
+$X key Escape                    # Wstecz – zamyka listę skórek
 sleep 0.8
-locate "Dodatki" || fail "Wstecz zamknęło Dodatki zamiast cofnąć poziom"
+wait_window "Ustawienia"
+$X key Escape
+sleep 0.8
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R2): Transfery plików – lista, akcje w pasku"
-r2_prog_item 354
+r2_prog_item 402
 wait_window "Transfery plików"
 shot v23-transfery
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R2): Moje awatary – konta jako lista, akcja główna"
-r2_prog_item 402
-wait_window "Dostosuj"
+r2_prog_item 450
+wait_window "Moje awatary"
 shot v24-awatary
 click 150 88                     # „⋮”/dotknięcie wiersza – edytor; tu przytrzymanie zastępuje „⋮”
 sleep 1
-locate "Awatar" && { $X key Escape; sleep 0.8; }
-locate "Dostosuj" && $X key Escape
+locate "Edytor awatara" && { $X key Escape; sleep 0.8; }
+locate "Moje awatary" && $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R2): Sortowanie – listy przestawiane, zapis od razu"
-widok_kontakty 147
+widok_kontakty 195
 sleep 1
 shot v25-sortowanie
 click 150 124                    # „Stan kontaktu” – arkusz z „Wyżej/Niżej”
@@ -3671,7 +3797,7 @@ wait_window "Hejka IM"
 nav kontakty
 sleep 0.5
 echo "Telefon (układ telefonu, R2): Sortowanie – przeciągnięcie uchwytu „≡” przestawia i zapisuje od razu"
-widok_kontakty 147
+widok_kontakty 195
 sleep 1
 drag 24 124 24 190 600           # „Stan kontaktu” pod „Nazwa kontaktu”
 sleep 1
@@ -3695,10 +3821,8 @@ sleep 2
 [ -f "$HEJKA_DATA_DIR/addons/plugins/autoodpowiedz/plugin.js" ] || fail "wtyczka nie zainstalowana z instalatora telefonu"
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R2): Dodatki – Wtyczki z przełącznikiem, wyłączenie, strona wtyczki"
-r2_prog_item 450
+r2_prog_item 498
 wait_window "Dodatki"
-click 150 256                    # „Wtyczki”
-sleep 1
 shot v34-dodatki-wtyczki
 click 249 90                     # przełącznik pierwszej wtyczki – wyłącza
 sleep 1.5
@@ -3707,8 +3831,6 @@ python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.e
 click 150 88                     # strona wtyczki
 sleep 1
 shot v35-dodatki-wtyczka
-$X key Escape
-sleep 0.5
 $X key Escape
 sleep 0.5
 $X key Escape
@@ -3779,7 +3901,7 @@ shot x00-menu
 $X key Escape
 sleep 0.8
 echo "Telefon (układ telefonu, R3): Ustawienia – pulpit jako lista, strona poziom wyżej, zapis od razu"
-item 210
+item 258
 wait_window "Ustawienia"
 shot x01-ustawienia
 click 120 88                     # „Ogólne”
@@ -3821,24 +3943,24 @@ sleep 1
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R4): Moja wizytówka – karta na cały ekran, Zapisz/Pobierz w pasku"
-item 157
+item 205
 wait_window "Wizytówka"
 sleep 1.5
 shot x05-wizytowka
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R5): Przeglądarka usług – pasek widoku i dotychczasowa treść"
-item 306                         # rozwinięcie sekcji „Zaawansowane”
+item 354                         # rozwinięcie sekcji „Zaawansowane”
 sleep 0.5
 shot x09-menu-zaawansowane
-click 120 407
+click 120 455
 wait_window "Przeglądarka usług"
 sleep 1.5
 shot x10-uslugi
 echo "Telefon (układ telefonu, R2): Wyszukaj kontakty – formularz katalogu, „Szukaj”, wyniki poziom wyżej"
 click 120 378                    # „Katalog użytkowników”
 sleep 1
-click 308 86                     # „Wyszukaj”
+click 236 86                     # „Wyszukaj” („Odśwież” jest tylko w pasku widoku)
 wait_window "Wyszukiwanie kontaktów"
 sleep 2
 shot x13-wyszukaj
@@ -3854,20 +3976,20 @@ wait_window "Przeglądarka usług"
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R5): Konsola XML i Komendy Ad-Hoc – pasek widoku nad dotychczasową treścią"
-item 154                         # sekcja „Zaawansowane” zostaje rozwinięta (jak w telefon-okna) – Konsola XML
+item 202                         # sekcja „Zaawansowane” zostaje rozwinięta (jak w telefon-okna) – Konsola XML
 wait_window "Konsola XML"
 sleep 1
 shot x11-konsola
 $X key Escape
 wait_window "Hejka IM"
-item 302                         # Komendy Ad-Hoc
+item 350                         # Komendy Ad-Hoc
 wait_window "Komendy"
 sleep 1.5
 shot x12-adhoc
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R5): Transporty, Import/eksport, Ulubione pokoje"
-item 254                         # „Transporty”
+item 302                         # „Transporty”
 wait_window "Transport"
 sleep 1
 shot x15-transporty
@@ -3878,11 +4000,11 @@ nav menu
 sleep 0.8
 click 180 381                    # sekcja „Kontakty”
 sleep 0.8
-click 120 587                    # „Pokoje rozmów” – rozwinięcie
+click 120 482                    # „Pokoje rozmów” – rozwinięcie
 sleep 0.8
 wheel 180 500 2
 shot x16a-menu-pokoje
-click 120 630                    # „Ulubione pokoje…”
+click 120 433                    # „Ulubione pokoje…”
 wait_window "Ulubione"
 sleep 1
 shot x18-ulubione
@@ -3913,7 +4035,7 @@ click 330 590                    # „⋮” paska zaznaczenia – arkusz kontak
 sleep 1
 shot x20-kontakt-arkusz
 click 180 230                    # szybkie polecenie „Archiwum”
-wait_window "Historia"
+wait_window "Archiwum"
 sleep 1.5
 shot x21-archiwum
 wheel 180 400 -10                # w górę – starsze dni dochodzą nad czytanymi
@@ -3934,7 +4056,7 @@ sleep 0.8
 $X key Escape                    # Wstecz – do listy rozmówców, okno zostaje
 sleep 1
 shot x22-archiwum-rozmowcy
-locate "Historia" || fail "Wstecz z rozmowy zamknęło Archiwum"
+locate "Archiwum" || fail "Wstecz z rozmowy zamknęło Archiwum"
 $X key Escape
 wait_window "Hejka IM"
 $X key Escape                    # koniec trybu zaznaczania
@@ -3952,14 +4074,38 @@ shot x32-czaty-moje-pusta
 click 180 200                    # „Przeglądaj pokoje” (akcja pustej listy)
 sleep 3
 shot x31-czaty-przegladaj
-click 190 127                    # pokój „Ogólny”
-sleep 0.5
-click 160 587                    # „Dołącz”
+click 335 85                     # filtr – arkusz z „Serwery rozmów”
+sleep 1
+shot x31a-czaty-filtr
+$X key Escape
+sleep 0.8
+click 160 85                     # wybór serwera – arkusz
+sleep 1
+shot x31b-czaty-serwer
+$X key Escape
+sleep 0.8
+click 150 141                    # „Szukaj pokoju”
+$X type "zzz"
+sleep 0.8
+shot x31c-czaty-szukaj-nic
+$X key BackSpace
+$X key BackSpace
+$X key BackSpace
+sleep 0.8
+click 180 "${CREATE_Y:-560}"     # „Utwórz pokój”
+wait_window "Utwórz nowy pokój"
+sleep 1
+shot x36-czaty-nowy-pokoj
+$X key Escape
+wait_window "Hejka IM"
+click 150 "${ROOM_Y:-200}"       # pierwszy pokój
 wait_window "Dołącz do pokoju"
 sleep 1
 shot x34-czaty-dolacz
-click 88 649                     # „OK” – nazwa pokoju podana z listy
+click 180 640                    # „Dołącz” – nazwa pokoju podana z listy
 sleep 3
+xwininfo -root -tree | grep hejka
+xwininfo -root -tree | grep -q '"Dołącz do pokoju' && fail "okno dołączania nie zamknęło się po „Dołącz”"
 # Okno główne na wierzch – okno rozmów zostaje otwarte (jego zamknięcie wychodzi ze wszystkich pokoi).
 locate "Hejka IM"
 $X raise "$WID"
@@ -3974,11 +4120,47 @@ sleep 1
 click 120 647                    # „Opuść pokój”
 sleep 2
 shot x35-czaty-opuszczony
+click 270 30                     # „Przeglądaj” – nowy pokój do końca, potem jego konfiguracja
+sleep 2
+click 180 "${CREATE_Y:-560}"     # „Utwórz pokój”
+wait_window "Utwórz nowy pokój"
+click 180 640                    # „Utwórz”
+wait_window "Konfiguracja pokoju"
+sleep 1
+shot x37-pokoj-konfiguracja
+click 150 90                     # „Powiązania”
+sleep 1
+shot x37a-pokoj-powiazania
+click 26 28                      # „‹” – klawisze ma tu okno pokoju (Xvfb bez menedżera okien)
+sleep 0.8
+click 180 640                    # „Zapisz”
+sleep 2
+xwininfo -root -tree | grep -q '"Konfiguracja pokoju' && fail "konfiguracja pokoju nie zapisana"
+echo "Telefon: kształt awatara z „Dostosuj wygląd” – kwadrat i koło"
+for shape in square circle; do
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.setdefault("appearance",{}).setdefault("options",{})["avatar_shape"]=sys.argv[2]; json.dump(s,open(p,"w"))' \
+        "$HEJKA_DATA_DIR/settings.json" "$shape"
+    HEJKA_TEST_PHONE=1 start_app
+    sleep 2
+    nav kontakty
+    sleep 1
+    shot "x38-awatar-$shape-kontakty"
+    hold 150 "$PHONE_ROW"
+    click 330 590                # „⋮” – arkusz kontaktu z awatarem
+    sleep 1
+    shot "x38-awatar-$shape-arkusz"
+    $X key Escape
+    sleep 0.8
+    $X key Escape
+    sleep 0.8
+done
 nav kontakty
 sleep 0.8
 kill "$pid" 2>/dev/null || true
 wait "$pid" 2>/dev/null || true
-python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); json.dump(s,open(p,"w"))' \
+python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s.pop("touch",None); s.get("appearance",{}).get("options",{}).pop("avatar_shape",None); json.dump(s,open(p,"w"))' \
     "$HEJKA_DATA_DIR/settings.json"
 start_app
 }

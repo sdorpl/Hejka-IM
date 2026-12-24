@@ -1869,7 +1869,7 @@ function sheetQuick() {
   const q = (action, icon, label) => html`<button type="button" data-action=${action}><span class="quick-icon" data-icon=${icon}
     aria-hidden="true"></span><span class="quick-label">${label}</span></button>`;
   return html`<div class="sheet-quick">${q("message-to", "message", tr("Nowa rozmowa"))}${q("add-contact", "contact-add", tr("Dodaj kontakt"))}${
-    q("seek", "search", tr("Szukaj"))}${q("room-join", "rooms", tr("Dołącz do pokoju"))}</div>`;
+    q("seek", "search", tr("Szukaj na liście"))}${q("room-join", "rooms", tr("Dołącz do pokoju"))}</div>`;
 }
 
 function compactSheet(box) {

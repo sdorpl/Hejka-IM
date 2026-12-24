@@ -52,7 +52,7 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ (2026-12-15, decyzja użytkownika: tak; program 0.9.5) **API wtyczek 3:** funkcja `channels` (akcja z całym
   drzewem: przestrzenie, kategorie, kanały, wątki, głosowe; nieprzeczytane, wzmianki, wyciszenie) i zdolności
   `protocol.conversation` (`spaces`, `threads`, `voice`, `mentions`, `mute`); granica danych
-  `hejka_core::channels` (do 2000 węzłów, nazwy do 100 znaków, rodzic przed dzieckiem, rodzaj zgodny ze
+  `hejka_core::channels` (do 5000 węzłów, do 0.9.25 – 2000, nazwy do 100 znaków, rodzic przed dzieckiem, rodzaj zgodny ze
   zdolnościami) – testy `channels::tests`, `plugin::tests::protocol_plugin_channels_and_conversation`,
   `session::tests::api3_channels_tree`, `model::tests::channels_tree_kept_until_disconnect`; opis –
   `docs/WTYCZKI.md` „Drzewo kanałów”.
@@ -66,6 +66,18 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ Kanał z drzewa sieci (serwer) – bez wpisów „wchodzi / wychodzi z pokoju”; lista uczestników to tam lista obecnych.
   Pokoje spoza drzewa (Jabber, IRC, rozmowy grupowe) bez zmian.
 - ✅ Odpowiedź z cytatem programu – bez drugiego cytatu z treści wtyczki (`↪ kto: …`); w archiwum wiersz zostaje.
+- ✅ Cytat wiadomości spoza okna rozmowy (2026-12-24, zgłoszenie użytkownika; wszystkie sieci): treść z archiwum, a bez
+  niej – z danych nadawcy odpowiedzi; kliknięcie wczytuje starsze wiadomości i przewija do cytowanej (`chat_quote`,
+  `chat-quote.js`; testy `message_is_found_by_sender_id`, `quote_of_a_message_outside_the_window`,
+  `jump_to_a_quote_widens_only_its_chat`; zrzuty `48c`–`48e`, scenariusz `cytat`). ☐ Telefon i prawdziwe konta.
+- ✅ Odpowiedzi w archiwum (2026-12-24, zlecenie użytkownika): wpis zapisuje, na co odpowiada (`reply_to`, `reply_text`),
+  więc cytat zostaje po ponownym otwarciu rozmowy i widać go w oknie Archiwum – kliknięcie przechodzi do wiadomości, także
+  w innym dniu. Także wiadomości z archiwum serwera i pokoju XMPP (MAM). Testy `replies_are_stored_and_forget_changed_quotes`,
+  `day_entries_carry_quotes`; zrzuty `48f`–`48h`. ✖ Wpisy sprzed zmiany – nie mają wskazania. ☐ Telefon.
+- ✅ Cytat w historii z serwera sieci wtyczki (2026-12-24, API za zgodą użytkownika, od 0.9.26): nieobowiązkowe `reply_to`
+  w pozycjach `history-page` i w `history-message`, warunki jak w `message`; test `api3_history_replies`, opis w SDK.
+  Dodatek Discord wysyła pole (✅ kod i testy 2026-12-24, ☐ wydanie i prawdziwe konto). ✖ GG – protokół i archiwum GG nie
+  mają odpowiedzi na wiadomość.
 - ✅ Szuflada: najwyżej 4 nieotwarte kanały ze wzmianką, reszta pod „Pozostałe wzmianki (n)”, żeby było widać „Ostatnie”.
 - ✅ Okno wyboru reakcji: zestawy emoji sieci pojawiają się także, gdy przyjdą po otwarciu okna; na ekranie dotykowym
   klawiatura dopiero po dotknięciu pola szukania.
@@ -125,3 +137,25 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   po `host.message_media`. Sam obrazek jest wierszem wiadomości: identyfikator, czas, licznik, powiadomienie „[obrazek]”;
   zaległy i własny cicho, ten sam `id` drugi raz się nie pokazuje. Wiadomość z treścią i `media` od rozmówcy (GG) bez zmian.
   Testy: `api3_message_media_empty_and_sent`, `private_picture_is_a_message`. Dodatek Discord 1.31.2.
+
+## Odnośniki do konferencji i reakcje przy obrazkach (od 0.9.27, 2026-12-24)
+
+- ✅ Nazwa konferencji w treści i w cytacie jest odnośnikiem (`roomLink` w `chat-net.js`, styl `room`); archiwum trzyma
+  tylko te zakresy (`rooms` we wpisie), więc odnośnik działa też po ponownym otwarciu rozmowy.
+- ✅ Obrazek bez treści (osobny wiersz pod wiadomością) ma „☺+”, pasek szybkich reakcji, menu z „Odpowiedz” i odpowiedź
+  przeciągnięciem – działają na wiadomości, do której należy (`messageOf` w `chat.js`).
+- ✅ Przeczytanie w innym kliencie sieci zdejmuje też znak „nowe” bez licznika i powiadomienie telefonu, a przeczytanie
+  z listy ostatnich – powiadomienie telefonu.
+- ✅ Sprawdzone na telefonie (OnePlus 6T, kopia testowa z siecią testową): przejście z cytatu, reakcja z obrazka, odczyt
+  w innym kliencie.
+- ☐ Sprawdzenie na prawdziwym koncie Discorda.
+
+## Ankieta, „pisze…” w pokoju i forum (od 0.9.26, 2026-12-24)
+
+- ✅ Ankieta sieci wtyczki w dymku: karta w miejscu treści (pytanie, odpowiedzi z licznikami, własny głos zaznaczony,
+  zakończenie głosowania); głos z okna wraca do wtyczki jako `poll-vote`, nowy stan przychodzi z `poll-update`. Treść
+  wiadomości zostaje tekstem w archiwum i powiadomieniach. Powód niewysłanej wiadomości (`message-error`) widać pod nią,
+  kłódka (`message-encrypted`) przy wierszu; `open` z `window: "message"` przewija do wiadomości.
+- ◐ „pisze…” w konferencji: `chat-state` z `room`; własny stan wysyłany tylko do pokoi, których `room-joined` miało `typing: true`.
+- ◐ Forum w drzewie kanałów (`forum`): klik wchodzi jak do pokoju, wątki pod nim.
+- ☐ Klik w forum w prawdziwym oknie, prawdziwe konto i telefon.

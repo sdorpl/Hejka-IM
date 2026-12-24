@@ -10,7 +10,7 @@
 //!
 //! [`Command::SetOmemo`]: crate::Command::SetOmemo
 
-use hejka_core::tr;
+use hejka_core::{i18n, tr};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -245,7 +245,7 @@ impl State {
                 Omemo::generate(),
                 Some(tr!(
                     "Zapis kluczy OMEMO jest nieczytelny ({error}) – utworzono nowe urządzenie OMEMO",
-                    error = e
+                    error = i18n::tr(&e.to_string())
                 )),
             ),
             None => (Omemo::generate(), None),
@@ -613,7 +613,7 @@ impl Session {
                 return self.emit(Event::Error(tr!(
                     "Wiadomość do {jid} nie została wysłana: {error}",
                     jid = peer,
-                    error = e
+                    error = i18n::tr(&e.to_string())
                 )));
             }
         };
@@ -971,7 +971,7 @@ impl Session {
                     m,
                     tr!(
                         "🔒 Nie udało się odszyfrować wiadomości OMEMO: {error}",
-                        error = e
+                        error = i18n::tr(&e.to_string())
                     ),
                 );
                 Opened::Failed

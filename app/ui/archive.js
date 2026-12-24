@@ -119,13 +119,17 @@ function leaveSearch() {
 // `at` – rozmowa wpisu ({account, jid}): w sieciach wtyczek z obrazkami własnych emoji, jak w oknie rozmów.
 const ownTexts = new Map(); // element → rysowanie od nowa po wczytaniu zestawów (własne `:nazwa:`)
 function entryText(e, at) {
-  const plain = Hejka.emojiText(e.body);
+  // Pierwszy wiersz od wtyczki (`↪ kto: początek`) – to samo co cytat nad treścią.
+  const body = e.quote && e.quote.text ? e.body.replace(/^↪ [^\n]*(?:\n|$)/, "") : e.body;
+  const plain = Hejka.emojiText(body);
   // Sieć po adresie konta: konferencje mają adresy z kropką (`c2@rooms.<sieć>`), wynik szukania nie ma `account_jid`.
   const own = view.peers.find((p) => p.account === at.account);
   if (!own || !Hejka.netOf(own.account_jid)) return plain;
   const named = e.incoming ? null : (name) => HejkaEmoji.byName(at.account, name);
-  const nodes = () => HejkaEmoji.split(e.body, named)
+  const text = (s) => HejkaEmoji.split(s, named)
     .map((p) => (typeof p === "string" ? Hejka.emojiText(p) : HejkaEmoji.node(at.account, p, true)));
+  const nodes = () => HejkaStickers.split(body)
+    .flatMap((p) => (typeof p === "string" ? text(p) : [HejkaStickers.node(at.account, p)]));
   const el = h("span", {}, ...nodes());
   if (named) ownTexts.set(el, () => el.replaceChildren(...nodes()));
   return el;
@@ -142,15 +146,47 @@ const goneText = (e) => (typeof e.moderated !== "string" ? tr("(wiadomość wyco
   : e.moderated ? tr("(wiadomość usunięta przez moderatora: {reason})", { reason: e.moderated })
   : tr("(wiadomość usunięta przez moderatora)"));
 
+/** Cytat wiadomości, na którą odpowiada wpis; kliknięcie przechodzi do niej, także w innym dniu. */
+function quoteNode(e, name) {
+  const q = e.quote;
+  if (!q) return null;
+  const text = q.retracted ? goneText(q) : Hejka.emojiText(q.text) || tr("wiadomość, której nie ma w archiwum");
+  // Spoza archiwum – bez autora, bo podał to tylko nadawca odpowiedzi.
+  const who = !q.id ? "" : !q.incoming ? tr("Ja") : e.kind === "room" ? (q.sender || tr("uczestnik")) : name;
+  const label = who ? `${who}: ${text}` : text;
+  return h("div", { class: "msg-quote", title: label, onclick: () => goToEntry(q) }, label);
+}
+
+/** Pokazuje wpis `id` z dnia `time` i krótko go wyróżnia. */
+async function goToEntry({ id, time: at }) {
+  if (!id) return notice(tr("Tej wiadomości nie ma w archiwum."));
+  const find = () => $(`#messages [data-entry="${id}"]`);
+  if (!find()) {
+    const day = fmtDate(at);
+    if (!view.days.includes(day)) return notice(tr("Tej wiadomości nie ma w archiwum."));
+    await (phone && phone.active() ? phone.showDays(view.days.indexOf(day)) : pickDay(day));
+  }
+  const el = find();
+  if (!el) return;
+  el.scrollIntoView({ block: "center" });
+  el.classList.remove("quoted");
+  void el.offsetWidth; // ponowne kliknięcie – wyróżnienie od początku
+  el.classList.add("quoted");
+  setTimeout(() => el.classList.remove("quoted"), 2000);
+}
+
 function entryNode(e, at, name, peerLabel, found) {
   const who = e.incoming ? (e.kind === "room" && e.sender ? e.sender : name) : tr("Ja");
   const dir = e.incoming ? "in" : "out";
-  return Hejka.fragment(`message-${dir}`, {
+  const el = Hejka.fragment(`message-${dir}`, {
     values: { name: who, jid: "", time: peerLabel ? `${fmtDate(e.time)} ${time(e.time)}` : time(e.time),
       date: Hejka.smartDate(e.time) },
-    slots: { text: e.retracted ? goneText(e) : entryText(e, at), peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
+    slots: { text: e.retracted ? goneText(e) : [quoteNode(e, name), entryText(e, at)], peer: peerLabel ? h("span", { class: "msg-peer" }, peerLabel) : null },
     cls: `msg ${dir}${found ? " found" : ""}${e.encrypted ? " encrypted" : ""}`,
   });
+  // Numer wpisu jest wyjątkowy tylko w jednej rozmowie – w wynikach szukania zbędny.
+  if (!peerLabel) el.dataset.entry = e.id;
+  return el;
 }
 
 function renderEntries() {
@@ -159,7 +195,7 @@ function renderEntries() {
   $("#view-head").textContent = p ? `${p.name}${view.day ? ` – ${view.day}` : ""}` : "";
   $("#messages").replaceChildren(...(p ? view.entries.map((e) => entryNode(e, p, p.name)) : []));
   $("#messages").scrollTop = $("#messages").scrollHeight;
-  appWindow.setTitle(p ? tr("Historia - {name}", { name: p.name }) : tr("Historia")).catch(() => {});
+  appWindow.setTitle(p ? tr("Archiwum - {name}", { name: p.name }) : tr("Archiwum")).catch(() => {});
 }
 
 // ------------------------------------------------------------------ wyszukiwarka
@@ -367,7 +403,7 @@ function mobileLayout() {
       menu: () => [
         view.day && view.days.length > 1 ? { label: tr("Usuń dzień {day}…", { day: view.day }), icon: "delete", danger: true,
           action: () => removeHistory(view.day) } : undefined,
-        { label: tr("Usuń historię…"), icon: "delete", danger: true, action: () => removeHistory(null) }],
+        { label: tr("Usuń archiwum…"), icon: "delete", danger: true, action: () => removeHistory(null) }],
       onLeave: () => { if (mv.top() !== level) level = null; } }); // po zdjęciu poziomu
     await pickPeer(p);
   }
@@ -390,7 +426,7 @@ function mobileLayout() {
       msgs.scrollTop = at;
     },
   };
-  mv.push({ title: tr("Historia"), body: [peers.el],
+  mv.push({ title: tr("Archiwum"), body: [peers.el],
     actions: [{ icon: "refresh", label: tr("Odśwież"), run: () => $("#refresh").click() }] });
   phone.renderPeers();
 }

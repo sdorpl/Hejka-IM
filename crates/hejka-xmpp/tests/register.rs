@@ -80,6 +80,7 @@ async fn new_account_then_login() {
         network: Default::default(),
         roster: None,
         omemo: None,
+        login: None,
     })
     .unwrap();
     let online = async {

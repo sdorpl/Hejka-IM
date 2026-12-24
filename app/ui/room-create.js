@@ -20,6 +20,7 @@ function applyTarget(t) {
     $("#account").dispatchEvent(new Event("change"));
   }
   $("#server").value = t.server;
+  if (phone) phone();
 }
 listen("create-target", applyTarget);
 
@@ -40,6 +41,31 @@ $("#create").addEventListener("submit", async (ev) => {
 $("#cancel").addEventListener("click", () => appWindow.close());
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindow.close(); });
 
+// ------------------------------------------------------------------ układ telefonu (etap 12d)
+// Te same pola w formularzu K4, pod nimi pełny adres nowego pokoju; „Utwórz” na dole, „‹”/Wstecz = Anuluj.
+let phone = null;
+Hejka.m.whenActive(() => {
+  const M = Hejka.m;
+  const { html } = Lit;
+  const form = $("#create");
+  const field = (id) => $(id).closest("label");
+  const parts = ["#name", "#server", "#nick", "#account", "#show-config"].map(field);
+  const address = Hejka.node(html`<p class="room-m-address" aria-live="polite"></p>`);
+  parts.splice(2, 0, address);
+  form.replaceChildren(...parts);
+  $("#show-config").classList.add("m-switch");
+  phone = () => {
+    const [name, server] = [$("#name").value.trim(), $("#server").value.trim()];
+    address.textContent = name && server ? tr("Adres pokoju: {address}", { address: `${name}@${server}` }) : tr("Podaj nazwę i serwer pokoju.");
+    field("#account").hidden = defaults.accounts.length < 2;
+  };
+  form.addEventListener("input", phone);
+  form.addEventListener("change", phone);
+  M.view().push({ title: tr("Nowy pokój"), body: [Hejka.node(html`<div class="m-form room-m">${form}</div>`),
+    M.primary({ label: tr("Utwórz"), icon: "room-add", run: () => form.requestSubmit() })] });
+  phone();
+});
+
 (async () => {
   try {
     defaults = await invoke("room_defaults");
@@ -56,6 +82,7 @@ document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindo
   } catch (e) {
     notice(e);
   }
+  if (phone) return phone(); // bez klawiatury na starcie – nazwa jest już podpowiedziana
   $("#name").focus();
   $("#name").select();
 })();

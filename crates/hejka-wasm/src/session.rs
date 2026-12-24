@@ -37,6 +37,7 @@ mod dialog;
 mod directory;
 mod emoji;
 mod files;
+mod gifs;
 mod history;
 mod httpreq;
 mod images;
@@ -48,6 +49,7 @@ mod open;
 mod profile;
 mod room_list;
 mod rooms;
+mod stickers;
 mod store;
 mod suggest;
 mod userfile;
@@ -233,6 +235,13 @@ pub trait PluginHost: Send + Sync {
         let _ = (request, title);
         Err(tr!("pliki użytkownika niedostępne"))
     }
+    /// Wybór pliku do wysłania (`open-file` z `transfer: true`, od 0.9.26): plik zostaje w programie,
+    /// wraca `open-file-reply` z numerem wysyłki (`transfer` ≥ [`FILE_OUT_BASE`], `name`, `size`).
+    /// `peer` – rozmowa albo konferencja, do której plik ma pójść (lista transferów).
+    fn pick_file(&self, request: u32, title: &str, peer: &str) -> Result<(), String> {
+        let _ = (request, title, peer);
+        Err("pliki użytkownika niedostępne".into())
+    }
     /// Prośba wtyczki o położenie użytkownika (API 3, `location-get`, od 0.9.25): program sprawdza sekcję
     /// `location` opisu i pyta o zgodę. Wynik wraca poleceniem [`Command::Plugin`] `location-reply`
     /// (`request` i `lat`, `lon` albo `error`; bez nich – odmowa).
@@ -246,7 +255,8 @@ pub trait PluginHost: Send + Sync {
         let _ = target;
         Err(tr!("okna programu niedostępne"))
     }
-    /// Wpis albo źródło w widoku „Powiadomienia” (API 3, `news-source`, `news-item`, od 0.9.3) –
+    /// Wpis albo źródło w widoku „Powiadomienia” (API 3, `news-source`, `news-item`, od 0.9.3;
+    /// `news-read`, od 0.9.27) –
     /// argumenty i uprawnienie `news` sprawdza program (te same zasady co dla wtyczek JS).
     fn news(&self, name: &str, args: &Value) -> Result<(), String> {
         let _ = (name, args);
@@ -532,6 +542,8 @@ struct Session {
     network_grant: Option<Instant>,
     /// Konferencje, w których sesja jest, i zaproszenia czekające na odpowiedź (identyfikatory).
     rooms: HashSet<String>,
+    /// Konferencje, w których sieć przyjmuje stan pisania (`room-joined` z `typing`, od 0.9.26).
+    typing_rooms: HashSet<String>,
     /// Pseudonimy w konferencjach (API 3 `nick`): pokój → (login → pseudonim); "" – własny.
     room_nicks: HashMap<String, HashMap<String, String>>,
     /// Lista pokoi sieci w widoku „Czaty” (`room-list`, API 3).
@@ -547,6 +559,9 @@ struct Session {
     suggest_pending: Option<u32>,
     /// Emoji, o których obrazki program poprosił (`emoji-get`, od 0.9.23).
     emoji_pending: std::collections::HashSet<String>,
+    /// Naklejki: zestawy podane przez wtyczkę i prośby o pliki.
+    stickers: stickers::Stickers,
+    gifs: gifs::Gifs,
     /// Obrazki i nagrania z odnośników konferencji i historii (`media`, od 0.9.24).
     media: media::Media,
     /// Otwarte widoki wtyczki (`view-open`, od 0.9.8) – identyfikator → sprawdzona treść.
@@ -632,6 +647,7 @@ async fn run(
         typed_passwords: Vec::new(),
         network_grant: None,
         rooms: HashSet::new(),
+        typing_rooms: HashSet::new(),
         room_nicks: HashMap::new(),
         room_list: room_list::RoomList::default(),
         invites: HashSet::new(),
@@ -639,6 +655,8 @@ async fn run(
         file_grant: None,
         suggest_pending: None,
         emoji_pending: Default::default(),
+        stickers: Default::default(),
+        gifs: Default::default(),
         media: Default::default(),
         views,
         user_file: None,
@@ -1076,6 +1094,20 @@ impl Session {
                 Some(ev) => ev,
                 None => return,
             },
+            // Głos w ankiecie (od 0.9.26) – sieć, która przysłała ankietę, zna to zdarzenie.
+            Command::PollVote {
+                to,
+                target,
+                answers,
+            } => {
+                let Some((key, to)) = self.send_target(&to).filter(|_| self.v3()) else {
+                    return;
+                };
+                self.event(
+                    "poll-vote",
+                    json!({ key: to, "id": target, "answers": answers }),
+                )
+            }
             // Po połączeniu – wiadomości z serwera sieci od ostatniej synchronizacji (`history`).
             Command::SyncArchive { after } => match self.history_sync(after) {
                 Some(ev) => ev,
@@ -1187,13 +1219,21 @@ impl Session {
                 )));
             }
             Command::SendChatState { to, state } => {
-                let Some(id) = self.local(&to) else { return };
+                // Konferencja (od 0.9.26) – tylko ta, której `room-joined` miało `typing: true`.
+                let room = self
+                    .room_local(&to)
+                    .filter(|r| self.rooms.contains(*r) && self.typing_rooms.contains(*r));
+                let (key, id) = match (room, self.local(&to)) {
+                    (Some(r), _) => ("room", r),
+                    (None, Some(id)) => ("to", id),
+                    _ => return,
+                };
                 let state = if state == ChatState::Composing {
                     "composing"
                 } else {
                     "paused"
                 };
-                self.event("chat-state", json!({ "to": id, "state": state }))
+                self.event("chat-state", json!({ key: id, "state": state }))
             }
             Command::Disconnect => {
                 let ev = self.event("disconnect", json!({}));
@@ -1334,6 +1374,18 @@ impl Session {
             // Obrazek emoji sieci (od 0.9.23), którego program nie ma w pamięci.
             Command::Plugin { name, data } if self.v3() && name == "emoji-get" => {
                 match self.emoji_get(&data) {
+                    Some(ev) => ev,
+                    None => return,
+                }
+            }
+            Command::Plugin { name, data } if self.v3() && name.starts_with("sticker-") => {
+                match self.sticker_request(&name, &data) {
+                    Some(ev) => ev,
+                    None => return,
+                }
+            }
+            Command::Plugin { name, data } if self.v3() && name.starts_with("gif-") => {
+                match self.gif_request(&name, &data) {
                     Some(ev) => ev,
                     None => return,
                 }
@@ -1836,9 +1888,10 @@ impl Session {
                 let (body, truncated) = clean_message(body);
                 // API 3: obrazki w wiadomości (`images`); od 0.9.11 w wiadomości od rozmówcy także
                 // obrazki doładowywane (`images_wait`, potem akcja `message-images`).
-                let clean = hejka_core::media::plain_media_mark(&body).into_owned();
+                let clean = stickers::defuse(hejka_core::media::plain_media_mark(&body));
                 let own = self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true);
                 let body = self.with_images_wait(args, &emoji::listed(args, &clean)?, !own)?;
+                let body = self.with_stickers(args, body)?;
                 let empty = body.trim().is_empty();
                 // Od 0.9.24 (`host.message_media`): pliki `media` bez treści i we własnej wiadomości
                 // z innego klienta – wiersze samej wiadomości, jak w konferencji.
@@ -1900,14 +1953,18 @@ impl Session {
                 self.media_now(&peer, &marks);
             }
             "chat-state" => {
-                let id = str_id(args, "from")?;
+                let id = str_id(args, "from")?.to_owned();
                 let state = match args.get("state").and_then(Value::as_str) {
                     Some("composing") => ChatState::Composing,
                     Some("paused") => ChatState::Paused,
                     _ => return Err("zły „state”".into()),
                 };
+                // Od 0.9.26: uczestnik konferencji (`room`), w której sesja jest.
+                if args.get("room").is_some_and(|r| !r.is_null()) {
+                    return self.room_typing(args, &id, state == ChatState::Composing);
+                }
                 self.emit(Event::ChatState {
-                    from: self.jid(id),
+                    from: self.jid(&id),
                     resource: self.cfg.plugin.clone(),
                     state,
                 });
@@ -2070,6 +2127,22 @@ impl Session {
                     .clone()
                     .ok_or("widok powiadomień niedostępny")?;
                 host.news(name, &self.news_args(name, args)?)?;
+            }
+            // Wpis przeczytany w innym programie na tym koncie (od 0.9.27) – odwrotność zdarzenia.
+            "news-read" if self.v3() => {
+                let arg = |k: &str| args.get(k).and_then(Value::as_str);
+                let source = arg("source")
+                    .filter(|s| hejka_core::events::valid_news_source(s))
+                    .ok_or("zły „source”")?;
+                let key = arg("key")
+                    .filter(|k| hejka_core::events::valid_news_key(k))
+                    .ok_or("zły „key”")?;
+                let host = self
+                    .cfg
+                    .host
+                    .clone()
+                    .ok_or("widok powiadomień niedostępny")?;
+                host.news(name, &json!({ "source": source, "key": key }))?;
             }
             "info" => {
                 let rows = info_rows(args)?;
@@ -2246,9 +2319,15 @@ impl Session {
                 }
             }
             "message-error" => {
-                let to = str_id(args, "to")?;
                 let text = reason(args, "text");
-                // Na razie komunikat programu – okno rozmowy nie ma błędów przy pojedynczych wiadomościach.
+                // Od 0.9.26: z `id` – powód przy samej wiadomości w oknie rozmowy, także w konferencji.
+                let room = args.get("room").is_some_and(|r| !r.is_null());
+                if room || args.get("id").is_some_and(|i| !i.is_null()) {
+                    let (peer, id) = self.own_message(args)?;
+                    self.emit(Event::NotSent { peer, id, text });
+                    return Ok(());
+                }
+                let to = str_id(args, "to")?;
                 self.emit(Event::Error(if text.is_empty() {
                     tr!("Wiadomość do {jid} nie została wysłana", jid = to)
                 } else {
@@ -2259,6 +2338,12 @@ impl Session {
                     )
                 }));
             }
+            // Od 0.9.26: własna wiadomość poszła zaszyfrowana (kłódka przy wierszu).
+            "message-encrypted" if self.v3() => {
+                let (peer, id) = self.own_message(args)?;
+                self.emit(Event::SentEncrypted { peer, id });
+            }
+            "poll-update" if self.v3() => self.poll_update(args)?,
             "attention" => {
                 let from = self.jid(str_id(args, "from")?);
                 self.emit(Event::Attention { from });
@@ -2268,6 +2353,11 @@ impl Session {
             "suggestions" => self.suggestions(args)?,
             "emoji-set" if self.v3() => self.emoji_set(args)?,
             "emoji-image" if self.v3() => self.emoji_image(args)?,
+            "sticker-set" if self.v3() => self.sticker_set(args)?,
+            "sticker-image" if self.v3() => self.sticker_image(args)?,
+            "gif-support" if self.v3() => self.gif_support(args)?,
+            "gif-results" if self.v3() => self.gif_results(args)?,
+            "gif-image" if self.v3() => self.gif_image(args)?,
             "view-open" | "view-patch" | "view-close" => self.view_action(name, args)?,
             "read-elsewhere" => {
                 let peer = match (args.get("from"), args.get("room")) {
@@ -2532,6 +2622,10 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             // Od 0.9.25: akcja `location-get` (sekcja `location` opisu) i odświeżanie widoków (`refresh`).
             "location": true,
             "view_refresh": true,
+            // Naklejki: `stickers` w wiadomościach, `sticker-set`, `sticker-get`, wysyłanie.
+            "stickers": stickers::host(),
+            // Wyszukiwarka GIF-ów (`gif-support`, `gif-search`) i `media` w `message-correct`.
+            "gifs": gifs::host(),
         },
     })
 }

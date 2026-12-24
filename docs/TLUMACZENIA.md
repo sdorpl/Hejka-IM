@@ -18,6 +18,7 @@ to nowy klucz: stare tłumaczenie wypada przy `update` i trzeba je wpisać od no
 | Liczby w oknie | `trn(n, "{n} kontakt", "{n} kontakty", "{n} kontaktów")` |
 | Liczby w rdzeniu | `trn!(n, "{n} kontakt", "{n} kontakty", "{n} kontaktów")` |
 | Stała z tekstem w rdzeniu | `tr_mark!("…")` przy definicji, `i18n::tr(stała)` przy użyciu |
+| Błąd `hejka-omemo` w komunikacie | `i18n::tr(&e.to_string())` – skrzynka nie zależy od `hejka-core`, klucze ma z własnego `tr_mark!` |
 | Stała w polu wysyłanym do okna | `tr_mark!("…")` i `#[serde(serialize_with = "hejka_core::i18n::serialize_tr")]` przy polu |
 
 - Klucz jest zawsze napisem w cudzysłowie, nie zmienną ani szablonem z `${…}` – inaczej narzędzie go nie znajdzie
@@ -91,6 +92,4 @@ działa od następnego uruchomienia. Ustawienie z nieznanym językiem wraca do p
   `tools/i18n.py report` nie dochodzi do zera: liczy też teksty dziennika, testów, porównywane w kodzie i –
   w plikach JS – część tekstów już objętych.
 - Teksty w kodzie Kotlin Androida (powiadomienia, kanały i przyciski powiadomień, błędy plików).
-- Błędy `hejka-omemo` mają klucze (`tr_mark!`), ale tłumaczą się na razie tylko przy plikach; w komunikatach sesji
-  (`crates/hejka-xmpp/src/session/omemo.rs`, pole `{error}`) potrzebne jest jeszcze `i18n::tr(&e.to_string())`.
 - Dodatki: wtyczka dostaje kod języka w `start.app.language`, ale API nie ma własnych katalogów tłumaczeń.

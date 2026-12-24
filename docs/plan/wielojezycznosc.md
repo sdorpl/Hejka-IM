@@ -10,7 +10,8 @@ Program na razie tylko po polsku, gotowy do dodania języków; zasady – `docs/
 - ✅ Witryna: polska strona źródłowa, angielska składana z `site/_jezyki/en.json`, wykrywanie języka i flagi.
 - ◐ Teksty okien i rdzenia przez `tr()` – punkty 1–10 niżej.
 - ☐ Teksty Androida (Kotlin) – punkt 9; tłumaczenia dodatków (zmiana API – do uzgodnienia).
-- ◐ Pierwszy język poza polskim: angielski katalog `app/lang/en.json` jest pełny (3216 tekstów, 2026-12-23).
+- ◐ Pierwszy język poza polskim: angielski katalog `app/lang/en.json` jest pełny (3325 tekstów, 2026-12-24, razem z tekstami
+  z wydań 0.9.25–0.9.27 oraz naklejkami i GIF-ami).
   Zostaje przejrzenie okien po angielsku i włączenie języka (`LANGUAGES`, `CATALOGS`) – decyzja użytkownika.
 
 ## Teksty okien i rdzenia przez `tr()`
@@ -28,8 +29,8 @@ Program na razie tylko po polsku, gotowy do dodania języków; zasady – `docs/
 6. ☐ Scenariusze `tools/screenshots.sh` szukają okien po polskich tytułach – przebieg w innym języku wymaga
    szukania po etykiecie okna.
 7. ✅ Stałe teksty szablonów wbudowanych i skórek dołączonych do programu (`I18n.trHtml`, `tools/i18n.py`).
-8. ◐ `hejka-omemo`: błędy mają klucze, tłumaczą się przy plikach; komunikaty sesji (pole `{error}`
-   w `crates/hejka-xmpp/src/session/omemo.rs`) czekają na `i18n::tr`.
+8. ✅ `hejka-omemo`: błędy mają klucze i tłumaczą się przy plikach oraz w komunikatach sesji (pole `{error}`
+   w `crates/hejka-xmpp/src/session/omemo.rs`) (2026-12-24).
 9. ☐ Android: rdzeń podaje teksty przy starcie, a Kotlin zapisuje je w `SharedPreferences`, bo usługi i odbiorniki
    działają też bez rdzenia; bez zapisu – tekst polski. Kanały powiadomień trzeba po zmianie języka utworzyć
    ponownie z tym samym identyfikatorem (system podmienia wtedy nazwę i opis).

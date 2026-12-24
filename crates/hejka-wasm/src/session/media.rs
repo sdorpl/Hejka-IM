@@ -246,6 +246,58 @@ impl Session {
         });
     }
 
+    /// `message-correct` z pustym `body` i `media`: sieć dosłała obrazek odnośnika. Pierwszy plik
+    /// zastępuje treść wiersza dopiero po pobraniu; nieudane pobranie zostawia dotychczasową treść.
+    pub(super) fn media_filled(
+        &mut self,
+        peer: String,
+        incoming: bool,
+        id: String,
+        args: &Value,
+    ) -> Result<(), String> {
+        let link = self.media_links(args)?.into_iter().next();
+        let (Some(link), Some(host)) = (link, self.cfg.host.clone()) else {
+            return Err("„media”: brak pliku".into());
+        };
+        // Bieżące pobrania mają wspólny limit – ponad nim zostaje sam odnośnik.
+        let key = hejka_xmpp::sha1_hex(link.url.as_bytes());
+        let slot = format!("poprawka {peer} {id}");
+        {
+            let mut running = lock(&self.media.running);
+            if running.len() >= MAX_QUEUED || running.contains_key(&slot) {
+                return Ok(());
+            }
+            running.insert(slot.clone(), BTreeSet::new());
+        }
+        let opts = self.media_options();
+        let plugin = self.cfg.plugin.clone();
+        let (running, turns) = (self.media.running.clone(), self.media.turns.clone());
+        let events = self.events.clone();
+        let audio = media::is_audio_name(&link.name);
+        tokio::spawn(async move {
+            let turn = turns.acquire_owned().await;
+            let res = stored(host, key, link, opts).await;
+            drop(turn);
+            lock(&running).remove(&slot);
+            match res {
+                Ok(name) => {
+                    let mark = MediaMark::File { name: &name, audio }.to_string();
+                    let _ = events.send(Event::MediaFilled {
+                        peer,
+                        incoming,
+                        id,
+                        mark,
+                    });
+                }
+                Err(e) => hejka_core::plugin_log::push(
+                    &plugin,
+                    &format!("obrazek odnośnika nie pobrany: {e}"),
+                ),
+            }
+        });
+        Ok(())
+    }
+
     fn media_options(&self) -> http::Options {
         http::Options {
             proxy: self.cfg.network.proxy.clone(),

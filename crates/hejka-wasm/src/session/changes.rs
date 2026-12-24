@@ -65,6 +65,23 @@ pub(super) fn message_id(args: &Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("zły „{key}”"))
 }
 
+/// Pole `poll` wiadomości (od 0.9.26); zła ankieta nie gubi wiadomości – zostaje jej treść i wpis
+/// w dzienniku wtyczki.
+pub(super) fn message_poll(plugin: &str, args: &Value) -> Option<Box<hejka_core::poll::Poll>> {
+    poll_arg(args).unwrap_or_else(|e| {
+        hejka_core::plugin_log::push(plugin, &e);
+        None
+    })
+}
+
+/// Pole `poll` akcji (od 0.9.26).
+fn poll_arg(args: &Value) -> Result<Option<Box<hejka_core::poll::Poll>>, String> {
+    match args.get("poll") {
+        None | Some(Value::Null) => Ok(None),
+        Some(p) => hejka_core::poll::parse(p).map(|p| Some(Box::new(p))),
+    }
+}
+
 impl Session {
     /// Identyfikatory wiadomości z akcji `message` (`id`, API 3): zapamiętane przy wierszu –
     /// do poprawek, wycofań, reakcji i odpowiedzi.
@@ -95,6 +112,9 @@ impl Session {
             return Err("sieć bez funkcji „formatting” w protocol.features".into());
         }
         let spans = hejka_core::format::from_json(args.get("styles"), clean)?;
+        if !self.rooms_on() && spans.iter().any(|s| s.room.is_some()) {
+            return Err("zakres stylu „room”: sieć bez funkcji „rooms”".into());
+        }
         Ok(if body.starts_with(clean) {
             spans
         } else {
@@ -114,8 +134,13 @@ impl Session {
 
     /// Zdarzenie `send-message`: treść i, w sieci z `formatting`, zakresy stylów.
     pub(super) fn send_message_event(&self, to: &str, body: &str, id: Option<&str>) -> Value {
-        let (body, styles) = self.outgoing_styles(body);
+        let sticker = self.sticker_out(body);
+        let (body, styles) = match &sticker {
+            Some(_) => (String::new(), Vec::new()),
+            None => self.outgoing_styles(body),
+        };
         let mut ev = json!({ "to": to, "body": body });
+        super::stickers::put(&mut ev, sticker);
         if let Some(id) = id {
             ev["id"] = json!(id);
         }
@@ -155,6 +180,9 @@ impl Session {
             .map(|n| contact::clean_text(n, contact::MAX_NAME))
             .filter(|n| !n.is_empty());
         extra.silent = args.get("silent").and_then(Value::as_bool) == Some(true);
+        // Od 0.9.26: szyfrowana przez sieć wtyczki i ankieta.
+        extra.encrypted = args.get("encrypted").and_then(Value::as_bool) == Some(true);
+        extra.poll = message_poll(&self.cfg.plugin, args);
         if self.has("replies")
             && self.extras.replies
             && let Ok(id) = message_id(args, "reply_to")
@@ -162,6 +190,24 @@ impl Session {
             extra.reply_to = id;
         }
         Ok(extra)
+    }
+
+    /// `reply_to` wiadomości z historii sieci (od 0.9.26; `history-page`, `history-message`) – warunki jak
+    /// w `message` i `room-message`; zły identyfikator jest pomijany, wiadomość zostaje. Początek
+    /// cytowanej treści program bierze z wiersza `↪ kto: …`, gdy samej wiadomości nie zna.
+    pub(super) fn history_reply(&self, args: &Value, room: bool) -> hejka_xmpp::ReplyTo {
+        let on = if room {
+            self.room_replies()
+        } else {
+            self.v3() && self.has("replies") && self.extras.replies
+        };
+        hejka_xmpp::ReplyTo {
+            id: on
+                .then(|| message_id(args, "reply_to").ok())
+                .flatten()
+                .unwrap_or_default(),
+            text: String::new(),
+        }
     }
 
     /// Rozmowa, której dotyczy zmiana: `from` (od rozmówcy) albo `to` z `sent: true` (własna,
@@ -184,6 +230,36 @@ impl Session {
         }
     }
 
+    /// Własna wiadomość z akcji (od 0.9.26): `to` albo `room` (konferencja, w której sesja jest) i `id`.
+    pub(super) fn own_message(&self, args: &Value) -> Result<(String, String), String> {
+        let id = message_id(args, "id")?;
+        let peer = match args.get("room") {
+            None | Some(Value::Null) => self.jid(str_id(args, "to")?),
+            Some(_) => {
+                let room = str_id(args, "room")?;
+                if !(self.rooms_on() && self.rooms.contains(room)) {
+                    return Err(format!("sesja nie jest w konferencji „{room}”"));
+                }
+                self.room_jid(room)
+            }
+        };
+        Ok((peer, id))
+    }
+
+    /// `poll-update` (od 0.9.26): nowy stan ankiety wiadomości `id` – adres jak w `message-correct`.
+    pub(super) fn poll_update(&self, args: &Value) -> Result<(), String> {
+        let (peer, incoming) = self.change_peer(args)?;
+        let id = message_id(args, "id")?;
+        let poll = poll_arg(args)?.ok_or("brak „poll”")?;
+        self.emit(Event::PollChanged {
+            peer,
+            incoming,
+            id,
+            poll,
+        });
+        Ok(())
+    }
+
     pub(super) fn need(&self, feature: &str) -> Result<(), String> {
         if self.has(feature) {
             Ok(())
@@ -204,9 +280,12 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (clean, truncated) = clean_message(body);
-                let clean = hejka_core::media::plain_media_mark(&clean).into_owned();
-                let body = super::emoji::listed(args, &clean)?;
+                let clean = super::stickers::defuse(hejka_core::media::plain_media_mark(&clean));
+                let body = self.with_stickers(args, super::emoji::listed(args, &clean)?)?;
                 if body.trim().is_empty() {
+                    if self.v3() && args.get("media").is_some_and(|m| !m.is_null()) {
+                        return self.media_filled(peer, incoming, replaces, args);
+                    }
                     return Err("pusta poprawka".into());
                 }
                 // Od 0.9.24: formatowanie nowej treści (wcześniej wiersz tracił style).
@@ -282,12 +361,13 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (body, _) = clean_message(body);
+                let body = super::stickers::defuse(body.into());
+                // Archiwum programu trzyma sam tekst: style tylko sprawdzone (granica danych).
+                self.styles(args, &body, &body)?;
+                let body = self.with_stickers(args, super::emoji::listed(args, &body)?)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }
-                // Archiwum programu trzyma sam tekst: style tylko sprawdzone (granica danych).
-                self.styles(args, &body, &body)?;
-                let body = super::emoji::listed(args, &body)?;
                 let time = sent_time(args)?.ok_or("zły albo brak „time”")?;
                 let id = message_id(args, "id")?;
                 self.emit(Event::ArchivedMessage {
@@ -302,6 +382,7 @@ impl Session {
                     },
                     encrypted: false,
                     read: false,
+                    reply: self.history_reply(args, false),
                 });
             }
             "history-done" => {

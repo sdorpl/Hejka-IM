@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::contact::clean_text;
 
 /// Najwięcej węzłów drzewa jednego konta.
-pub const MAX_NODES: usize = 2000;
+pub const MAX_NODES: usize = 5000;
 /// Najdłuższa nazwa węzła (znaki).
 pub const MAX_NAME: usize = 100;
 /// Najdłuższy identyfikator węzła (bajty; jak identyfikatory pokojów sieci).
@@ -38,7 +38,9 @@ pub enum Kind {
     Category,
     /// Kanał tekstowy – pokój sieci (`<id>@rooms.<domena>`).
     Channel,
-    /// Wątek pod kanałem – też pokój.
+    /// Forum (od 0.9.26) – kanał z samymi wątkami; wejście jak do pokoju, wtyczka pokazuje listę wpisów.
+    Forum,
+    /// Wątek pod kanałem albo forum – też pokój.
     Thread,
     /// Kanał głosowy – widoczny, bez wejścia z okna rozmowy.
     Voice,
@@ -47,7 +49,7 @@ pub enum Kind {
 impl Kind {
     /// Węzeł, do którego się wchodzi jak do pokoju.
     pub fn joinable(self) -> bool {
-        matches!(self, Kind::Channel | Kind::Thread)
+        matches!(self, Kind::Channel | Kind::Forum | Kind::Thread)
     }
 }
 
@@ -111,14 +113,15 @@ pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
             .and_then(|k| serde_json::from_value(k).ok())
             .ok_or_else(|| {
                 bad(&tr!(
-                    "„kind”: folder, space, category, channel, thread albo voice"
+                    "„kind”: folder, space, category, channel, forum, thread albo voice"
                 ))
             })?;
         let needs = match kind {
             Kind::Folder | Kind::Space => Some("spaces"),
             Kind::Thread => Some("threads"),
             Kind::Voice => Some("voice"),
-            Kind::Category | Kind::Channel => None,
+            // Forum bez nowej zdolności – jak foldery: wtyczka wysyła je według `host.version`.
+            Kind::Category | Kind::Channel | Kind::Forum => None,
         };
         if let Some(c) = needs.filter(|c| !has(c)) {
             return Err(bad(&tr!(
@@ -147,10 +150,10 @@ pub fn parse(items: &Value, caps: &[String]) -> Result<Vec<Node>, String> {
             Kind::Folder => parent_kind.is_none(),
             Kind::Space => matches!(parent_kind, None | Some(Kind::Folder)),
             Kind::Category => matches!(parent_kind, None | Some(Kind::Space)),
-            Kind::Channel | Kind::Voice => {
+            Kind::Channel | Kind::Forum | Kind::Voice => {
                 matches!(parent_kind, None | Some(Kind::Space | Kind::Category))
             }
-            Kind::Thread => matches!(parent_kind, Some(Kind::Channel)),
+            Kind::Thread => matches!(parent_kind, Some(Kind::Channel | Kind::Forum)),
         };
         if !fits {
             return Err(bad(&tr!("niedozwolony rodzic dla tego rodzaju")));
@@ -228,6 +231,13 @@ mod tests {
             )
             .is_err()
         );
+
+        // Forum (od 0.9.26): wątki pod nim, wejście jak do pokoju.
+        let forum = json!([
+            { "id": "f", "kind": "forum", "name": "pomoc" },
+            { "id": "t", "kind": "thread", "parent": "f", "name": "wpis" }
+        ]);
+        assert!(parse(&forum, &all).unwrap()[0].kind.joinable());
 
         // Bez zdolności: przestrzeń odrzucona, wzmianki i wyciszenie pominięte.
         let none = caps(&[]);

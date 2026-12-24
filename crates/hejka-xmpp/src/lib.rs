@@ -13,6 +13,7 @@ pub mod dns;
 pub mod http;
 pub mod news;
 pub mod register;
+mod sasl2_login;
 mod sasl_login;
 pub mod sdp;
 mod session;
@@ -29,7 +30,7 @@ use std::fmt;
 use std::net::IpAddr;
 use std::time::Duration;
 
-use hejka_core::account::Secret;
+use hejka_core::account::{SavedLogin, Secret};
 use hejka_core::contact::{Availability, ChatState, Contact};
 use hejka_core::jid;
 use hejka_core::room::{Affiliation, Form, Occupant};
@@ -86,6 +87,8 @@ pub struct Config {
     /// Zapisane klucze i sesje OMEMO tego konta – z ostatniego [`Event::OmemoState`]; `None` –
     /// nowe urządzenie OMEMO.
     pub omemo: Option<Vec<u8>>,
+    /// Zapamiętane szybkie logowanie (XEP-0484) – z ostatniego [`Event::LoginState`].
+    pub login: Option<SavedLogin>,
 }
 
 /// Sieć: serwer pośredniczący i zaufane certyfikaty (wspólne dla kont).
@@ -206,6 +209,13 @@ pub enum Command {
         to: String,
         id: Option<String>,
         kind: Outgoing,
+    },
+    /// Głos w ankiecie wiadomości `target` (sieć wtyczki, od 0.9.26): cały zestaw odpowiedzi,
+    /// pusty – wycofanie. XMPP – nic.
+    PollVote {
+        to: String,
+        target: String,
+        answers: Vec<u32>,
     },
     /// Włączone rozszerzenia wiadomości (ogłaszane rozmówcom w możliwościach klienta).
     SetExtras(Extras),
@@ -539,6 +549,9 @@ pub struct MessageExtra {
     /// Odpowiedź na wiadomość o tym identyfikatorze (XEP-0461); puste – zwykła wiadomość.
     /// Cytat zastępczy jest wtedy usunięty z treści.
     pub reply_to: String,
+    /// Cytat zastępczy wycięty z treści (XEP-0428, bez „> ”) – początek cytowanej wiadomości według
+    /// nadawcy odpowiedzi; do pokazania tylko wtedy, gdy program sam jej nie zna.
+    pub reply_text: String,
     /// Bez powiadomienia: bez dźwięku, dymka i otwierania okna (sieć wtyczki, np. wyciszona
     /// rozmowa – akcja `message` z `silent: true`, API 3). Wiersz trafia do rozmowy i archiwum.
     pub silent: bool,
@@ -565,6 +578,8 @@ pub struct MessageExtra {
     /// Zaszyfrowana z urządzenia, któremu nie ufamy (odrzuconego albo niesprawdzonego, gdy
     /// kontakt ma sprawdzone urządzenie).
     pub untrusted: bool,
+    /// Ankieta (sieć wtyczki, pole `poll`, od 0.9.26) – okno pokazuje ją zamiast treści.
+    pub poll: Option<Box<hejka_core::poll::Poll>>,
 }
 
 /// Zaufanie do urządzenia OMEMO.
@@ -644,6 +659,14 @@ pub struct HistoryBefore {
     pub id: String,
 }
 
+/// Wskazanie wiadomości, na którą odpowiada wiadomość z archiwum – jak [`MessageExtra::reply_to`]
+/// i [`MessageExtra::reply_text`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReplyTo {
+    pub id: String,
+    pub text: String,
+}
+
 /// Wiadomość ze strony historii sieci wtyczki.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HistoryLine {
@@ -664,6 +687,11 @@ pub struct HistoryLine {
     pub retracted: bool,
     /// Usunął ją moderator – z powodem (może być pusty).
     pub moderated: Option<String>,
+    /// Odpowiedź; pusty identyfikator – zwykła wiadomość.
+    pub reply: ReplyTo,
+    /// Jak w [`MessageExtra`] (od 0.9.26).
+    pub encrypted: bool,
+    pub poll: Option<Box<hejka_core::poll::Poll>>,
 }
 
 /// Podpowiedź pola pisania od wtyczki sieci (akcja `suggestions`, od 0.9.8): `label` – co widać
@@ -685,6 +713,25 @@ pub struct Suggestion {
 pub struct EmojiItem {
     pub id: String,
     pub name: String,
+}
+
+/// Naklejka zestawu do okna wyboru; `tags` – słowa do szukania.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct StickerItem {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tags: String,
+}
+
+/// GIF z wyszukiwarki konta: `url` – adres, który się wysyła.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct GifItem {
+    pub id: String,
+    pub url: String,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 /// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
@@ -848,6 +895,9 @@ pub enum Event {
     /// Klucze i sesje OMEMO się zmieniły – aplikacja zapisuje je (plik prywatny) i podaje
     /// w [`Config::omemo`] przy następnym połączeniu.
     OmemoState(OmemoBlob),
+    /// Zapamiętane logowanie się zmieniło (nowy albo odrzucony token) – aplikacja zapisuje je
+    /// z hasłami i podaje w [`Config::login`] przy następnym połączeniu.
+    LoginState(Box<SavedLogin>),
     /// Urządzenia OMEMO adresu (odpowiedź na [`Command::OmemoDevices`] i po zmianie zaufania).
     OmemoDevices {
         jid: String,
@@ -921,6 +971,8 @@ pub enum Event {
         encrypted: bool,
         /// Ta i wcześniejsze wiadomości rozmowy są już przeczytane na innym urządzeniu (XEP-0490).
         read: bool,
+        /// Odpowiedź; pusty identyfikator – zwykła wiadomość.
+        reply: ReplyTo,
     },
     /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
     /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.
@@ -938,6 +990,30 @@ pub enum Event {
     Attention { from: String },
     /// Rozmówca potwierdził doręczenie wiadomości o identyfikatorze `id` (XEP-0184).
     Delivered { from: String, id: String },
+    /// Własna wiadomość `id` nie została wysłana (sieć wtyczki, `message-error`, od 0.9.26);
+    /// `text` – powód, może być pusty.
+    NotSent {
+        peer: String,
+        id: String,
+        text: String,
+    },
+    /// Własna wiadomość `id` poszła zaszyfrowana (sieć wtyczki, `message-encrypted`, od 0.9.26).
+    SentEncrypted { peer: String, id: String },
+    /// Nowy stan ankiety w wiadomości `id` (sieć wtyczki, `poll-update`, od 0.9.26).
+    PollChanged {
+        peer: String,
+        incoming: bool,
+        id: String,
+        poll: Box<hejka_core::poll::Poll>,
+    },
+    /// Uczestnik `nick` konferencji sieci wtyczki pisze albo przestał (od 0.9.26).
+    RoomTyping {
+        room: String,
+        nick: String,
+        typing: bool,
+    },
+    /// Konferencja przyjmuje własny stan pisania (`room-joined` z `typing`, od 0.9.26).
+    RoomSendTyping { room: String, on: bool },
     /// Rozmówca pisze, przerwał pisanie, zamknął rozmowę…
     ChatState {
         from: String,
@@ -1048,6 +1124,32 @@ pub enum Event {
     },
     /// Obrazek emoji na prośbę programu (`emoji-get`, od 0.9.23); `None` – sieć go nie ma.
     EmojiImage { id: String, data: Option<Vec<u8>> },
+    /// Zestaw naklejek konta do okna wyboru; bez pozycji – usunięty. `favorites` – ulubione konta.
+    StickerSet {
+        set: String,
+        name: String,
+        favorites: bool,
+        items: Vec<StickerItem>,
+    },
+    /// Plik naklejki na prośbę programu; `None` – sieć go nie ma.
+    StickerFile { id: String, data: Option<Vec<u8>> },
+    /// Konto ma wyszukiwarkę GIF-ów (`favorites` – także ulubione).
+    GifSupport { name: String, favorites: bool },
+    /// Odpowiedź na szukanie GIF-ów: pozycje albo powód błędu.
+    GifResults {
+        request: u64,
+        result: Result<Vec<GifItem>, String>,
+    },
+    /// Podgląd GIF-a na prośbę programu; `None` – sieć go nie ma.
+    GifFile { id: String, data: Option<Vec<u8>> },
+    /// Obrazek odnośnika, który sieć dosłała osobno: znacznik pliku zastępuje treść wiadomości `id`
+    /// (to nie poprawka – bez znaku „poprawiona”).
+    MediaFilled {
+        peer: String,
+        incoming: bool,
+        id: String,
+        mark: String,
+    },
     /// Konferencja sieci wtyczki tylko do odczytu (`Some` – powód, może być pusty) albo znów
     /// z pisaniem (`None`); akcja `room-joined` z polem `readonly` (od 0.9.8).
     RoomReadOnly {
@@ -1063,6 +1165,8 @@ pub enum Event {
         kind: NoticeKind,
         nick: Option<String>,
     },
+    /// Nazwa konferencji sieci wtyczki (akcja `room-joined`, pole `title`).
+    RoomTitle { room: String, title: String },
     /// Temat pokoju (`nick` – kto zmienił; pusty – pokój).
     RoomSubject {
         room: String,
@@ -1307,6 +1411,7 @@ mod tests {
             network: Network::default(),
             roster: None,
             omemo: None,
+            login: None,
         }
     }
 

@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use hejka_core::DataDir;
 use hejka_core::account::{
-    Account, AccountDraft, AccountId, AccountList, Secret, Secrets, TlsMode,
+    Account, AccountDraft, AccountId, AccountList, SavedLogin, Secret, Secrets, TlsMode,
 };
 use hejka_core::roster::SortKey;
 use hejka_core::settings::{
@@ -493,6 +493,28 @@ impl AppState {
         self.edit_secrets(|s| s.set_mail_password(source, secret))
     }
 
+    /// Zapamiętane szybkie logowanie konta XMPP.
+    pub fn saved_login(&self, id: AccountId, jid: &str) -> Option<SavedLogin> {
+        self.lock().secrets.login(id, jid).cloned()
+    }
+
+    /// Zapisuje szybkie logowanie – tylko konta z zapamiętanym hasłem i pod tym samym adresem.
+    pub fn save_login(&self, id: AccountId, login: SavedLogin) -> Result<(), String> {
+        {
+            let st = self.lock();
+            let same = st
+                .accounts
+                .get(id)
+                .is_some_and(|a| a.jid.eq_ignore_ascii_case(&login.jid));
+            if !same || st.secrets.password(id).is_none() {
+                return Ok(());
+            }
+        }
+        self.edit_secrets(|s| {
+            s.set_login(id, login);
+        })
+    }
+
     /// Zapisuje nowe hasło konta, jeśli konto miało zapamiętane (po zmianie hasła na serwerze).
     pub fn replace_saved_password(&self, id: AccountId, secret: Secret) -> Result<bool, String> {
         if self.lock().secrets.password(id).is_none() {
@@ -585,6 +607,39 @@ mod tests {
             auto_connect: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn fast_login_is_saved_only_with_the_password() {
+        let root = dir("fast-login");
+        let st = AppState::load(DataDir::open(&root).unwrap());
+        let ids: Vec<AccountId> = {
+            let mut l = st.lock();
+            ["jan@example.org", "ola@example.org"]
+                .map(|j| l.accounts.add(&draft(j)).unwrap())
+                .to_vec()
+        };
+        st.edit_secrets(|s| s.set_password(ids[0], Secret::new("haslo".into()).unwrap()))
+            .unwrap();
+        let login = |jid: &str| SavedLogin {
+            jid: jid.into(),
+            client_id: "d4565fa7-4d72-4749-b3d3-740edbf87770".into(),
+            mechanism: "HT-SHA-256-NONE".into(),
+            token: Secret::new("token".into()).unwrap(),
+            expiry: i64::MAX,
+        };
+        // Inny adres niż konta i konto bez zapamiętanego hasła – nic nie zapisujemy.
+        st.save_login(ids[0], login("ola@example.org")).unwrap();
+        st.save_login(ids[1], login("ola@example.org")).unwrap();
+        assert_eq!(st.saved_login(ids[0], "jan@example.org"), None);
+        assert_eq!(st.saved_login(ids[1], "ola@example.org"), None);
+        st.save_login(ids[0], login("jan@example.org")).unwrap();
+        assert!(st.saved_login(ids[0], "jan@example.org").is_some());
+        // Nowe hasło unieważnia token.
+        let new = Secret::new("nowe".into()).unwrap();
+        assert!(st.replace_saved_password(ids[0], new).unwrap());
+        assert_eq!(st.saved_login(ids[0], "jan@example.org"), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

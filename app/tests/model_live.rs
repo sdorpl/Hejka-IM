@@ -29,6 +29,7 @@ fn config(server: &TestServer, local: &str, password: &str) -> Config {
         network: Default::default(),
         roster: None,
         omemo: None,
+        login: None,
     }
 }
 

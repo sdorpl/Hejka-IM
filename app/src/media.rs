@@ -1393,6 +1393,7 @@ mod tests {
                 network: Default::default(),
                 roster: None,
                 omemo: None,
+                login: None,
             };
             let (ha, mut ra) = spawn(cfg(&aj, &ap)).unwrap();
             let (hb, mut rb) = spawn(cfg(&bj, &bp)).unwrap();
@@ -1546,6 +1547,7 @@ mod tests {
                 network: Default::default(),
                 roster: None,
                 omemo: None,
+                login: None,
             })
             .unwrap();
             let (tx, mut out) = tokio::sync::mpsc::unbounded_channel::<Out>();

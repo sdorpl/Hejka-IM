@@ -13,6 +13,36 @@ Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md`
   `unread_mark_unread`, `Unread::mark_unread` w `recent.rs` + test): rozmowa wraca do nieprzeczytanych bez zmyślonego
   licznika („•” zamiast liczby); też w „Czaty → Moje”.
 
+- ◐ (2026-12-23) Przegląd nowego interfejsu (zgłoszenie: listy wydarzeń dodatku nie dało się przewinąć). Poprawione:
+  bloki widoku wtyczki nie ściskają się poniżej treści (lista była ucięta – też na komputerze w widoku bez działów);
+  Przeglądarka usług i Ad-Hoc przewijają się w całości („Lista właściwości” miała zerową wysokość); okno wtyczki
+  z tabelą przewija się w całości; przełączniki wierszy wyglądają jak na stronie wtyczki; pola wyboru w kolorze
+  akcentu skórki w każdym oknie; pola Proxy na całą szerokość; błąd źródła powiadomień na czerwono bez podwójnego
+  „Błąd:”; szuflada rozmów bez zaznaczania tekstu; usunięte powtórzenia: „Odśwież”/„Wyczyść” pod paskiem widoku,
+  zapis awatara w pasku, nazwa skórki pod tytułem, „Inna reakcja…” obok „☺+”. ☐ Telefon.
+- ◐ (2026-12-24) Porządek po przeglądzie (decyzje użytkownika). ☐ Telefon.
+  - Nazwy: wszędzie „Archiwum” (było też „Historia”), „Moje awatary” (było „Dostosuj swoje awatary”), „Edytor awatara”
+    – także na komputerze.
+  - Arkusz menu bez poleceń, które są na kafelkach, dolnym pasku albo w „Dodatkach” (Wyślij wiadomość do, Dodaj kontakt,
+    Znajdź na liście, Dołącz do pokoju, Czaty – lista pokoi, Zainstaluj dodatek z pliku).
+  - „Dodatki” = wtyczki i instalacja; skórki, emotikony i dźwięki tylko w Ustawieniach, a z ich stron „Szczegóły
+    i usuwanie…” otwiera listę tego rodzaju. Strona „Dodatki” Ustawień na telefonie ukryta.
+  - Nowe widoki: „Czaty → Przeglądaj” (`browsePhone` w `rooms-view.js`: wybór serwera arkuszem, szukanie, filtr, postęp,
+    pokoje, foldery i drzewo kanałów jako lista K2, 200 wierszy naraz), Serwery rozmów, Dołącz do pokoju, Nowy pokój,
+    Konfiguracja pokoju (powiązania poziom niżej, zapis powiązania od razu).
+  - Kształt awatarów: jedna opcja „Dostosuj wygląd” → według skórki / kwadratowe / okrągłe (`avatar_shape`,
+    `WindowOptions`, test); obejmuje listę, rozmowę, Czaty, Powiadomienia i połączenia. Nieprzeczytane w „Czaty → Moje”
+    – jedna plakietka na całym telefonie (kontakty, grupy, przypięte, Czaty, Powiadomienia,
+    szuflada rozmów): kolor `--hk-unread`, 22 px.
+  - Sprawdzone na telefonie (OnePlus 6T, Android 10, 2026-12-24): menu, Czaty, drzewo kanałów, Dołącz, Nowy pokój,
+    Serwery rozmów, Dodatki ↔ Ustawienia, Wstecz. Po próbie: liczba osób bez powtórzenia w nazwie, konto ukryte przy
+    pokoju z listy, „Utwórz pokój” schowane przy klawiaturze.
+  - ✅ Wstecz z rozmowy zostawia pokoje otwarte, wychodzi z nich „Opuść pokój” (decyzja użytkownika 2026-12-24);
+    w „Przeglądaj” serwery sieci dodatków zawsze zaczynają zwinięte.
+  - ✅ Limity pod pokoje otwarte na stałe (2026-12-24, rozpoznanie w dodatkach po wersji 0.9.26): 128 konferencji
+    sieci wtyczki (było 32), 192 otwarte rozmowy (było 64), 5000 węzłów drzewa kanałów (było 2000). Nazwa konferencji
+    przy wejściu nie dokłada już wiersza „Temat: …” – widać ją w nagłówku; wiersz jest dopiero przy zmianie nazwy.
+
 **Decyzje użytkownika 2026-12-16:**
 - Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs
   telefonu i komputer bez zmian; nowy interfejs zostaje opcją.

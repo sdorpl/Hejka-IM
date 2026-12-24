@@ -41,6 +41,7 @@ mod mam;
 mod muc;
 mod push;
 mod register;
+mod sasl2;
 mod scram;
 mod services;
 
@@ -97,6 +98,13 @@ struct Shared {
     plain_only: bool,
     /// Udane logowania: użytkownik i mechanizm SASL.
     logins: Vec<(String, String)>,
+    /// Szybkie logowanie (SASL2, Bind 2, tokeny) i wydane tokeny.
+    fast: bool,
+    /// SASL2 bez Stream Management w Bind 2 i bez wznawiania; zrywanie każdej próby SASL2.
+    fast_basic: bool,
+    fast_broken: bool,
+    tokens: sasl2::Tokens,
+    next_token: u64,
     /// Powiadomienia push (XEP-0357): włączone bramki według nazwy użytkownika i wysłane
     /// powiadomienia (użytkownik, węzeł).
     push: HashMap<String, Vec<push::Registration>>,
@@ -366,6 +374,27 @@ impl TestServer {
         lock(&self.shared).plain_only = on;
     }
 
+    /// Szybkie logowanie: SASL2 z Bind 2, wznowieniem sesji i tokenami (mechanizmy takich logowań
+    /// w [`Self::login_mechanisms`] mają przedrostek `2:`).
+    pub fn set_fast(&self, on: bool) {
+        lock(&self.shared).fast = on;
+    }
+
+    /// Szybkie logowanie bez Stream Management (klient włącza je zwykłą drogą).
+    pub fn set_fast_basic(&self, on: bool) {
+        lock(&self.shared).fast_basic = on;
+    }
+
+    /// Serwer zrywa połączenie po każdej próbie SASL2.
+    pub fn set_fast_broken(&self, on: bool) {
+        lock(&self.shared).fast_broken = on;
+    }
+
+    /// Unieważnia wydane tokeny.
+    pub fn revoke_tokens(&self) {
+        lock(&self.shared).tokens.clear();
+    }
+
     /// Powiadomienia push (XEP-0357) wysłane dla konta `local` – węzły bramek po kolei.
     pub fn pushes(&self, local: &str) -> Vec<String> {
         lock(&self.shared)
@@ -476,6 +505,10 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
     features
         .others
         .push(Element::builder("register", "http://jabber.org/features/iq-register").build());
+    if lock(&shared).fast {
+        let st = lock(&shared);
+        features.sasl2 = Some(sasl2::offer(st.plain_only, st.fast_basic));
+    }
     let mut s: Stream = s.send_features(&features).await?;
     let local = loop {
         let Some(el) = next_element(&mut s).await else {
@@ -487,6 +520,26 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
                 s.send(&reply).await?;
             }
             continue;
+        }
+        if el.is("authenticate", ns::SASL2) && lock(&shared).fast {
+            if lock(&shared).fast_broken {
+                return Ok(());
+            }
+            let Some(done) = sasl2::authenticate(&mut s, &shared, el).await? else {
+                continue;
+            };
+            if !done.resumed {
+                s.send(&Element::from(features_after_login())).await?;
+            }
+            return match done.session {
+                Some(session) => {
+                    if done.resumed {
+                        resend(&mut s, &session).await?;
+                    }
+                    session_loop(s, shared, session).await
+                }
+                None => bind_and_run(s, shared, domain, done.local).await,
+            };
         }
         if !el.is("auth", ns::SASL) {
             continue;
@@ -519,28 +572,27 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
     let success = Element::from(tokio_xmpp::parsers::sasl::Success { data: success_data });
     let s = s.accept_reset(&success).await?;
     let s = s.send_header(header(&domain, "s2")).await?;
-    let mut features = StreamFeatures {
-        bind: Some(BindFeature { required: true }),
-        stream_management: Some(sm::StreamManagement { optional: false }),
-        ..Default::default()
-    };
-    features.others.push(Element::from(csi::Feature));
-    features
-        .others
-        .push(Element::builder("ver", "urn:xmpp:features:rosterver").build());
-    let mut s: Stream = s.send_features(&features).await?;
+    let s: Stream = s.send_features(&features_after_login()).await?;
+    bind_and_run(s, shared, domain, local).await
+}
 
+/// Zwykła droga po zalogowaniu: wiązanie zasobu albo wznowienie sesji osobnym zapytaniem.
+async fn bind_and_run(
+    mut s: Stream,
+    shared: Arc<Mutex<Shared>>,
+    domain: String,
+    local: String,
+) -> io::Result<()> {
     // Wiązanie zasobu albo wznowienie sesji (XEP-0198).
-    let (me, mut rx, mut sm, fault_rx) = loop {
+    let session = loop {
         let Some(el) = next_element(&mut s).await else {
             return Ok(());
         };
         if el.is("resume", ns::SM) {
-            let Ok(resume) = sm::Resume::try_from(el) else {
+            let Ok(r) = sm::Resume::try_from(el) else {
                 continue;
             };
-            let found = lock(&shared).detached.remove(&resume.previd.0);
-            let Some(Detached { me, rx, mut sm }) = found else {
+            let Some((session, resumed)) = resume(&shared, &r) else {
                 let failed = sm::Failed {
                     h: None,
                     error: Some(DefinedCondition::ItemNotFound),
@@ -548,20 +600,9 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
                 s.send(&Element::from(failed)).await?;
                 continue;
             };
-            sm.ack(resume.h);
-            let resumed = sm::Resumed {
-                h: sm.inbound,
-                previd: resume.previd,
-            };
             s.send(&Element::from(resumed)).await?;
-            for el in sm.unacked.clone() {
-                s.send(&el).await?;
-            }
-            let (fault, fault_rx) = mpsc::unbounded_channel();
-            if let Some(info) = lock(&shared).sessions.get_mut(&me) {
-                info.fault = fault;
-            }
-            break (me, rx, Some(sm), fault_rx);
+            resend(&mut s, &session).await?;
+            break session;
         }
         let Ok(Iq::Set { id, payload, .. }) = Iq::try_from(el) else {
             continue;
@@ -573,21 +614,115 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
         let Some(full) = full else { return Ok(()) };
         let reply = Iq::from_result(id, Some(BindResponse { jid: full.clone() }));
         s.send(&Element::from(reply)).await?;
-        let (tx, rx) = mpsc::unbounded_channel();
-        let (fault, fault_rx) = mpsc::unbounded_channel();
-        lock(&shared).sessions.insert(
-            full.clone(),
-            SessionInfo {
-                tx,
-                fault,
-                inactive: false,
-                presence: None,
-                carbons: false,
-            },
-        );
-        break (full, rx, None, fault_rx);
+        break open_session(&shared, full);
     };
-    let mut fault_rx = fault_rx;
+    session_loop(s, shared, session).await
+}
+
+/// Sesja połączenia: nowa albo wznowiona.
+struct Session {
+    me: FullJid,
+    rx: mpsc::UnboundedReceiver<Element>,
+    sm: Option<Sm>,
+    fault: mpsc::UnboundedReceiver<Fault>,
+}
+
+/// Rejestruje sesję o adresie `me`.
+fn open_session(shared: &Mutex<Shared>, me: FullJid) -> Session {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let (fault_tx, fault) = mpsc::unbounded_channel();
+    lock(shared).sessions.insert(
+        me.clone(),
+        SessionInfo {
+            tx,
+            fault: fault_tx,
+            inactive: false,
+            presence: None,
+            carbons: false,
+        },
+    );
+    Session {
+        me,
+        rx,
+        sm: None,
+        fault,
+    }
+}
+
+/// Wznowienie zerwanej sesji (XEP-0198 §5); `None` – serwer jej nie zna.
+fn resume(shared: &Mutex<Shared>, r: &sm::Resume) -> Option<(Session, sm::Resumed)> {
+    let mut st = lock(shared);
+    let Detached { me, rx, mut sm } = st.detached.remove(&r.previd.0)?;
+    sm.ack(r.h);
+    let resumed = sm::Resumed {
+        h: sm.inbound,
+        previd: r.previd.clone(),
+    };
+    let (fault_tx, fault) = mpsc::unbounded_channel();
+    if let Some(info) = st.sessions.get_mut(&me) {
+        info.fault = fault_tx;
+    }
+    let session = Session {
+        me,
+        rx,
+        sm: Some(sm),
+        fault,
+    };
+    Some((session, resumed))
+}
+
+/// Po wznowieniu: niepotwierdzone strofy jeszcze raz.
+async fn resend(s: &mut Stream, session: &Session) -> io::Result<()> {
+    for el in session.sm.iter().flat_map(|sm| &sm.unacked) {
+        s.send(el).await?;
+    }
+    Ok(())
+}
+
+/// Włączenie Stream Management.
+fn enable(shared: &Mutex<Shared>) -> (Sm, sm::Enabled) {
+    let mut st = lock(shared);
+    st.next_sm += 1;
+    let id = format!("sm{}", st.next_sm);
+    let enabled = sm::Enabled {
+        id: Some(sm::StreamId(id.clone())),
+        location: None,
+        max: None,
+        resume: true,
+    };
+    let sm = Sm {
+        id,
+        ..Default::default()
+    };
+    (sm, enabled)
+}
+
+/// Cechy strumienia po zalogowaniu.
+fn features_after_login() -> StreamFeatures {
+    let mut features = StreamFeatures {
+        bind: Some(BindFeature { required: true }),
+        stream_management: Some(sm::StreamManagement { optional: false }),
+        ..Default::default()
+    };
+    features.others.push(Element::from(csi::Feature));
+    features
+        .others
+        .push(Element::builder("ver", "urn:xmpp:features:rosterver").build());
+    features
+}
+
+/// Wymiana strof do końca połączenia.
+async fn session_loop(
+    mut s: Stream,
+    shared: Arc<Mutex<Shared>>,
+    session: Session,
+) -> io::Result<()> {
+    let Session {
+        me,
+        mut rx,
+        mut sm,
+        fault: mut fault_rx,
+    } = session;
 
     // Strofa do klienta – przy Stream Management zapamiętana do potwierdzenia.
     async fn put(s: &mut Stream, sm: &mut Option<Sm>, el: Element) -> io::Result<()> {
@@ -606,18 +741,8 @@ async fn serve(tcp: TcpStream, shared: Arc<Mutex<Shared>>) -> io::Result<()> {
             el = next_element(&mut s) => match el {
                 Some(el) if el.has_ns(ns::SM) => {
                     if el.is("enable", ns::SM) && sm.is_none() {
-                        let id = {
-                            let mut st = lock(&shared);
-                            st.next_sm += 1;
-                            format!("sm{}", st.next_sm)
-                        };
-                        let enabled = sm::Enabled {
-                            id: Some(sm::StreamId(id.clone())),
-                            location: None,
-                            max: None,
-                            resume: true,
-                        };
-                        sm = Some(Sm { id, ..Default::default() });
+                        let (new, enabled) = enable(&shared);
+                        sm = Some(new);
                         if let Err(e) = s.send(&Element::from(enabled)).await {
                             break Err(e);
                         }

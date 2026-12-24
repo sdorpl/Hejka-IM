@@ -87,6 +87,24 @@ def square(rgb, size=32):
     data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
     return base64.b64encode(data).decode()
 
+# Animacja Lottie: czerwone koło przesuwa się po płótnie.
+LOTTIE = base64.b64encode(json.dumps({
+    "v": "5.7", "fr": 30, "ip": 0, "op": 60, "w": 320, "h": 320, "assets": [], "layers": [{
+        "ddd": 0, "ind": 1, "ty": 4, "nm": "kropka", "sr": 1, "ao": 0, "ip": 0, "op": 60, "st": 0, "bm": 0,
+        "ks": {"o": {"a": 0, "k": 100}, "r": {"a": 0, "k": 0}, "a": {"a": 0, "k": [0, 0, 0]},
+               "s": {"a": 0, "k": [100, 100, 100]},
+               "p": {"a": 1, "k": [{"t": 0, "s": [80, 160, 0], "i": {"x": 0.5, "y": 1}, "o": {"x": 0.5, "y": 0}},
+                                   {"t": 59, "s": [240, 160, 0]}]}},
+        "shapes": [{"ty": "gr", "it": [
+            {"ty": "el", "p": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [120, 120]}},
+            {"ty": "fl", "c": {"a": 0, "k": [0.93, 0.26, 0.27, 1]}, "o": {"a": 0, "k": 100}},
+            {"ty": "tr", "p": {"a": 0, "k": [0, 0]}, "a": {"a": 0, "k": [0, 0]}, "s": {"a": 0, "k": [100, 100]},
+             "r": {"a": 0, "k": 0}, "o": {"a": 0, "k": 100}}]}]}]}).encode()).decode()
+
+POLL = {"question": "Kiedy wydanie?", "multi": False, "answers": [
+    {"id": 1, "text": "Dziś", "votes": 3}, {"id": 2, "text": "Jutro, razem z dodatkami", "votes": 1}]}
+
+
 def send(conn, action, args):
     conn.sendall((json.dumps({"action": action, "args": args}) + "\n").encode())
 
@@ -169,15 +187,21 @@ def main():
                     if msg.get("event") == "room-join":
                         room = msg["data"]["room"]
                         send(conn, "room-joined", {"room": room, "title": f"#{room} – Serwer testowy",
-                                                   "participants": [], "nick": "Ja na serwerze"})
+                                                   "participants": [], "nick": "Ja na serwerze", "typing": True})
                         send(conn, "room-message", {"room": room, "from": "bot", "nick": "Bot z serwera",
-                                                    "body": "Witaj na kanale"})
+                                                    "id": f"w-{room}", "body": "Witaj na kanale"})
                         if room == "c2":
                             # Własne emoji sieci (API 3, od 0.9.23): dwa zestawy do okna wyboru.
                             send(conn, "emoji-set", {"set": "srv2", "name": "Gry", "items": [
                                 {"id": "e3", "name": "pad"}]})
                             send(conn, "emoji-set", {"set": "srv1", "name": "Serwer testowy", "items": [
                                 {"id": "e1", "name": "kot"}, {"id": "e2", "name": "pies"}]})
+                            send(conn, "gif-support", {"name": "Test", "favorites": True})
+                            # Naklejki: zestaw serwera (obrazek i animacja Lottie) i ulubione.
+                            send(conn, "sticker-set", {"set": "srv1", "name": "Serwer testowy", "items": [
+                                {"id": "s1", "name": "Śpiący kot", "tags": "sen"}, {"id": "s2", "name": "Kropka"}]})
+                            send(conn, "sticker-set", {"set": "ulubione", "name": "Ulubione", "favorites": True,
+                                                       "items": [{"id": "s1", "name": "Śpiący kot"}]})
                             send(conn, "channels", {"items": [
                                 {"id": "srv1", "kind": "space", "name": "Serwer testowy"},
                                 {"id": "srv2", "kind": "space", "name": "Gry"},
@@ -198,6 +222,51 @@ def main():
                     if msg.get("event") == "emoji-get":
                         rgb = {"e1": (237, 66, 69), "e2": (254, 231, 92)}.get(msg["data"]["id"], (59, 165, 93))
                         send(conn, "emoji-image", {"id": msg["data"]["id"], "data": square(rgb, 48)})
+                    # GIF-y: popularne i szukanie (dwa podglądy, trzeci bez pliku), „brak” – pusty wynik.
+                    if msg.get("event") == "gif-search":
+                        d = msg["data"]
+                        items = [] if d["query"] == "brak" else [
+                            {"id": f"g{i}", "url": f"https://gify.pl/{i}", "name": f"Kot {i}", "width": 160, "height": 120}
+                            for i in (1, 2, 3)]
+                        send(conn, "gif-results", {"request": d["request"], "items": items})
+                    if msg.get("event") == "gif-get":
+                        gid = msg["data"]["id"]
+                        data = {"g1": square((87, 171, 90), 120), "g2": square((230, 160, 60), 120)}.get(gid)
+                        send(conn, "gif-image", {"id": gid, "data": data})
+                    if msg.get("event") == "sticker-get":
+                        sid = msg["data"]["id"]
+                        data = {"s1": square((88, 101, 242), 160), "s2": LOTTIE}.get(sid)
+                        send(conn, "sticker-image", {"id": sid, "data": data})
+                    # Naklejka z okna wyboru: odpowiedź naklejkami, sama i z tekstem oraz podrobionym znacznikiem.
+                    if msg.get("event") == "room-send" and msg["data"].get("sticker"):
+                        send(conn, "room-message", {"room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "nk1",
+                                                    "body": "", "stickers": [{"id": "s2", "name": "Kropka"}]})
+                        send(conn, "room-message", {
+                            "room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "nk2",
+                            "body": "Podrobiona {sticker:s2:x} i prawdziwa:", "stickers": [{"id": "s1", "name": "Śpiący kot"}]})
+                        continue
+                    # Od 0.9.26: ankieta (głos wraca „poll-vote”), powód przy własnej wiadomości, kto pisze.
+                    if msg.get("event") == "room-send" and msg["data"].get("body") == "Ankieta":
+                        send(conn, "room-message", {"room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "an1",
+                                                    "body": "Ankieta: Kiedy wydanie?", "poll": POLL})
+                        send(conn, "message-error", {"room": "c2", "id": msg["data"]["id"],
+                                                     "text": "Brak uprawnień do pisania"})
+                        send(conn, "chat-state", {"room": "c2", "from": "ola", "nick": "Ola", "state": "composing"})
+                        continue
+                    # Od 0.9.27: nazwa konferencji w treści prowadzi do niej i do wskazanej wiadomości.
+                    if msg.get("event") == "room-send" and msg["data"].get("body") == "Kanaly":
+                        send(conn, "room-message", {
+                            "room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "od1",
+                            "body": "Zapraszam na #gry wieczorem",
+                            "styles": [{"start": 13, "end": 17, "room": "c3", "message": "w-c3",
+                                        "time": int(time.time())}]})
+                        continue
+                    if msg.get("event") == "poll-vote":
+                        poll = json.loads(json.dumps(POLL))
+                        for a in poll["answers"]:
+                            if a["id"] in msg["data"]["answers"]:
+                                a.update(votes=a["votes"] + 1, mine=True)
+                        send(conn, "poll-update", {"room": "c2", "id": msg["data"]["id"], "poll": poll})
                     if msg.get("event") == "room-send" and msg["data"].get("room") == "c2":
                         send(conn, "room-message", {
                             "room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "em1", "emojis": ["e1", "e2"],

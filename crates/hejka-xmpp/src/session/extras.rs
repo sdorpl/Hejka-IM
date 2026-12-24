@@ -248,12 +248,32 @@ fn reply_of(m: &Message, ex: &Extras) -> (MessageExtra, Option<(String, bool)>) 
                 .collect();
             let (body, truncated) = contact::clean_message(&rest);
             if !body.trim().is_empty() {
+                let cut: String = raw
+                    .chars()
+                    .skip(start)
+                    .take(end.saturating_sub(start))
+                    .collect();
+                extra.reply_text = unquoted(&cut);
                 return (extra, Some((body, truncated)));
             }
         }
     }
     (extra, super::message_body(m))
 }
+
+/// Treść cytatu zastępczego bez znaków „> ”, do [`MAX_REPLY_TEXT`] znaków.
+fn unquoted(cut: &str) -> String {
+    let lines: Vec<&str> = cut
+        .lines()
+        .map(|l| l.strip_prefix('>').unwrap_or(l).trim())
+        .filter(|l| !l.is_empty())
+        .collect();
+    let text: String = lines.join("\n").chars().take(MAX_REPLY_TEXT).collect();
+    contact::clean_message(&text).0
+}
+
+/// Najdłuższa treść cytatu zastępczego ([`MessageExtra::reply_text`], znaki).
+const MAX_REPLY_TEXT: usize = 200;
 
 fn hint_store() -> Element {
     Element::builder("store", NS_HINTS).build()
@@ -635,6 +655,7 @@ mod tests {
         ));
         let (extra, body) = extra_of(&m, &ALL);
         assert_eq!(extra.reply_to, "m1");
+        assert!(!extra.reply_text.is_empty() && !extra.reply_text.contains('>'));
         assert!(extra.markable);
         assert_eq!(body.unwrap().0, "ja też");
         // Wyłączone – treść w całości, bez odpowiedzi.

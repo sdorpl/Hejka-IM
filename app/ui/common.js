@@ -829,8 +829,6 @@ const Hejka = (() => {
     html.dataset.hkMainStyle = style.main_style === "compact" ? "compact" : "normal";
     // (hybrid – niżej, po ramce)
     html.dataset.hkCompactMenu = style.compact_menu === "submenus" ? "submenus" : "tabs";
-    // Kształt awatarów (skin.avatar): kwadrat albo koło, zawsze 1:1 (main.css).
-    html.dataset.hkAvatar = style.skin_avatar === "circle" ? "circle" : "square";
     // Opcje skórki (skin.options) – data-hk-skin-<id>="on|off|<wybór>"; nazwy i wartości sprawdził rdzeń,
     // tu jeszcze raz (trafiają do nazwy atrybutu).
     for (const a of [...html.attributes]) if (a.name.startsWith("data-hk-skin-")) html.removeAttribute(a.name);
@@ -839,11 +837,15 @@ const Hejka = (() => {
     }
     // Opcje „Dostosuj wygląd” (lista, okno rozmowy, efekty) – arkusze programu i skórki czytają atrybuty.
     const o = style.options || {};
+    // Kształt awatarów: wybór użytkownika albo skórki (skin.avatar); kwadrat albo koło, zawsze 1:1 (main.css).
+    const shape = ["square", "circle"].includes(o.avatar_shape) ? o.avatar_shape : "skin";
+    html.dataset.hkAvatar = (shape === "skin" ? style.skin_avatar : shape) === "circle" ? "circle" : "square";
     const onOff = (v) => (v === false ? "off" : "on");
     const mode = (on, selectedOnly) => (on === false ? "off" : selectedOnly === false ? "always" : "selected");
     Object.assign(html.dataset, {
       hkOptAvatars: mode(o.avatars, o.avatars_selected_only),
       hkOptEmptyAvatars: o.hide_empty_avatars ? "hide" : "show",
+      hkOptAvatarShape: shape,
       hkOptJid: mode(o.jid, o.jid_selected_only),
       hkOptHeader: onOff(o.account_header),
       hkOptContactsButton: onOff(o.contacts_button),
@@ -1295,13 +1297,16 @@ const Hejka = (() => {
   /** Znaczniki emoji sieci wtyczek (`{emoji:<id>:<nazwa>}`, od 0.9.23) jako `:nazwa:` – tam, gdzie jest sam tekst. */
   const plainEmoji = (s) => (s && s.includes("{emoji:")
     ? s.replace(/\{emoji:[a-z0-9_-]{1,32}:([A-Za-z0-9_~-]{1,32})\}/g, ":$1:") : s);
+  /** Znaczniki naklejek (`{sticker:<id>:<nazwa>}`) jako napis – jak `sticker::as_text` w rdzeniu. */
+  const stickerText = (s) => (s && s.includes("{sticker:")
+    ? s.replace(/\{sticker:[a-z0-9_-]{1,64}:([^{}\n]{1,64})\}/g, (_, name) => tr("[naklejka: {name}]", { name })) : s);
   /** Sam odnośnik do zaszyfrowanego pliku (`aesgcm://…#klucz`) – nazwa pliku, bez klucza. */
   const secretText = (s) => {
     const m = /^\s*aesgcm:\/\/[^\s#?]*\/([^\s#?/]+)(?:\?[^\s#]*)?#\S+\s*$/i.exec(s);
     return m ? `🔒 ${m[1]}` : s;
   };
-  /** Treść wiersza jako sam tekst: bez znaczników emoji i plików. */
-  const emojiText = (text) => plainEmoji(text && secretText(mediaText(text)));
+  /** Treść wiersza jako sam tekst: bez znaczników emoji, naklejek i plików. */
+  const emojiText = (text) => stickerText(plainEmoji(text && secretText(mediaText(text))));
 
   /** Adres sieci z wtyczki (`protocol.uri`, API 3), np. `gg:12345` – otwiera program (rdzeń sprawdza login). */
   const NET_SCHEME = /^[a-z][a-z0-9+.-]{1,31}$/;

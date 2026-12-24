@@ -21,12 +21,13 @@ function linkDisguised(label, url) {
   return host;
 }
 
-const isWrap = (s) => Boolean(s.block || s.spoiler || s.link);
+const isWrap = (s) => Boolean(s.block || s.spoiler || s.link || s.room);
 
 /** Element zakresu, który obejmuje inne: akapit, spoiler, odnośnik. */
-function wrapNode(s, nodes, text) {
+function wrapNode(c, s, nodes, text) {
   let inner = nodes;
-  if (s.link) {
+  if (s.room) inner = [roomLink(c, s, inner)];
+  else if (s.link) {
     const other = linkDisguised(text, s.link);
     inner = [h("a", { href: "#", class: "link", title: s.link,
       onclick: (ev) => { ev.preventDefault(); invoke("open_url", { url: s.link }).catch(notice); } }, ...inner),
@@ -98,8 +99,8 @@ function styledNodes(c, body, styles, line) {
       out.push(...inline(pos, s.block && start > pos && chars[start - 1] === "\n" ? start - 1 : start, plain));
       const inside = [];
       while (i < list.length && list[i].start < end) inside.push(list[i++]);
-      const nodes = s.block === "code" ? [slice(start, end)] : walk(start, end, inside, plain || Boolean(s.link));
-      out.push(...wrapNode(s, nodes, slice(start, end)));
+      const nodes = s.block === "code" ? [slice(start, end)] : walk(start, end, inside, plain || Boolean(s.link || s.room));
+      out.push(...wrapNode(c, s, nodes, slice(start, end)));
       pos = s.block && end < b && chars[end] === "\n" ? end + 1 : end;
     }
     out.push(...inline(pos, b, plain));

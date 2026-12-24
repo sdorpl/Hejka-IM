@@ -23,8 +23,8 @@ use serde_json::{Value, json};
 
 use super::{Session, reason, sent_time, str_id, valid_id};
 
-/// Najwięcej pokojów sesji naraz.
-pub const MAX_ROOMS: usize = 32;
+/// Najwięcej pokojów sesji naraz (do 0.9.25 – 32).
+pub const MAX_ROOMS: usize = 128;
 /// Najwięcej zaproszeń czekających na odpowiedź.
 pub const MAX_INVITES: usize = 32;
 /// Najwięcej uczestników w `room-joined` i w `room-create`.
@@ -146,6 +146,31 @@ impl Session {
         false
     }
 
+    /// `chat-state` z `room` (od 0.9.26): uczestnik `who` pisze albo przestał; `nick` jak w
+    /// `room-message`. Własny stan z innego programu jest pomijany.
+    pub(super) fn room_typing(
+        &mut self,
+        args: &Value,
+        who: &str,
+        typing: bool,
+    ) -> Result<(), String> {
+        let id = str_id(args, "room")?.to_owned();
+        if !(self.rooms_on() && self.rooms.contains(&id)) {
+            return Err(format!("sesja nie jest w konferencji „{id}”"));
+        }
+        if who == self.cfg.login {
+            return Ok(());
+        }
+        let room = self.room_jid(&id);
+        self.rename(&id, &room, who, nick_arg(args));
+        self.emit(Event::RoomTyping {
+            nick: self.nick_of(&id, who),
+            room,
+            typing,
+        });
+        Ok(())
+    }
+
     fn room_error(&self, room: &str, text: &str) {
         self.emit(Event::RoomError {
             room: room.to_owned(),
@@ -201,6 +226,7 @@ impl Session {
             }
             Command::LeaveRoom { .. } => {
                 self.rooms.remove(&id);
+                self.typing_rooms.remove(&id);
                 self.emit(Event::RoomLeft {
                     room: room.clone(),
                     reason: String::new(),
@@ -212,8 +238,13 @@ impl Session {
                 // a poprawki, wycofania i reakcje z okna pokoju go podają.
                 let mid = super::changes::new_message_id();
                 // Sieć z `formatting` (od 0.9.8): znaczniki pola pisania → tekst i zakresy.
-                let (body, styles) = self.outgoing_styles(body);
+                let sticker = self.sticker_out(body);
+                let (body, styles) = match &sticker {
+                    Some(_) => (body.clone(), Vec::new()),
+                    None => self.outgoing_styles(body),
+                };
                 let mut ev = json!({ "room": id, "body": body, "id": mid });
+                super::stickers::put(&mut ev, sticker);
                 if !styles.is_empty() {
                     ev["styles"] = hejka_core::format::to_json(&styles);
                 }
@@ -335,6 +366,11 @@ impl Session {
                     Some(Value::String(_)) => Some(Some(reason(args, "readonly"))),
                     Some(_) => return Err("„readonly”: true, false albo powód".into()),
                 };
+                // Od 0.9.26: `typing` – sieć przyjmuje własny stan pisania; bez pola – bez zmian.
+                let typing = match args.get("typing") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.as_bool().ok_or("„typing”: true albo false")?),
+                };
                 self.invites.remove(&id);
                 self.rooms.insert(id.clone());
                 if fresh {
@@ -364,6 +400,17 @@ impl Session {
                         });
                     }
                 }
+                if let Some(on) = typing {
+                    if on {
+                        self.typing_rooms.insert(id.clone());
+                    } else {
+                        self.typing_rooms.remove(&id);
+                    }
+                    self.emit(Event::RoomSendTyping {
+                        room: room.clone(),
+                        on,
+                    });
+                }
                 if let Some(reason) = readonly {
                     self.emit(Event::RoomReadOnly {
                         room: room.clone(),
@@ -376,11 +423,7 @@ impl Session {
                     .map(|t| contact::clean_text(t, MAX_TITLE))
                     .unwrap_or_default();
                 if !title.is_empty() {
-                    self.emit(Event::RoomSubject {
-                        room,
-                        nick: String::new(),
-                        subject: title,
-                    });
+                    self.emit(Event::RoomTitle { room, title });
                 }
             }
             _ if !self.rooms.contains(&id) && name != "room-invitation" => {
@@ -412,8 +455,9 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (clean, truncated) = clean_message(body);
-                let clean = hejka_core::media::plain_media_mark(&clean).into_owned();
+                let clean = super::stickers::defuse(hejka_core::media::plain_media_mark(&clean));
                 let body = self.with_images(args, &super::emoji::listed(args, &clean)?)?;
+                let body = self.with_stickers(args, body)?;
                 let empty = body.trim().is_empty();
                 if empty && args.get("media").is_none_or(Value::is_null) {
                     return Ok(());
@@ -424,6 +468,8 @@ impl Session {
                 let mut extra = hejka_xmpp::MessageExtra {
                     styles,
                     silent: self.v3() && args.get("silent").and_then(Value::as_bool) == Some(true),
+                    encrypted: args.get("encrypted").and_then(Value::as_bool) == Some(true),
+                    poll: super::changes::message_poll(&self.cfg.plugin, args),
                     ..Default::default()
                 };
                 // Od 0.9.14: odpowiedź (`reply_to`) w konferencji sieci z `replies`.
@@ -508,6 +554,7 @@ impl Session {
             }
             "room-left" => {
                 self.rooms.remove(&id);
+                self.typing_rooms.remove(&id);
                 self.room_nicks.remove(&id);
                 self.emit(Event::RoomLeft {
                     room,

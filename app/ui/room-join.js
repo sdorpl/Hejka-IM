@@ -4,6 +4,9 @@
 const { invoke, listen, $, notice } = Hejka;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
+/** Układ telefonu: odświeżenie po nowym celu (`t`) albo wczytaniu danych; null – układ komputera. */
+let phone = null;
+
 // Lista kont – szablon Lit (lit.js).
 function fillAccounts(accounts, pick) {
   const { html, render, repeat } = Lit;
@@ -21,12 +24,13 @@ function apply(t) {
   // Po odmowie z braku hasła (wzór: hasło wpisuje się w oknie dołączania) – kursor w polu hasła,
   // tekst serwera tylko w podpowiedzi.
   $("#password").title = t.hint || "";
+  if (phone) phone(t);
   if (t.hint) {
     $("#password").select();
     $("#password").focus();
     return;
   }
-  ($("#room").value ? $("#nick") : $("#room")).focus();
+  if (!phone) ($("#room").value ? $("#nick") : $("#room")).focus();
 }
 
 $("#join").addEventListener("submit", async (ev) => {
@@ -48,6 +52,53 @@ $("#cancel").addEventListener("click", () => appWindow.close());
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindow.close(); });
 listen("join-target", apply);
 
+// ------------------------------------------------------------------ układ telefonu (etap 12d)
+// Pola okna w formularzu K4; pokój wybrany z listy – nagłówek zamiast pola adresu; bez celu – ulubione pokoje do
+// szybkiego wypełnienia. „Dołącz” na dole, „‹”/Wstecz = Anuluj.
+Hejka.m.whenActive(() => {
+  const M = Hejka.m;
+  const { html, render, nothing } = Lit;
+  const field = (id) => $(id).closest("label");
+  const parts = { account: $("#account-pick"), room: field("#room"), nick: field("#nick"), password: field("#password"), history: field("#history") };
+  const form = $("#join");
+  $("#history").classList.add("m-switch"); // przed wyjęciem pól z dokumentu
+  form.replaceChildren();
+  const st = { target: null, account: null, favorites: [] };
+  const favorites = M.list({ label: tr("Ulubione pokoje"), row: (r) => ({ title: r.name || r.room, icon: "favorite", room: true,
+    sub: [r.name ? r.room : "", r.nick].filter(Boolean).join(" · "), open: () => {
+      $("#room").value = r.room;
+      if (r.nick) $("#nick").value = r.nick;
+      form.requestSubmit();
+    } }) });
+  const join = M.primary({ label: tr("Dołącz"), icon: "rooms", run: () => form.requestSubmit() });
+  const box = Hejka.node(html`<div class="m-form room-m"></div>`);
+  function drawForm() {
+    const t = st.target;
+    parts.room.hidden = !!t;
+    // Pokój z listy ma już swoje konto – inne sieci do niego nie wejdą.
+    if (t && st.account != null) parts.account.hidden = true;
+    // `render` w formularzu bez `replaceChildren` między rysowaniami – pola zostają tymi samymi elementami.
+    render(html`${t ? html`<div class="room-m-head"><span class="m-row-icon m-row-room" data-icon="rooms" aria-hidden="true"></span><div
+        class="m-row-text"><b class="room-m-name">${t.split("@")[0]}</b><span class="m-row-sub">${t}</span></div></div>` : nothing}
+      ${t && $("#password").title ? html`<p class="error" role="alert">${$("#password").title}</p>` : nothing}
+      ${parts.room}${parts.account}${parts.nick}${parts.password}${parts.history}`, form);
+    favorites.el.hidden = head.hidden = !!t || !st.favorites.length;
+  }
+  const head = Hejka.node(html`<h2 class="m-section">${tr("Ulubione pokoje")}</h2>`);
+  box.append(form);
+  phone = (t) => {
+    if (t && t.room) [st.target, st.account] = [t.room, t.account ?? null];
+    drawForm();
+  };
+  M.view().push({ title: tr("Dołącz do pokoju"), body: [box, head, favorites.el, join] });
+  drawForm();
+  invoke("settings_get").then((s) => {
+    st.favorites = s.favorite_rooms || [];
+    favorites.update(st.favorites);
+    drawForm();
+  }).catch(() => {});
+});
+
 (async () => {
   try {
     const d = await invoke("room_defaults");
@@ -58,5 +109,5 @@ listen("join-target", apply);
     notice(e);
   }
   apply(await invoke("room_join_target").catch(() => null));
-  if (!$("#room").value) $("#room").focus();
+  if (!$("#room").value && !phone) $("#room").focus();
 })();

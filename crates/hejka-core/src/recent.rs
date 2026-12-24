@@ -162,7 +162,7 @@ fn secret_file_name(body: &str) -> Option<&str> {
 /// Znaczniki obrazków sieci z wtyczki (`{image:<SHA-1>.<rozszerzenie>}`, API 3 `images`) jako
 /// „[obrazek]” – podgląd, powiadomienie i dymek nie pokazują nazwy pliku z katalogu danych. Tak samo
 /// znaczniki obrazków jeszcze w drodze (`{image-wait:<nazwa>}`, od 0.9.11). Emoji sieci wtyczek
-/// (`{emoji:<id>:<nazwa>}`, od 0.9.23) – `:nazwa:`. Wiersz z odebranym plikiem
+/// (`{emoji:<id>:<nazwa>}`, od 0.9.23) – `:nazwa:`, naklejki – „[naklejka: nazwa]”. Wiersz z odebranym plikiem
 /// ([`crate::media::MediaMark`]) – „[obrazek]” albo „[nagranie]”. Odnośnik do zaszyfrowanego pliku – sama
 /// nazwa: adres zawiera klucz, który nie może trafić do powiadomienia ani na ekran blokady.
 pub fn image_marks_as_text(body: &str) -> String {
@@ -173,7 +173,7 @@ pub fn image_marks_as_text(body: &str) -> String {
     if let Some(text) = media_mark_as_text(body) {
         return text;
     }
-    let mut waiting = crate::emoji::as_text(body);
+    let mut waiting = crate::sticker::as_text(&crate::emoji::as_text(body));
     for name in crate::media::waiting_names(body) {
         waiting = waiting.replace(
             &format!("{}{name}}}", crate::media::IMAGE_WAIT_MARK),
@@ -822,6 +822,9 @@ mod tests {
             sid: "",
             mid: "",
             encrypted: false,
+            reply_to: "",
+            reply_text: "",
+            rooms: &[],
         };
         ar.append(A, "ola@x", m(Kind::Chat, true, "", "pierwsza", 10))
             .unwrap();

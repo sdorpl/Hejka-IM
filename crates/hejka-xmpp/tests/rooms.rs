@@ -62,6 +62,7 @@ async fn enter(
         network: Default::default(),
         roster: None,
         omemo: None,
+        login: None,
     })
     .unwrap();
     h.send(Command::SetExtras(Extras {
@@ -466,6 +467,7 @@ async fn reading_on_one_device_clears_the_other() {
                 network: Default::default(),
                 roster: None,
                 omemo: None,
+                login: None,
             })
             .unwrap();
             h.send(Command::SetExtras(Extras {

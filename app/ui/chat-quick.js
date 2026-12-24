@@ -84,7 +84,8 @@
     const row = id !== null && rowOf(id);
     const found = row && lineOf(row);
     if (!found) return hide();
-    const { c, l } = found;
+    const { c } = found;
+    const l = messageOf(c, found.l);
     const reacts = reactable(c, l);
     const edit = canCorrect(c, l);
     const del = canRetract(c, l);
@@ -124,7 +125,8 @@
   /** Wiadomości, przy których pasek ma co pokazać. */
   const usable = () => [...box.querySelectorAll("[data-line]")].filter((row) => {
     const f = lineOf(row);
-    return f && (reactable(f.c, f.l) || canCorrect(f.c, f.l) || canRetract(f.c, f.l));
+    const l = f && messageOf(f.c, f.l);
+    return l && (reactable(f.c, l) || canCorrect(f.c, l) || canRetract(f.c, l));
   });
   function showByKey(row) {
     row.scrollIntoView({ block: "nearest" });

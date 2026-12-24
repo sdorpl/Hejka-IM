@@ -98,7 +98,7 @@ function render() {
     drawImage(ctx, 1, w / 2, h / 2);
     applyEffects(ctx, w, h);
   }
-  // Przyciemnienie poza ramką i sama ramka – w kształcie awatarów skórki (`skin.avatar`: koło albo kwadrat;
+  // Przyciemnienie poza ramką i sama ramka – w kształcie awatarów programu (koło albo kwadrat;
   // zapisany obrazek jest zawsze kwadratowy, okna przycinają go tym samym kształtem).
   const circle = document.documentElement.dataset.hkAvatar === "circle";
   const shape = (inset) => {
@@ -288,6 +288,6 @@ $("#cancel").addEventListener("click", () => appWindow.close());
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") appWindow.close(); });
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R4)
-// Pasek widoku z „Zapisz”; podgląd, narzędzia i format jak dotąd (przesuwanie palcem – zdarzenia wskaźnika).
-Hejka.m.whenActive(() => Hejka.m.adopt({ title: tr("Edytor awatara"),
-  actions: [{ icon: "save", label: tr("Ustaw jako awatar"), run: () => { if (!$("#save").disabled) $("#save").click(); } }] }));
+// Pasek widoku; zapis – przycisk „Ustaw jako awatar” w stopce (widać, kiedy jest wyłączony); podgląd, narzędzia
+// i format jak dotąd (przesuwanie palcem – zdarzenia wskaźnika).
+Hejka.m.whenActive(() => Hejka.m.adopt({ title: tr("Edytor awatara") }));

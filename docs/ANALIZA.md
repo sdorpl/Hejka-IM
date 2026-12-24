@@ -108,7 +108,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
 - **Nagłówek rozmowy** (`#conv-head`, nad tematem pokoju; w szkielecie skórki nieobowiązkowe miejsce `head`):
   awatar rozmówcy z ikoną stanu albo znak „#” pokoju, nazwa, sieć (XMPP albo nazwa sieci z dodatku; „XMPP · pokój”),
   pod spodem stan i opis rozmówcy, a gdy pisze – „Pisze…”, w pokoju liczba uczestników i własny pseudonim.
-  Akcje: Zadzwoń i Wideo (gdzie są rozmowy), Szukaj, Historia, Zaproś i „Pokój ▾” (pokój), Wizytówka (rozmowa),
+  Akcje: Zadzwoń i Wideo (gdzie są rozmowy), Szukaj, Archiwum, Zaproś i „Pokój ▾” (pokój), Wizytówka (rozmowa),
   Uczestnicy (pokój), „⋯” – wizytówka, archiwum, szukanie, dodanie do listy, prośba o uwagę, zamknięcie zakładki
   (w pokoju – menu pokoju). Te polecenia znikają z paska narzędzi pod polem pisania (bez dublowania); pasek
   zostaje dla emotek, pliku, nagrania, uwagi, gumki i poleceń wtyczek. W wąskim oknie (< 560 px) – same ikony.
@@ -182,7 +182,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   `t24-telefon-szuflada`, `t24b-telefon-szuflada-krawedz` (scenariusz `telefon`).
 - **Drzewo kanałów sieci z dodatku (C, API 3 `channels`, program 0.9.5):** wtyczka podaje dane – przestrzenie,
   kategorie, kanały, wątki, kanały głosowe z nieprzeczytanymi, wzmiankami i wyciszeniem (opis – SDK, `docs/WTYCZKI.md`
-  „Drzewo kanałów”; granica danych – `hejka_core::channels`, do 2000 węzłów, rodzaj zgodny ze zdolnościami
+  „Drzewo kanałów”; granica danych – `hejka_core::channels`, do 5000 węzłów (do 0.9.25 – 2000), rodzaj zgodny ze zdolnościami
   `protocol.conversation`, rodzic przed dzieckiem; drzewo znika po rozłączeniu). Okno rozmowy: na komputerze
   kolumna z lewej strony rozmowy, gdy konto bieżącej rozmowy ma drzewo (szyna przestrzeni, zwijane kategorie,
   żółta plakietka nieprzeczytanych, czerwona „@N” wzmianek, wyciszone przyciemnione z 🔕, wątki wcięte, głosowe
@@ -218,7 +218,8 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   (blokowanie – lista na konto), podsumowanie „wykonano / pominięte / nie udało się”. Grupy kontaktów sieci
   z dodatków – pominięte (API wtyczek nie ma edycji grup), nadawca spoza listy – usunięcie lokalne. Testy –
   `batch::tests`.
-- **Kształt awatara** (`skin.avatar`): wspólna klasa `.avatar` (koło przy `data-hk-avatar="circle"`, obrazek
+- **Kształt awatara**: wybór użytkownika w „Dostosuj wygląd” (`avatar_shape`: według skórki – domyślnie, kwadratowe,
+  okrągłe; 2026-12-24, AQQ tego nie miał) przed `skin.avatar`; działa też w listach telefonu i oknie połączenia. Wspólna klasa `.avatar` (koło przy `data-hk-avatar="circle"`, obrazek
   przycięty do środka) także w oknie rozmowy audio/video; ramka kadrowania w edytorze awatara w kształcie
   awatarów skórki (zapisany obrazek zawsze kwadratowy). Okna wtyczek poznają kształt ze zmiennej
   `--hk-avatar-radius` (od 0.9.20: `50%` przy kole, przy kwadracie nie istnieje) – np. kafelki losowania GG.
@@ -1209,7 +1210,7 @@ nadaje sieć; zaproszenie – pytanie „Czy chcesz dołączyć?” zamiast okna
 wysłana wiadomość jest od razu w oknie jako własna (GG nie odsyła własnych wiadomości konferencji); temat,
 konfiguracja, przynależności i zniszczenie – komunikat „W konferencjach sieci … tej funkcji nie ma”; po wyjściu
 (zamknięcie karty) wraca się tylko z nowego zaproszenia. Sesja odrzuca akcje z konferencji, w której nie jest,
-i trzyma do 32 konferencji i 32 zaproszeń.
+i trzyma do 128 konferencji (do 0.9.25 – 32) i 32 zaproszeń.
 
 Okno konferencji (2026-12-11, porównanie z wtyczką GG wzoru): rdzeń rozpoznaje konferencję sieci z wtyczki po
 koncie (konto sieci z wtyczki, pokój `…@rooms.<domena sieci>`) i podaje oknu domenę sieci oraz nazwy uczestników
@@ -1549,6 +1550,29 @@ strona pliku ładuje ramkę `https://p.gg.pl/p/c/<id>/<nazwa>` (`edbox_cookie_pa
 `<id>=1`; samo to ciasteczko wystarcza (bez odwiedzenia). Dlatego odebrane głosówki nie pobierały się
 (do 0.8.8 / 3.14.2) – od programu 0.8.9 odnośnik `media` może nieść `cookie` (jedna para `nazwa=wartość`, znaki
 tokenu, do 256 bajtów; test sesji `api3_message_media`), dodatek GG podaje `<id>=1`.
+
+### Odnośniki do konferencji i odczyt poza programem (od 0.9.27, 2026-12-24)
+
+- Zakres `room` w `styles` podaje identyfikator konferencji, nie adres: program dokleja domenę sieci konta, więc wtyczka
+  nie skieruje kliknięcia do innej sieci ani na inne konto. `message` i `time` są dozwolone tylko razem z `room`.
+- Archiwum dalej trzyma sam tekst; wyjątkiem są zakresy `room` (`Entry.rooms`), bo bez nich nazwa po ponownym otwarciu
+  rozmowy przestawałaby prowadzić do konferencji. Zmiana albo wycofanie wiadomości usuwa je.
+- Akcja `news-read` oznacza tylko wpisy tej samej wtyczki, źródła i konta; program nie odsyła zdarzenia, więc nie ma
+  pętli między dwoma klientami sieci.
+
+### Braki Discorda w API wtyczek (od 0.9.26, 2026-12-24)
+
+Ponad wzór; bez nowych nazw w `protocol.features` (wtyczka patrzy na `host.version`), więc starszy program po prostu pomija pola
+albo odrzuca nieznaną akcję. Ankieta to **dane**, nie HTML: `hejka-core/src/poll.rs` sprawdza pytanie, odpowiedzi
+i liczniki (granice jak w tabeli SDK), a okno rysuje kartę w miejscu treści; treść wiadomości zostaje zwykłym tekstem, żeby
+archiwum, powiadomienia i starsze programy nie traciły wiadomości. Zła ankieta nie gubi wiadomości (wpis w dzienniku
+wtyczki). Głos wraca jako `poll-vote`, a własny głos okno zaznacza od razu. „Pisze…” w konferencji działa w obie strony,
+ale własny stan program wysyła tylko do pokoi, których `room-joined` miało `typing: true` – sieć bez takiej zdolności nie dostaje
+zbędnych zdarzeń. `open-file` z `transfer` zostawia plik w programie (wtyczka dostaje numer wysyłki, bez ścieżki i bez treści,
+a `http-request` użyje go jako `file`); okno wyboru nadal wolno otworzyć tylko do 60 s po poleceniu użytkownika i raz na
+polecenie – świadomie nie poluzowano, to ochrona przed wtyczkami, dlatego dodatek pyta o plik przed opisem i przed poleceniem
+bota. `forum` w drzewie kanałów wchodzi jak pokój (`room-join`); `room-left` bez `reason` to ciche wyjście. Prawdziwe konto
+i telefon niesprawdzone.
 
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 
@@ -1921,7 +1945,7 @@ z „Łącz przy starcie” kompilują się w tle, a łączenie rusza po kompila
     nick, imię, nazwisko, urodziny, płeć, miasto, telefon, e-mail, www, wykształcenie, zawód). Awatar własny:
     **`PUT avatars.mpa.gg.pl/avatars/user,<numer>`** – treścią żądania jest sam obrazek (nie formularz
     wieloczęściowy), typ w `Content-Type` z rozszerzenia pliku, nagłówek `Accept: application/json`;
-    usunięcie `DELETE` na ten sam adres; powodzenie – kod 2xx. Hejka: okno „Dostosuj swoje awatary” i edytor
+    usunięcie `DELETE` na ten sam adres; powodzenie – kod 2xx. Hejka: okno „Moje awatary” i edytor
     awatara działają także dla konta sieci wtyczki z funkcją `avatar` (zdarzenie `avatar-set`, dodatek GG 3.7).
     Profil w katalogu: odczyt `GET /persons/user,<numer>` (`Accept: application/json`, `Content-Language`)
     zwraca `{"result": {"status": 0, "users": [{…}]}}`; pola osoby bywają wprost albo w obiekcie
@@ -1984,7 +2008,7 @@ wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
   polecenie „Wejdź na kanał…”, lista kanałów, zgoda na zaproszenie albo `/join` (program nie zna nazw pokojów
   sieci wtyczki, więc nie ma tu okna „Dołącz do pokoju”). Zamknięcie karty – `PART` i kanał zapomniany;
   wyrzucenie – komunikat z powodem. Kanały są wchodzone ponownie po połączeniu (ustawienie „Wracaj na kanały
-  po połączeniu”, do 32 – limit konferencji programu).
+  po połączeniu”, do 32).
 - **Okna** (dodatek 1.4.0): od programu 0.9.20 „Lista kanałów” to widok, który zostaje otwarty – szukanie, do 500
   największych kanałów, kliknięcie wiersza = wejście, menu wiersza = wejście z hasłem; „Polecenie IRC” pokazuje
   odpowiedzi serwera na bieżąco (do ok. 3800 znaków na polecenie). Wejście z hasłem i zmiana nicka to okna
@@ -2124,7 +2148,26 @@ gdy serwer w `sasl-channel-binding` – XEP-0440 – ogłasza ten typ albo nie o
 SCRAM-SHA-1 (nagłówek GS2 `y`, gdy program umie wiązać, a serwer nie ogłasza `-PLUS` – serwer wykryje usunięcie
 `-PLUS` po drodze), PLAIN. Używany jest pierwszy ogłoszony; odmowa serwera kończy próby (stan „błąd logowania”),
 bez przechodzenia na słabszy mechanizm. Odpowiedź sukcesu SCRAM musi zawierać poprawny podpis serwera – inaczej
-logowanie się nie udaje (serwer nie znał hasła). SASL2, Bind2 i FAST – jeszcze nie (PLAN, etap 8b E).
+logowanie się nie udaje (serwer nie znał hasła).
+
+### Szybkie logowanie XMPP (ponad AQQ – etap 8b, część E, 2026-12-23)
+
+Gdy serwer ogłasza SASL2 (XEP-0388), program loguje się nim – chyba że SASL2 ma tylko PLAIN, a zwykłe logowanie SCRAM.
+Razem z `<authenticate/>` idą prośby, które serwer dopuszcza: wznowienie poprzedniej sesji (XEP-0198 §9), związanie
+zasobu z włączeniem Stream Management (Bind 2, XEP-0386) i wydanie tokenu (FAST, XEP-0484). Czego serwer nie ma,
+to po staremu osobnym zapytaniem.
+
+- **Token** zastępuje hasło przy następnych połączeniach (HT-SHA-256: skrót tokenu związany z kanałem TLS 1.3, a bez
+  niego wariant NONE); jeden przebieg w obie strony. Serwer musi udowodnić, że zna token. Odrzucony token program
+  usuwa i w tym samym połączeniu loguje się hasłem; przeterminowanego nie wysyła. Nowy token z odpowiedzi serwera
+  zastępuje stary.
+- **Zapis:** `secrets.json` (plik tylko dla właściciela), razem z losowym identyfikatorem programu, który serwer dostaje
+  jako `user-agent` (obok nazwy „Hejka IM”; bez nazwy urządzenia). Tylko dla kont z zapamiętanym hasłem; zmiana albo
+  usunięcie hasła i zmiana adresu konta unieważniają zapis. Token nie trafia do logów ani konsoli XML.
+- **Zasób** przy Bind 2 nadaje serwer: „zasób z ustawień/dopisek serwera”, np. `Hejka/ab12cd34`.
+- **Błąd w środku** (zerwanie, przekroczony czas, niezgodna odpowiedź): następna próba zwykłym SASL, potem znowu SASL2.
+  Odmowa hasła kończy próby jak dotąd. Dodatkowy krok logowania (np. kod 2FA) – nieobsługiwany.
+- **Nagłówek strumienia** po włączeniu TLS zawiera adres konta (`from`), którego żąda XEP-0484.
 
 ### Szyfrowanie OMEMO (ponad AQQ – etap 8b, część E, 2026-12-19)
 
@@ -2236,6 +2279,19 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
 - **Odpowiedź (XEP-0461):** „Odpowiedz” w menu wiadomości – nad polem „Odpowiedź na: …”. Wysyłana z cytatem
   zastępczym (`> …`, XEP-0428) dla programów bez odpowiedzi; przychodząca – cytat bez treści zastępczej nad
   wiadomością, kliknięcie przewija do cytowanej.
+- **Cytat wiadomości spoza okna rozmowy** (2026-12-24, wszystkie sieci): okno pyta program (`chat_quote`) i dostaje
+  początek wiadomości z archiwum, szukanej po identyfikatorze. Gdy archiwum jej nie ma – to, co podał nadawca odpowiedzi
+  (cytat zastępczy XMPP albo wiersz `↪ kto: …` wtyczki), bez autora, bo program tego nie sprawdził. Kliknięcie
+  dokłada strony archiwum albo historii sieci i przewija do wiadomości z krótkim wyróżnieniem (`.quoted`). Karta trzyma
+  wtedy do 1500 wierszy zamiast 500, do zamknięcia. Wiadomości nieznanej archiwum szuka najwyżej 10 stron historii sieci;
+  nieosiągalna – komunikat.
+- **Odpowiedzi w archiwum** (2026-12-24): wpis ma `reply_to` (identyfikator nadawcy cytowanej wiadomości) i – gdy nadawca
+  odpowiedzi go przysłał – `reply_text` (cytat zastępczy, do 200 znaków). Treść cytatu bierze się z samej wiadomości, więc
+  pokazuje jej obecny stan (poprawiona, wycofana); `reply_text` służy tylko wtedy, gdy wiadomości nie ma w archiwum.
+  Poprawka, wycofanie i usunięcie przez moderatora kasują `reply_text` w odpowiedziach na tę wiadomość – dawna treść nie
+  zostaje na dysku. Usunięcie dnia z archiwum nie zmienia odpowiedzi z innych dni. Wyniki szukania są bez cytatów.
+  Sieć wtyczki podaje wskazanie także w historii ze swojego serwera (`reply_to` w `history-page` i `history-message`, od
+  0.9.26); zły identyfikator jest pomijany, a wiadomość zostaje.
 - **Reakcje (XEP-0444):** „Reakcja ▸” w menu (👍 ❤️ 😂 😮 😢 🙏) albo kliknięcie istniejącej pod wiadomością; ta sama
   drugi raz – wycofana. Reakcje nie trafiają do archiwum. Z sieci: do 20 na wiadomość, krótkie, bez znaków
   sterujących.
@@ -2504,7 +2560,7 @@ Androidzie) wraca.
   początek ostatniej wiadomości („Ja: …” dla wysłanej), licznik albo kropka „nowe” pokoju; nieprzeczytane
   pogrubione.
 - Klik albo Enter otwiera rozmowę (pokój – ponowne wejście z zapamiętanym pseudonimem), ↑/↓/Home/End wybór,
-  Delete – „Usuń z widoku” (archiwum zostaje). Menu: Otwórz, Oznacz jako przeczytane, Historia, Wizytówka (nie dla
+  Delete – „Usuń z widoku” (archiwum zostaje). Menu: Otwórz, Oznacz jako przeczytane, Archiwum, Wizytówka (nie dla
   pokoju), Usuń z widoku | Oznacz wszystkie jako przeczytane, Usuń wszystko z widoku (nieprzeczytane zostają).
 - **Inne zdarzenia** (`events.json` w katalogu danych, `hejka-core::events`; do 200, starsze niż 30 dni
   wypadają, zapis atomowy razem z listą rozmów): prośba o autoryzację (pasek nad listą zostaje; odpowiedź z paska
@@ -3248,8 +3304,8 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   - Sortowanie (Kontakty → Sortowanie…): na cały ekran zamiast okna pytania – „Sortuj kontakty według” i
     „Kolejność grup” jako listy przestawiane, grupa z „Usuń z kolejności” w „⋮”, „Dodaj grupę…” jako akcja główna
     (arkusz z wyborem grupy); każda zmiana zapisuje się od razu i od razu przestawia listę kontaktów, bez OK.
-  - Dodatki: poziomy Rodzaje (Skórki, Emotikony, Dźwięki, Wtyczki) → lista dodatków rodzaju (wersja i autor albo
-    „wbudowany”; wtyczka – stan i przełącznik „Włączona” w wierszu; „⋮” Szczegóły/Usuń) → strona dodatku (ta sama
+  - Dodatki: lista wtyczek; skórki, emotikony i dźwięki tylko w Ustawieniach (od 2026-12-24), a „Szczegóły i usuwanie…”
+    na ich stronach otwiera listę tego rodzaju (wersja i autor albo „wbudowany”; wtyczka – stan i przełącznik „Włączona” w wierszu; „⋮” Szczegóły/Usuń) → strona dodatku (ta sama
     co na komputerze – opis, a dla wtyczki stan, ustawienia, działania, źródła powiadomień, uprawnienia; „Usuń”
     w „⋮” paska). „Zainstaluj z pliku…” – akcja główna list. Strona wtyczki otwierana poleceniem wtyczki („open”)
     albo z menu ikony sieci – od razu na poziomie wtyczki; usunięty dodatek – powrót do listy z komunikatem.
@@ -3258,7 +3314,7 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     napisem „Uprawnienia – instalacja oznacza zgodę”, „Zainstaluj” jako akcja główna; Wstecz = Anuluj. Po
     instalacji okno się zamyka, a okno główne pokazuje krótki komunikat „Zainstalowano: <nazwa>” (widok w ramce
     prosi o niego okno główne – wiadomość `snack`, tekst do 300 znaków).
-  - Moje awatary (Dostosuj swoje awatary): konta z awatarami jako lista – dotknięcie otwiera edytor awatara,
+  - Moje awatary: konta z awatarami jako lista – dotknięcie otwiera edytor awatara,
     „⋮” Zmień…/Usuń (z pytaniem i komunikatem); konto sieci bez zmiany awatara – wiersz wyszarzony z napisem
     „Ta sieć nie pozwala zmienić awatara”; „Ustaw awatar…” – akcja główna (przy kilku kontach arkusz z kontem).
   - Transfery plików: lista od najnowszych z paskiem postępu w wierszu (trwające), stanem, rozmiarem, prędkością
@@ -3276,11 +3332,11 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     wynik dodania – krótki komunikat; Wstecz z wyników wraca do formularza.
 - Nawigacja wielopoziomowa, profil i narzędzia na telefonie (etap 12d R3–R5, 2026-12-17; tylko nowy interfejs):
   - Ustawienia: pulpit kategorii jako lista z ikonami, strona – poziom wyżej z nazwą w pasku (Wstecz wraca do
-    pulpitu; „Dodatki…” z wnętrza strony też jako poziom). Każda zmiana opcji zapisuje się od razu (krótkie
+    pulpitu; odnośniki z wnętrza strony też jako poziom). Każda zmiana opcji zapisuje się od razu (krótkie
     opóźnienie dla pól i suwaków, zaległy zapis przed zamknięciem okna) – bez OK/Anuluj/Zastosuj (decyzja
     użytkownika 2026-12-16; na komputerze bez zmian). Skróty klawiaturowe i Powiązania – ukryte na telefonie.
-  - Archiwum (Historia): rozmówcy jako lista (liczba wpisów w podtytule) → rozmowa dnia z datą w nagłówku,
-    „Wybierz dzień” w pasku (arkusz dat, bieżący zaznaczony) i „Usuń historię…” w „⋮”; archiwum otwarte
+  - Archiwum: rozmówcy jako lista (liczba wpisów w podtytule) → rozmowa dnia z datą w nagłówku,
+    „Wybierz dzień” w pasku (arkusz dat, bieżący zaznaczony) i „Usuń archiwum…” w „⋮”; archiwum otwarte
     z kontaktu – od razu na jego rozmowie, Wstecz do listy rozmówców. Usunięcie całej historii wraca do listy.
   - Wizytówka: karta na cały ekran, zakładki (Ogólne, Dom i praca, Opis) jako sekcje jedna pod drugą; przy własnej
     i kilku kontach – wybór konta; w pasku „Zapisz” (tylko własna, edytowalna) i „Pobierz dane z serwera”.
@@ -3295,9 +3351,19 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     sekcji. Dotknięcie otwiera rozmowę albo pokój (wejście z zapamiętanym pseudonimem); „⋮”/przytrzymanie –
     „Opuść pokój” albo „Usuń z ostatnich” (archiwum zostaje). Lista odświeża się przy zmianie ostatnich rozmów
     i kont. Pusta – napis i „Przeglądaj pokoje”.
-  - „Przeglądaj”: dotychczasowa lista pokoi serwera Jabber albo sieci dodatku (wybór serwera, foldery, Dołącz,
-    Utwórz, Odśwież) – bez zmian; serwer jest przeglądany dopiero po wejściu w tę zakładkę.
-  - Zamknięcie okna rozmów wychodzi ze wszystkich pokoi (jak dotąd) – pokój znika wtedy z „Moje”.
+  - „Przeglądaj” (nowy widok od 2026-12-24, logika wspólna z komputerem): serwer albo sieć – arkusz wyboru, obok
+    „Odśwież” i filtr; pole szukania po nazwie i adresie; pasek postępu; lista z podtytułem (liczba osób, „na hasło”,
+    „tymczasowy”, „jesteś w pokoju”) – dotknięcie dołącza albo otwiera, „⋮” – Dołącz i przypięcie. Foldery z powrotem
+    nad listą; sieć z drzewem kanałów – przestrzenie (serwery) po każdym wejściu do widoku
+    zwinięte (2026-12-24, także na komputerze), kategorie jako nagłówki. Pokazuje 200 wierszy i „Pokaż więcej” (serwery publiczne mają tysiące pokoi). „Utwórz pokój” – akcja główna. Serwer jest przeglądany
+    dopiero po wejściu w tę zakładkę. Serwery rozmów – lista i formularz z zapisem od razu.
+  - Dołącz do pokoju: pokój z listy jako nagłówek (pytamy tylko o pseudonim i hasło), bez wybranego – adres i ulubione
+    pokoje, które wchodzą jednym dotknięciem. Nowy pokój: pod polami pełny adres. Konfiguracja pokoju: formularz serwera,
+    powiązania poziom niżej (zmiana od razu na serwerze, odmowa przywraca stan), „Zniszcz pokój”, „Zapisz”.
+  - Wstecz z rozmowy tylko zamyka widok (decyzja użytkownika 2026-12-24; tylko telefon): pokoje zostają otwarte
+    w „Moje” i dalej odbierają wiadomości, wychodzi z nich „Opuść pokój” – po nim widać listę, a nie inny pokój.
+    Pokój otwarty w tle gra dźwiękiem tylko przy wzmiance i nie otwiera widoku rozmów. Rozmowy z osobami zamykają się
+    jak dotąd. Na komputerze zamknięcie okna rozmów nadal wychodzi ze wszystkich pokoi (jak we wzorze).
 - Położenie i odświeżanie widoków wtyczek (2026-12-23, od 0.9.25, zlecenie użytkownika; AQQ nie ma obu funkcji):
   - Położenie mierzy WebView (`navigator.geolocation`), bez własnego kodu na system: GeoClue na Linuksie, usługi
     systemu na Windows, macOS i Androidzie (tam pytanie systemu o uprawnienie). Na Linuksie zgodę WebKitGTK daje
@@ -3314,3 +3380,16 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     w każdej sieci.
   - Pociągnięcie w dół działa tylko od góry przewiniętej treści, nie zaczyna się na polu ani suwaku i ma ten sam skutek
     co przycisk „Odśwież” i F5, żeby funkcja nie zależała od dotyku.
+- Naklejki (2026-12-24, etap 12f, zlecenie użytkownika; AQQ ich nie ma):
+  - Treść wiadomości niesie znacznik `{sticker:<id>:<nazwa>}` w osobnym wierszu, więc archiwum, historia i odpowiedzi działają
+    bez zmiany formatu danych. Znacznik stawia tylko program (`hejka_core::sticker`); wpisany przez rozmówcę zostaje
+    tekstem. Powiadomienia, cytaty i kopiowanie pokazują `[naklejka: nazwa]`.
+  - Plik sprawdza rdzeń po zawartości: obrazek do 1 MiB z limitem wymiarów, Lottie z limitem rozmiaru, warstw i klatek,
+    bez zasobów z sieci i czcionek. Kopie leżą w `naklejki/<źródło>/` z limitem miejsca.
+  - Lottie rysuje `lottie-web` 5.13.0 (`app/ui/vendor/`, MIT, odmiana `lottie_light_canvas` bez wyrażeń i `eval`), wczytywane dopiero przy
+    pierwszej takiej naklejce; animacja działa tylko, gdy naklejkę widać, i nie rusza przy `prefers-reduced-motion`.
+  - Okno, zdarzenia i pamięć plików nie znają wtyczek: źródło (dziś API 3, `sticker-set`) wybiera `app/src/stickers.rs`,
+    więc naklejki XMPP (XEP-0449) dołożą tylko swoje źródło.
+  - GIF-y: wyszukiwarka sieci w tym samym oknie wyboru. Wysyła się adres jako zwykła wiadomość. Odebrany GIF dostaje
+    obrazek zamiast adresu, gdy sieć dośle go osobno (`message-correct` z `media`), ale dopiero po pobraniu pliku.
+  - Sama naklejka nie ma dymku (klasa `sticker-only` wiersza) – także w skórkach.

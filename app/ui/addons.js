@@ -298,11 +298,10 @@ function mobileLayout() {
   const M = Hejka.m;
   const mv = M.view();
   const install = () => M.primary({ label: tr("Zainstaluj z pliku…"), icon: "open", run: () => Hejka.pickPackage() });
-  const kinds = M.list({
-    label: tr("Rodzaje dodatków"),
-    row: (k) => ({ title: KIND_NAMES[k], icon: KIND_ICONS[k], open: () => openKind(k) }),
-  });
-  kinds.update(KINDS);
+  // Skórki, emotikony i dźwięki wybiera się w Ustawieniach – tu tylko przejście, bez drugiej takiej samej listy.
+  const looks = M.list({ label: tr("Wygląd i dźwięki"), row: (x) => x });
+  looks.update([{ title: tr("Skórki, emotikony i dźwięki"), sub: tr("Wybór i usuwanie – w Ustawieniach"), icon: "settings-look",
+    open: () => invoke("open_settings", { page: null }).catch(notice) }]);
   const subOf = (a) => (a.error ? a.error : a.builtin ? tr("wbudowany") : a.plugin ? `${a.version ? `${a.version} · ` : ""}${stateText(a.plugin)}`
     : [a.version, a.author].filter(Boolean).join(" · "));
   const menuOf = (a) => [
@@ -317,17 +316,19 @@ function mobileLayout() {
       head: { name: a.name, sub: [KIND_NAMES[view.kind], a.version].filter(Boolean).join(" ") },
       toggle: a.plugin ? { checked: a.plugin.enabled, disabled: !!a.error, change: (on) => setEnabled(a, on) } : null,
     }),
-    empty: { text: tr("Brak dodatków tego rodzaju. Dodatek instaluje się z paczki .hjk.") },
+    empty: { text: tr("Brak wtyczek. Wtyczkę instaluje się z paczki .hjk.") },
   });
   const details = $("#details");
   const home = details.parentNode;
-  function openKind(k) {
+  /** Dno okna: „Dodatki” (wtyczki) albo zainstalowane dodatki jednego rodzaju – z jego strony w Ustawieniach. */
+  const openKind = (k) => {
     view.kind = k;
     view.picked = null;
+    looks.el.hidden = k !== "plugin";
     addons.update([]);
-    mv.push({ title: KIND_NAMES[k], body: [addons.el, install()] });
+    root.setTitle(k === "plugin" ? tr("Dodatki") : KIND_NAMES[k]);
     load();
-  }
+  };
   function openAddon(a) {
     view.picked = a.id;
     render();
@@ -345,14 +346,13 @@ function mobileLayout() {
   }
   phone = {
     render() {
-      if (mv.depth() < 2) return;
       addons.update(view.list);
       const want = phone.pending && view.list.find((x) => x.id === phone.pending);
-      if (want) { phone.pending = null; if (mv.depth() === 2) openAddon(want); return; }
+      if (want) { phone.pending = null; if (mv.depth() === 1) openAddon(want); return; }
       // Strona dodatku, którego już nie ma (usunięty) – z powrotem do listy.
-      if (mv.depth() > 2 && !view.list.some((x) => x.id === view.picked)) mv.pop();
+      if (mv.depth() > 1 && !view.list.some((x) => x.id === view.picked)) mv.pop();
     },
-    /** Strona rodzaju (i dodatku `id`) – adres „#rodzaj:id” albo akcja „open” wtyczki. */
+    /** Lista rodzaju (i strona dodatku `id`) – adres „#rodzaj:id” albo akcja „open” wtyczki. */
     go(kind, id) {
       mv.reset();
       openKind(kind);
@@ -360,8 +360,8 @@ function mobileLayout() {
     },
     pending: null,
   };
-  mv.push({ title: tr("Dodatki"), body: [kinds.el, install()] });
-  if (hashKind && KINDS.includes(hashKind)) phone.go(hashKind, hashPick || null);
+  const root = mv.push({ title: tr("Dodatki"), body: [addons.el, looks.el, install()] });
+  phone.go(KINDS.includes(hashKind) ? hashKind : "plugin", hashPick || null);
 }
 
 function setKind(kind) {

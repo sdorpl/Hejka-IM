@@ -112,9 +112,11 @@ pub fn message_limit(
     Some((p.name, p.limits.message?))
 }
 
-/// Wiadomość mieści się w limicie sieci (znaki); `Err` – komunikat dla okna rozmowy.
+/// Wiadomość mieści się w limicie sieci (znaki); `Err` – komunikat dla okna rozmowy. Naklejka idzie
+/// do sieci jako identyfikator, nie treść – jej znacznik nie liczy się do limitu.
 pub fn check_message_limit(body: &str, limit: Option<(String, usize)>) -> Result<(), String> {
     match limit {
+        Some(_) if hejka_core::sticker::only(body).is_some() => Ok(()),
         Some((name, max)) if body.chars().count() > max => Err(tr!(
             "Wiadomość jest za długa – sieć {name} przyjmuje najwyżej {max} znaków (jest {count})",
             name = name,
@@ -1383,6 +1385,8 @@ mod tests {
 
     #[test]
     fn message_limit_of_network() {
+        assert!(check_message_limit("{sticker:55:kot}", Some(("Sieć".into(), 3))).is_ok());
+        assert!(check_message_limit("a {sticker:55:kot}", Some(("Sieć".into(), 3))).is_err());
         assert!(check_message_limit("abc", None).is_ok());
         assert!(check_message_limit("żółw", Some(("GG".into(), 4))).is_ok());
         let e = check_message_limit("żółwie", Some(("GG".into(), 4))).unwrap_err();

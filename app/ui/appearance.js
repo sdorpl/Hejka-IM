@@ -92,6 +92,7 @@ function render() {
   document.querySelectorAll("input[name=jid-mode]").forEach((r) => {
     r.checked = r.value === (o.jid_selected_only ? "selected" : "always");
   });
+  $("#avatar-shape").value = o.avatar_shape || "skin";
   // Pola podrzędne czynne tylko przy włączonej opcji nadrzędnej (jak we wzorze).
   document.querySelectorAll("[data-sub]").forEach((box) => {
     box.querySelectorAll("input").forEach((i) => { i.disabled = !o[box.dataset.sub]; });
@@ -116,6 +117,7 @@ for (const [name, key] of [["avatars-mode", "avatars_selected_only"], ["jid-mode
     render();
   }));
 }
+$("#avatar-shape").addEventListener("change", (ev) => { view.draft.options.avatar_shape = ev.target.value; render(); });
 document.querySelectorAll("input[name=main-style]").forEach((r) => r.addEventListener("change", () => {
   if (r.checked && ["normal", "compact", "hybrid"].includes(r.value)) view.draft.main_style = r.value;
   render();

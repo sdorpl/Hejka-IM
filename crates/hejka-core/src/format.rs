@@ -16,9 +16,9 @@ use serde_json::Value;
 
 /// Najwięcej zakresów stylów jednej wiadomości.
 pub const MAX_SPANS: usize = 256;
-/// Pola zakresów dodane w 0.9.24 – zdarzenie `start` podaje je wtyczce (`host.styles`); starszy
+/// Pola zakresów dodane w 0.9.24 (`room` – od 0.9.27) – zdarzenie `start` podaje je wtyczce (`host.styles`); starszy
 /// program takie zakresy po cichu pomija.
-pub const MORE_STYLES: [&str; 4] = ["code", "spoiler", "link", "block"];
+pub const MORE_STYLES: [&str; 5] = ["code", "spoiler", "link", "block", "room"];
 /// Najdłuższy adres odnośnika z napisem (`link`).
 pub const MAX_LINK: usize = 2048;
 
@@ -61,6 +61,14 @@ pub struct Span {
     /// Adres http(s) odnośnika, którego napisem jest zakres (od 0.9.24).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// Konferencja tej samej sieci, do której prowadzi zakres (od 0.9.27) – jej identyfikator jak
+    /// w `room-joined`; opcjonalnie wiadomość w niej i czas tej wiadomości.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<i64>,
     /// Osobny akapit (od 0.9.24).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block: Option<Block>,
@@ -80,6 +88,7 @@ impl Span {
             || self.code
             || self.spoiler
             || self.link.is_some()
+            || self.room.is_some()
             || self.block.is_some()
             || self.mark)
     }
@@ -95,6 +104,44 @@ pub fn valid_link(url: &str) -> bool {
         && !url
             .chars()
             .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '"'))
+}
+
+/// Identyfikator konferencji albo wiadomości sieci wtyczki w zakresie `room`.
+fn valid_target(id: &str) -> bool {
+    (1..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Zakresy prowadzące do konferencji (`room`) przeliczone na treść z [`with_links`] – archiwum
+/// trzyma je obok tekstu, żeby wzmianka konferencji działała także w dawnych wierszach.
+pub fn room_links(text: &str, spans: &[Span]) -> Vec<Span> {
+    let at = |p: u32| {
+        let head: String = text.chars().take(p as usize).collect();
+        // Adresy dopisane przed `p`: odnośniki kończące się wcześniej (na końcu – także w `p`).
+        let before: Vec<Span> = spans
+            .iter()
+            .filter(|s| s.link.is_some() && s.end <= p)
+            .cloned()
+            .collect();
+        with_links(&head, &before).chars().count()
+    };
+    spans
+        .iter()
+        .filter(|s| s.room.is_some())
+        .filter_map(|s| {
+            let start = u32::try_from(at(s.start)).ok()?;
+            Some(Span {
+                start,
+                end: start + (s.end - s.start),
+                room: s.room.clone(),
+                message: s.message.clone(),
+                time: s.time,
+                ..Span::default()
+            })
+        })
+        .collect()
 }
 
 /// Treść z adresami odnośników obok napisów („napis (adres)”) – dla miejsc bez stylów (archiwum).
@@ -204,6 +251,23 @@ pub fn from_json(v: Option<&Value>, text: &str) -> Result<Vec<Span>, String> {
             Some(Value::String(l)) if valid_link(l) => Some(l.clone()),
             Some(_) => return Err(tr!("zakres stylu: „link” – adres http(s)")),
         };
+        let id = |k: &str| match o.get(k) {
+            None | Some(Value::Null) => Ok(None),
+            Some(Value::String(r)) if valid_target(r) => Ok(Some(r.clone())),
+            Some(_) => Err(tr!("zakres stylu: „{key}” – zły identyfikator", key = k)),
+        };
+        let (room, message) = (id("room")?, id("message")?);
+        let time = match o.get("time") {
+            None | Some(Value::Null) => None,
+            Some(t) => Some(
+                t.as_i64()
+                    .filter(|t| *t >= 0)
+                    .ok_or_else(|| tr!("zakres stylu: „time” – sekundy od 1970 r."))?,
+            ),
+        };
+        if room.is_none() && (message.is_some() || time.is_some()) {
+            return Err(tr!("zakres stylu: „message” i „time” tylko z „room”"));
+        }
         let block =
             match o.get("block") {
                 None | Some(Value::Null) => None,
@@ -222,6 +286,9 @@ pub fn from_json(v: Option<&Value>, text: &str) -> Result<Vec<Span>, String> {
             code: flag("code")?,
             spoiler: flag("spoiler")?,
             link,
+            room,
+            message,
+            time,
             block,
             mark: false,
         };
@@ -432,6 +499,45 @@ mod tests {
             to_markup(&plain, &spans),
             "**Ala** ma _kota_ i {#ff0000}psa{/}, snake_case"
         );
+    }
+
+    #[test]
+    fn room_targets() {
+        let v = serde_json::json!([
+            { "start": 0, "end": 3, "link": "https://a.pl" },
+            { "start": 4, "end": 9, "room": "k-1", "message": "m.7", "time": 5 }
+        ]);
+        let s = from_json(Some(&v), "tam #ogól").unwrap();
+        assert_eq!(s[1].room.as_deref(), Some("k-1"));
+        assert_eq!((s[1].message.as_deref(), s[1].time), (Some("m.7"), Some(5)));
+        // Archiwum: pozycja za dopisanym adresem, sam cel.
+        let text = with_links("tam #ogól", &s);
+        assert_eq!(text, "tam (https://a.pl) #ogól");
+        let r = room_links("tam #ogól", &s);
+        let shown: String = text
+            .chars()
+            .skip(r[0].start as usize)
+            .take((r[0].end - r[0].start) as usize)
+            .collect();
+        assert_eq!((r.len(), shown.as_str()), (1, "#ogól"));
+        for bad in [
+            serde_json::json!({ "room": "" }),
+            serde_json::json!({ "room": "a b" }),
+            serde_json::json!({ "room": "x@y" }),
+            serde_json::json!({ "room": 7 }),
+            serde_json::json!({ "room": "x".repeat(65) }),
+            serde_json::json!({ "message": "m1" }),
+            serde_json::json!({ "room": "k", "message": "a/b" }),
+            serde_json::json!({ "room": "k", "time": -1 }),
+        ] {
+            let mut one = bad.clone();
+            one["start"] = 0.into();
+            one["end"] = 1.into();
+            assert!(
+                from_json(Some(&serde_json::json!([one])), "abc").is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

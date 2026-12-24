@@ -544,6 +544,7 @@ pub(crate) fn emit(app: &AppHandle, u: Ui) -> tauri::Result<()> {
             created,
         } => {
             let net = app.state::<Net>();
+            let _ = app.emit("open-rooms-changed", ());
             let wish = lock(&net.rooms.joins)
                 .remove(&(account, room.clone()))
                 .or_else(|| {

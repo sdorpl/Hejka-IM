@@ -95,6 +95,50 @@ fn read_limited(path: &Path, max: usize) -> Result<Vec<u8>, String> {
 
 /// „Otwórz” dla wtyczki: treść wybranego pliku w base64.
 pub fn open(app: &AppHandle, account: u32, plugin: &str, request: u32, title: &str) {
+    choose(app, plugin, title, MAX_USER_FILE, move |handle, read| {
+        let data = match read {
+            None => json!({ "request": request }),
+            Some(Ok((name, data))) => {
+                json!({ "request": request, "name": name, "data": B64.encode(data) })
+            }
+            Some(Err(e)) => json!({ "request": request, "error": e }),
+        };
+        reply(handle, account, "open-file-reply", data);
+    });
+}
+
+/// „Otwórz” dla wtyczki z `transfer` (od 0.9.26): plik zostaje w programie jako wysyłka do `peer`.
+pub fn pick(app: &AppHandle, account: u32, plugin: &str, request: u32, title: &str, peer: &str) {
+    let peer = peer.to_owned();
+    let max = crate::files::MAX_SEND as usize;
+    choose(app, plugin, title, max, move |handle, read| {
+        let picked = read.map(|r| {
+            r.and_then(|(name, data)| {
+                crate::files::plugin_picked(handle, account, &peer, &name, &data)
+            })
+        });
+        let data = match picked {
+            None => json!({ "request": request }),
+            Some(Ok((transfer, f))) => {
+                json!({ "request": request, "transfer": transfer, "name": f.name, "size": f.size })
+            }
+            Some(Err(e)) => json!({ "request": request, "error": e }),
+        };
+        reply(handle, account, "open-file-reply", data);
+    });
+}
+
+/// Nazwa i treść wybranego pliku; `None` – rezygnacja.
+type Chosen = Option<Result<(String, Vec<u8>), String>>;
+
+/// Okno wyboru pliku; odczyt (do `max` bajtów) poza wątkiem okien.
+fn choose(
+    app: &AppHandle,
+    plugin: &str,
+    title: &str,
+    max: usize,
+    done: impl FnOnce(&AppHandle, Chosen) + Send + 'static,
+) {
     use tauri_plugin_dialog::{DialogExt, FilePath};
     let title = if title.is_empty() {
         tr!("Otwórz plik – {plugin}", plugin = plugin)
@@ -104,43 +148,27 @@ pub fn open(app: &AppHandle, account: u32, plugin: &str, request: u32, title: &s
     let handle = app.clone();
     app.dialog().file().set_title(title).pick_file(move |path| {
         std::thread::spawn(move || {
-            let read = match path {
-                None => {
-                    return reply(
-                        &handle,
-                        account,
-                        "open-file-reply",
-                        json!({ "request": request }),
-                    );
-                }
-                Some(FilePath::Path(p)) => {
-                    let name = p
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    read_limited(&p, MAX_USER_FILE).map(|d| (name, B64.encode(d)))
-                }
-                Some(FilePath::Url(u)) if u.scheme() == "file" => {
-                    match FilePath::Url(u).into_path() {
-                        Ok(p) => read_limited(&p, MAX_USER_FILE).map(|d| {
-                            let name = p
-                                .file_name()
-                                .map(|n| n.to_string_lossy().into_owned())
-                                .unwrap_or_default();
-                            (name, B64.encode(d))
-                        }),
-                        Err(e) => Err(e.to_string()),
-                    }
-                }
-                Some(FilePath::Url(u)) => {
-                    crate::platform::read_content_uri(&handle, u.as_str(), MAX_USER_FILE)
-                }
+            let from_disk = |p: &Path| {
+                let name = p
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                read_limited(p, max).map(|d| (name, d))
             };
-            let data = match read {
-                Ok((name, data)) => json!({ "request": request, "name": name, "data": data }),
-                Err(e) => json!({ "request": request, "error": e }),
-            };
-            reply(&handle, account, "open-file-reply", data);
+            let read = path.map(|path| match path {
+                FilePath::Path(p) => from_disk(&p),
+                FilePath::Url(u) if u.scheme() == "file" => FilePath::Url(u)
+                    .into_path()
+                    .map_err(|e| e.to_string())
+                    .and_then(|p| from_disk(&p)),
+                FilePath::Url(u) => crate::platform::read_content_uri(&handle, u.as_str(), max)
+                    .and_then(|(name, data)| {
+                        B64.decode(data)
+                            .map(|d| (name, d))
+                            .map_err(|e| e.to_string())
+                    }),
+            });
+            done(&handle, read);
         });
     });
 }

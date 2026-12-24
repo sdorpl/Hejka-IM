@@ -45,6 +45,8 @@ pub struct Net {
     /// Prośby o starsze wiadomości z sieci ([`chat_history_older`]) czekające na odpowiedź.
     history: Mutex<BTreeMap<(AccountId, u32), HistoryWait>>,
     history_seq: std::sync::atomic::AtomicU32,
+    /// Wiadomość do pokazania w oknie rozmów ([`chat_goto`]).
+    goto: Mutex<Option<Goto>>,
     vcard_target: Mutex<Option<VCardTarget>>,
     /// Okno konsoli XML jest otwarte.
     console: std::sync::atomic::AtomicBool,
@@ -257,6 +259,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 network: crate::services::network(app),
                 roster,
                 omemo: crate::omemo::load_state(app, account),
+                login: state.saved_login(account, &acc.jid),
             };
             // `spawn` z hejka-xmpp potrzebuje środowiska tokio – to samo, na którym działa Tauri.
             let rt = tauri::async_runtime::handle();
@@ -349,6 +352,22 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     crate::emoji::on_event(&app, account.0, &ev);
                     continue;
                 }
+                hejka_xmpp::Event::StickerSet { .. } | hejka_xmpp::Event::StickerFile { .. } => {
+                    crate::stickers::on_event(&app, account.0, &ev);
+                    continue;
+                }
+                hejka_xmpp::Event::GifSupport { .. }
+                | hejka_xmpp::Event::GifResults { .. }
+                | hejka_xmpp::Event::GifFile { .. } => {
+                    crate::gifs::on_event(&app, account.0, &ev);
+                    continue;
+                }
+                hejka_xmpp::Event::MediaFilled {
+                    peer,
+                    incoming,
+                    id,
+                    mark,
+                } => archive_amend(&app, account, peer, *incoming, id, Amend::Media(mark)),
                 hejka_xmpp::Event::Corrected {
                     peer,
                     incoming,
@@ -386,6 +405,13 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
                 hejka_xmpp::Event::OmemoState(blob) => {
                     crate::omemo::save_state(&app, account, &blob.0);
+                    continue;
+                }
+                hejka_xmpp::Event::LoginState(login) => {
+                    // Błąd zapisu nie przeszkadza: następnym razem wystarczy hasło.
+                    let _ = app
+                        .state::<AppState>()
+                        .save_login(account, login.as_ref().clone());
                     continue;
                 }
                 hejka_xmpp::Event::OmemoDevices { jid, devices } => {
@@ -447,6 +473,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::Presence { .. }
                     | hejka_xmpp::Event::RosterChanged { .. }
                     | hejka_xmpp::Event::ChatState { .. }
+                    | hejka_xmpp::Event::RoomTyping { .. }
                     | hejka_xmpp::Event::MediaReady { .. }
             );
             let media_ready = matches!(ev, hejka_xmpp::Event::MediaReady { .. });
@@ -636,7 +663,12 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
     let line = line.clone();
     // Archiwum trzyma sam tekst – adres odnośnika z napisem obok napisu.
     let body = hejka_core::format::with_links(&line.body, &line.styles);
+    let rooms = hejka_core::format::room_links(&line.body, &line.styles);
     archive_write(app, move |app, net, ar| {
+        let (reply_to, reply_text) = line
+            .reply
+            .as_ref()
+            .map_or(("", ""), |q| (q.mid.as_str(), q.given.as_str()));
         let msg = Message {
             kind,
             incoming: line.incoming,
@@ -646,6 +678,9 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
             sid: &line.ids.sid,
             mid: &line.ids.mid,
             encrypted: line.encrypted && !line.untrusted,
+            reply_to,
+            reply_text,
+            rooms: &rooms,
         };
         match ar.append(account, &peer, msg) {
             Ok(_) => {
@@ -667,6 +702,7 @@ enum OwnedAmend {
     Retract,
     Remove(Option<String>),
     Fill(Vec<(String, Option<String>)>),
+    Media(String),
 }
 
 /// Poprawka albo wycofanie wiadomości w archiwum (gdy włączone).
@@ -688,6 +724,7 @@ fn archive_amend(
         Amend::Retract => OwnedAmend::Retract,
         Amend::Remove(reason) => OwnedAmend::Remove(reason.map(str::to_owned)),
         Amend::Fill(images) => OwnedAmend::Fill(images.to_vec()),
+        Amend::Media(mark) => OwnedAmend::Media(mark.to_owned()),
     };
     archive_write(app, move |app, _, ar| {
         let change = match &change {
@@ -695,6 +732,7 @@ fn archive_amend(
             OwnedAmend::Retract => Amend::Retract,
             OwnedAmend::Remove(reason) => Amend::Remove(reason.as_deref()),
             OwnedAmend::Fill(images) => Amend::Fill(images),
+            OwnedAmend::Media(mark) => Amend::Media(mark),
         };
         if let Err(e) = ar.amend(account, &peer, incoming, &mid, change) {
             archive_error(
@@ -745,6 +783,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
         ids,
         encrypted,
         read,
+        reply,
     } = ev
     else {
         return;
@@ -767,6 +806,9 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
             sid: &ids.sid,
             mid: &ids.mid,
             encrypted,
+            reply_to: &reply.id,
+            reply_text: &reply.text,
+            rooms: &[],
         };
         match store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
             Ok(added) if !network => {
@@ -776,6 +818,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
                     time,
                     ids: ids.clone(),
                     encrypted,
+                    reply: reply.clone(),
                 };
                 let step = if read || !incoming {
                     Step::Read
@@ -805,6 +848,7 @@ struct Missed {
     time: i64,
     ids: hejka_xmpp::MessageIds,
     encrypted: bool,
+    reply: hejka_xmpp::ReplyTo,
 }
 
 /// Zaległe wiadomości rozmowy.
@@ -869,6 +913,7 @@ fn show_missed(app: &AppHandle, account: AccountId, chats: Vec<(String, MissedCh
                     m.time,
                     m.ids,
                     m.encrypted,
+                    m.reply,
                     now(),
                 ));
             }
@@ -969,6 +1014,15 @@ fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
         time: e.time,
         incoming: e.incoming,
         encrypted: e.encrypted && !e.retracted,
+        styles: if e.retracted { Vec::new() } else { e.rooms },
+        reply: if e.retracted {
+            Default::default()
+        } else {
+            hejka_xmpp::ReplyTo {
+                id: e.reply_to,
+                text: e.reply_text,
+            }
+        },
         body: if e.retracted {
             match e.moderated.as_deref() {
                 Some("") => tr!("(wiadomość usunięta przez moderatora)"),
@@ -1228,14 +1282,25 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 // `silent` (sieć wtyczki, np. wyciszona rozmowa) – bez dźwięku, dymka i okna.
                 if !line.system && !line.history && line.incoming && !line.silent {
                     let room = app.state::<Net>().model().is_room(AccountId(account), &jid);
-                    crate::addons::play(
-                        app,
-                        match (room, open) {
-                            (true, _) => "room_in",
-                            (false, true) => "message_first",
-                            (false, false) => "message_in",
-                        },
-                    );
+                    // Telefon: pokój otwarty w tle (widok rozmów zamknięty) odzywa się tylko przy wzmiance.
+                    let quiet = cfg!(mobile)
+                        && room
+                        && !crate::platform::is_open(app, "chat")
+                        && !app.state::<Net>().model().mentions_me(
+                            AccountId(account),
+                            &jid,
+                            &line.body,
+                        );
+                    if !quiet {
+                        crate::addons::play(
+                            app,
+                            match (room, open) {
+                                (true, _) => "room_in",
+                                (false, true) => "message_first",
+                                (false, false) => "message_in",
+                            },
+                        );
+                    }
                     if !room {
                         let shown = hejka_core::format::hidden(&line.body, &line.styles);
                         crate::services::message_popup(app, account, &jid, &shown);
@@ -1259,7 +1324,12 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                         line.incoming,
                     );
                 }
-                let focus = app.state::<AppState>().chat_settings().focus_on_message;
+                // Telefon: wiadomość w pokoju nie otwiera widoku rozmów – pokoje zostają otwarte w tle.
+                let room_behind = cfg!(mobile)
+                    && !crate::platform::is_open(app, "chat")
+                    && app.state::<Net>().model().is_room(AccountId(account), &jid);
+                let focus =
+                    !room_behind && app.state::<AppState>().chat_settings().focus_on_message;
                 // Wiersz wysłany (np. kopia z innego połączenia) okno otwiera tylko z `open`.
                 if open || (line.incoming && !line.silent && !crate::platform::is_open(app, "chat"))
                 {
@@ -1280,6 +1350,23 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                             jid,
                             state,
                         },
+                    )
+                } else {
+                    Ok(())
+                }
+            }
+            Ui::RoomTyping {
+                account,
+                room,
+                nick,
+                typing,
+            } => {
+                if app.state::<AppState>().chat_settings().show_typing {
+                    crate::platform::emit_to(
+                        app,
+                        "chat",
+                        "room-typing",
+                        serde_json::json!({ "account": account, "room": room, "nick": nick, "typing": typing }),
                     )
                 } else {
                     Ok(())
@@ -1387,7 +1474,9 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
             Ui::ChannelsChanged { account } => app.emit("channels-changed", account),
-            Ui::ReadElsewhere { .. } => {
+            Ui::ReadElsewhere { account, jid } => {
+                // Powiadomienie systemu o rozmowie przeczytanej w innym programie też znika (telefon).
+                crate::platform::message_seen(app, account, &jid);
                 crate::platform::emit_to(app, "chat", "chat-tabs-changed", ())
             }
             u @ (Ui::RoomJoined { .. }
@@ -2405,12 +2494,16 @@ pub fn room_list_name(
     }) else {
         return local.to_owned();
     };
-    let people = model
+    let room = model
         .chats
         .iter()
         .find(|c| c.account == account.0 && c.jid == jid)
-        .and_then(|c| c.room.as_ref())
-        .and_then(|r| room_people(r, &room_names(model, account, domain, r)));
+        .and_then(|c| c.room.as_ref());
+    // Kanał z tytułem od wtyczki – ta sama nazwa co w oknie rozmowy, nie lista uczestników.
+    if let Some(r) = room.filter(|r| !r.subject.is_empty()) {
+        return r.subject.clone();
+    }
+    let people = room.and_then(|r| room_people(r, &room_names(model, account, domain, r)));
     match people {
         Some(p) => tr!("Konferencja {name}: {people}", name = name, people = p),
         None => tr!("Konferencja {name}", name = name),
@@ -2560,6 +2653,14 @@ fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
     }
 }
 
+/// Widok rozmów dopiero się otworzy, a pokoje są już w modelu (telefon): wybrana rozmowa na koniec, bo strona
+/// zaczyna od ostatniej – bez mignięcia innym pokojem.
+fn raise_unseen(app: &AppHandle, account: AccountId, jid: &str) {
+    if cfg!(mobile) && !crate::platform::is_open(app, "chat") {
+        app.state::<Net>().model().raise_chat(account, jid);
+    }
+}
+
 /// Otwiera rozmowę z kontaktem w oknie rozmów.
 #[tauri::command]
 pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), String> {
@@ -2573,6 +2674,7 @@ pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), 
         .iter()
         .any(|c| c.account == account.0 && c.jid == jid);
     app.state::<Net>().model().open_chat(account, &jid);
+    raise_unseen(&app, account, &jid);
     if fresh {
         load_history(&app, account, &jid);
     }
@@ -2614,6 +2716,7 @@ pub(crate) fn open_tab(
         net.model().open_chat(account, jid);
         load_history(app, account, jid);
     }
+    raise_unseen(app, account, jid);
     open_chat_window(app, focus);
     if focus {
         let _ = app.emit(
@@ -2846,10 +2949,13 @@ pub async fn chat_send(
     }
     if let Some(t) = target {
         let quote = crate::model::Quote {
+            mid: t.ids.mid.clone(),
             line: t.id,
+            known: true,
             incoming: t.incoming,
             who: String::new(),
-            text: hejka_core::format::hidden(&t.body, &t.styles)
+            given: String::new(),
+            text: hejka_core::sticker::as_text(&hejka_core::format::hidden(&t.body, &t.styles))
                 .chars()
                 .take(crate::model::QUOTE_LEN)
                 .collect(),
@@ -3057,10 +3163,19 @@ pub fn chat_typing(
         return Ok(());
     }
     let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    // Konferencja – tylko sieci wtyczki, która przyjmuje stan pisania (od 0.9.26).
+    {
+        let mut model = net.model();
+        if model.is_room(account, &jid) && !model.room_mut(account, &jid).is_some_and(|r| r.typing)
+        {
+            return Ok(());
+        }
+    }
     let _ = net.send(
         account,
         Command::SendChatState {
-            to: peer_jid(&jid)?,
+            to: jid,
             state: typing,
         },
     );
@@ -3174,6 +3289,8 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
                     nick,
                     body: l.body,
                     ids: l.ids,
+                    reply: l.reply,
+                    styles: l.styles,
                     ..Default::default()
                 }
             })
@@ -3188,6 +3305,183 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
         more: more && added > 0,
         full: more && model.history_room(account, &jid) == 0,
     })
+}
+
+/// Wynik [`chat_quote`].
+#[derive(Serialize)]
+pub struct QuoteAt {
+    quote: crate::model::Quote,
+    /// Wiadomość jest w archiwum przed najstarszym pokazanym wierszem – wczytanie starszych do niej dojdzie.
+    older: bool,
+}
+
+/// Cytat wiersza `line` od nowa: z wierszy rozmowy, a gdy cytowanej wiadomości tam nie ma – z archiwum
+/// programu; nieznana zostaje z tym, co podał nadawca odpowiedzi. `jump` – kliknięcie cytatu: karta dostaje
+/// miejsce na wiersze do cytowanej wiadomości. `None` – wiersz bez cytatu.
+/// `async` – jak [`chat_archive_older`].
+#[tauri::command(async)]
+pub fn chat_quote(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    line: u64,
+    jump: bool,
+) -> Result<Option<QuoteAt>, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let Some(old) = net.model().line(account, &jid, line).and_then(|l| l.reply) else {
+        return Ok(None);
+    };
+    let at = message_at(&app, account, &jid, old, jump)?;
+    let _ = net
+        .model()
+        .change_line_by_id(account, &jid, line, |l| l.reply = Some(at.quote.clone()));
+    Ok(Some(at))
+}
+
+/// Wiadomość `old.mid` rozmowy: jej wiersz w oknie albo wpis w archiwum programu (jak cytat). `jump` –
+/// karta dostaje miejsce na wiersze do niej.
+fn message_at(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    old: crate::model::Quote,
+    jump: bool,
+) -> Result<QuoteAt, String> {
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
+    let (shown, peer, room, oldest) = {
+        let m = net.model();
+        (
+            m.quote(account, jid, &old.mid),
+            m.archive_peer(account, jid),
+            m.is_room(account, jid),
+            m.oldest_line(account, jid).flatten().map(|l| l.time),
+        )
+    };
+    let mut older = false;
+    let quote = match shown {
+        Some(q) => q,
+        None => {
+            let entry = net
+                .archive(&state, |ar| ar.find_message(account, &peer, &old.mid))
+                .map_err(|e| e.to_string())?;
+            match entry {
+                Some(e) => {
+                    older = oldest.is_none_or(|t| e.time <= t);
+                    let who = if room {
+                        e.sender.clone()
+                    } else {
+                        String::new()
+                    };
+                    let l = old_line(e);
+                    crate::model::Quote {
+                        mid: old.mid,
+                        line: 0,
+                        known: true,
+                        incoming: l.incoming,
+                        who,
+                        text: hejka_core::sticker::as_text(&l.body)
+                            .chars()
+                            .take(crate::model::QUOTE_LEN)
+                            .collect(),
+                        given: old.given,
+                    }
+                }
+                None => crate::model::Quote { line: 0, ..old },
+            }
+        }
+    };
+    if jump && quote.line == 0 {
+        net.model().widen(account, jid);
+    }
+    Ok(QuoteAt { quote, older })
+}
+
+/// Wiadomość, do której okno rozmów ma przejść na prośbę wtyczki (`open` z `window: "message"`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Goto {
+    account: u32,
+    jid: String,
+    message: String,
+    /// Czas wiadomości według sieci.
+    time: Option<i64>,
+}
+
+/// Rozmowa na wierzchu i przejście do wiadomości `message` (od 0.9.26). Konferencja – tylko ta, w
+/// której jesteśmy (jej karta już jest).
+pub(crate) async fn chat_goto(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    message: String,
+    time: Option<i64>,
+) -> Result<(), String> {
+    {
+        let state = app.state::<AppState>();
+        let id = account_id(&state, account)?;
+        let net = app.state::<Net>();
+        // Prośba czeka, aż okno ją odbierze – może się dopiero otwierać.
+        *lock(&net.goto) = Some(Goto {
+            account,
+            jid: jid.clone(),
+            message,
+            time,
+        });
+        if net.model().is_room(id, &jid) {
+            open_tab(&app, id, &jid, true)?;
+        }
+    }
+    if !app.state::<Net>().model().is_room(AccountId(account), &jid) {
+        chat_open(app.clone(), account, jid).await?;
+    }
+    let _ = crate::platform::emit_to(&app, "chat", "chat-goto", ());
+    Ok(())
+}
+
+/// Okno rozmów odbiera wiadomość do pokazania – raz.
+#[tauri::command]
+pub fn chat_goto_take(net: State<'_, Net>) -> Option<Goto> {
+    lock(&net.goto).take()
+}
+
+/// Miejsce wiadomości `message` (identyfikator z sieci) – jak [`chat_quote`], dla [`chat_goto`]. `time` –
+/// jej czas: starsza niż pokazane wiersze na pewno wymaga wczytania.
+#[tauri::command(async)]
+pub fn chat_message_at(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    message: String,
+    time: Option<i64>,
+) -> Result<QuoteAt, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    if !hejka_xmpp::valid_message_id(&message) {
+        return Err(tr!("Nieprawidłowy identyfikator wiadomości"));
+    }
+    let old = crate::model::Quote {
+        mid: message,
+        ..Default::default()
+    };
+    let mut at = message_at(&app, account, &jid, old, true)?;
+    if at.quote.line == 0
+        && let Some(t) = time
+    {
+        let net = app.state::<Net>();
+        let oldest = net
+            .model()
+            .oldest_line(account, &jid)
+            .flatten()
+            .map(|l| l.time);
+        at.older = oldest.is_none_or(|o| t <= o);
+        // Nowsza niż najstarszy wiersz, a wiersza nie ma – wczytywanie starszych jej nie znajdzie.
+        at.quote.known = true;
+    }
+    Ok(at)
 }
 
 /// Najdłuższe czekanie na starsze wiadomości z sieci.
@@ -3405,6 +3699,10 @@ fn shown_text(
     account: AccountId,
     clean: String,
 ) -> (String, Vec<hejka_core::format::Span>) {
+    // Nazwa naklejki bywa z gwiazdkami i podkreśleniami – to nie formatowanie.
+    if hejka_core::sticker::only(&clean).is_some() {
+        return (clean, Vec::new());
+    }
     match crate::protocols::features_of(app, account.0) {
         Some(f) if f.iter().any(|x| x == "formatting") => hejka_core::format::from_markup(&clean),
         // Jabber: znaki zostają w treści, okno tylko pokazuje style (XEP-0393) – jak u rozmówcy.
@@ -3558,6 +3856,44 @@ pub fn chat_react(
     changed_line(&app, account, &jid, line, |l| l.my_reactions = mine)
 }
 
+/// Głos w ankiecie (sieć wtyczki, od 0.9.26): cały zestaw odpowiedzi, pusty – wycofanie. Liczniki
+/// przychodzą z sieci (`poll-update`), tu zmienia się tylko własne zaznaczenie.
+#[tauri::command]
+pub fn chat_poll_vote(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    line: u64,
+    answers: Vec<u32>,
+) -> Result<ChatLine, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let target = net
+        .model()
+        .line(account, &jid, line)
+        .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty())
+        .ok_or_else(|| tr!("Wiadomości nie ma już w rozmowie"))?;
+    let poll = target
+        .poll
+        .ok_or_else(|| tr!("Ta wiadomość nie jest ankietą"))?;
+    let answers = poll.vote(&answers)?;
+    net.send(
+        account,
+        Command::PollVote {
+            to: jid.clone(),
+            target: target.ids.mid.clone(),
+            answers: answers.clone(),
+        },
+    )?;
+    changed_line(&app, account, &jid, line, |l| {
+        if let Some(p) = &mut l.poll {
+            p.set_mine(&answers);
+        }
+    })
+}
+
 /// Zmiana wiersza w modelu i w oknie rozmów.
 fn changed_line(
     app: &AppHandle,
@@ -3595,7 +3931,8 @@ pub fn chat_close(app: AppHandle, account: u32, jid: String, draft: Option<Strin
 /// Zamknięcie karty: wyjście z pokoju albo „zamknął rozmowę” dla rozmówcy.
 fn close_chat_tab(app: &AppHandle, id: AccountId, jid: &str) {
     let net = app.state::<Net>();
-    if net.model().is_room(id, jid) {
+    let room = net.model().is_room(id, jid);
+    if room {
         let _ = net.send(
             id,
             Command::LeaveRoom {
@@ -3612,12 +3949,17 @@ fn close_chat_tab(app: &AppHandle, id: AccountId, jid: &str) {
         );
     }
     net.model().close_chat(id, jid);
+    if room {
+        // „Czaty” – pokój znika z listy otwartych (`recent-changed` przychodzi tylko przy zmianie ostatnich).
+        let _ = app.emit("open-rooms-changed", ());
+    }
     tabs_changed(app);
     crate::recent::touch(app);
     crate::tray::refresh_closed(app);
 }
 
 /// Zamyka wszystkie rozmowy (zamknięte okno rozmów); rozmówcy dostają „zamknął rozmowę”.
+/// Na telefonie Wstecz tylko zamyka widok: pokoje zostają otwarte, wychodzi z nich „Opuść pokój”.
 pub fn close_all_chats(app: &AppHandle) {
     let net = app.state::<Net>();
     let chats: Vec<(u32, String)> = net
@@ -3628,6 +3970,9 @@ pub fn close_all_chats(app: &AppHandle) {
         .collect();
     let send_typing = app.state::<AppState>().chat_settings().send_typing;
     for (account, jid) in chats {
+        if cfg!(mobile) && net.model().keep_room(AccountId(account), &jid) {
+            continue;
+        }
         if net.model().is_room(AccountId(account), &jid) {
             let _ = net.send(AccountId(account), Command::LeaveRoom { room: jid.clone() });
         } else if send_typing {
@@ -3693,6 +4038,7 @@ mod tests {
                 time: 1,
                 ids: Default::default(),
                 encrypted: false,
+                reply: Default::default(),
             })
         };
         note_missed(&mut map, key(), new("a"));
@@ -3869,6 +4215,11 @@ mod tests {
         assert_eq!(list(&model), "Konferencja GG");
         model.chats.last_mut().unwrap().room = c.room.clone();
         assert_eq!(list(&model), "Konferencja GG: Ala Testowa, 777, 888, …");
+        // Kanał z tytułem od wtyczki – nazwa jak w rozmowie.
+        let r = model.chats.last_mut().unwrap().room.as_mut().unwrap();
+        r.subject = "#pomoc – Linux PL".into();
+        assert_eq!(list(&model), "#pomoc – Linux PL");
+        model.chats.last_mut().unwrap().room = c.room.clone();
         // Pokój Jabbera, konto bez sieci z wtyczki, inna domena – nazwa z adresu.
         assert_eq!(room_list_name(&model, account, "43@rooms.gg", None), "43");
         let other = ("ggx".to_owned(), "X".to_owned());
