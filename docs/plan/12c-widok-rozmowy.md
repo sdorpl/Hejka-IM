@@ -76,7 +76,8 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   `day_entries_carry_quotes`; zrzuty `48f`–`48h`. ✖ Wpisy sprzed zmiany – nie mają wskazania. ☐ Telefon.
 - ✅ Cytat w historii z serwera sieci wtyczki (2026-12-24, API za zgodą użytkownika, od 0.9.26): nieobowiązkowe `reply_to`
   w pozycjach `history-page` i w `history-message`, warunki jak w `message`; test `api3_history_replies`, opis w SDK.
-  ☐ Dodatki Discord i GG – wysyłanie pola.
+  Dodatek Discord wysyła pole (✅ kod i testy 2026-12-24, ☐ wydanie i prawdziwe konto). ✖ GG – protokół i archiwum GG nie
+  mają odpowiedzi na wiadomość.
 - ✅ Szuflada: najwyżej 4 nieotwarte kanały ze wzmianką, reszta pod „Pozostałe wzmianki (n)”, żeby było widać „Ostatnie”.
 - ✅ Okno wyboru reakcji: zestawy emoji sieci pojawiają się także, gdy przyjdą po otwarciu okna; na ekranie dotykowym
   klawiatura dopiero po dotknięciu pola szukania.
