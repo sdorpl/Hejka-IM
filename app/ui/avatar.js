@@ -98,7 +98,7 @@ function render() {
     drawImage(ctx, 1, w / 2, h / 2);
     applyEffects(ctx, w, h);
   }
-  // Przyciemnienie poza ramką i sama ramka – w kształcie awatarów skórki (`skin.avatar`: koło albo kwadrat;
+  // Przyciemnienie poza ramką i sama ramka – w kształcie awatarów programu (koło albo kwadrat;
   // zapisany obrazek jest zawsze kwadratowy, okna przycinają go tym samym kształtem).
   const circle = document.documentElement.dataset.hkAvatar === "circle";
   const shape = (inset) => {

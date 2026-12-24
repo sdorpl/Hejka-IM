@@ -2207,7 +2207,7 @@ function moreMenu(c, x, y) {
   const attention = !c.jid.includes("/") && !(view.settings && view.settings.chat.allow_attention === false);
   popup([
     { label: tr("Wizytówka"), icon: "vcard", action: () => invoke("open_vcard", { account: c.account, jid: bare }).catch(notice) },
-    { label: tr("Archiwum rozmów"), icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice) },
+    { label: tr("Archiwum"), icon: "history", action: () => invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice) },
     { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() },
     // Rozmowa prywatna z uczestnikiem pokoju istnieje tylko, dopóki on w nim jest.
     c.jid.includes("/") ? undefined : HejkaPinned.item(pinOf(c)),

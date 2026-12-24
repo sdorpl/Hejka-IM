@@ -330,7 +330,7 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 | okno główne – lista kontaktów i widok „Czaty” | `list` | – |
 | okno rozmów z zakładkami (rozmowy i pokoje) | `chat` | `.chat-window` |
 | Ustawienia | `settings` | `.settings-window` |
-| Historia (archiwum rozmów) | `archive` | `.archive-window` |
+| Archiwum rozmów | `archive` | `.archive-window` |
 | konsola XML | `console` | `.console-window` |
 | wizytówka | `vcard` | `.vcard-window` |
 | Dodatki | `addons` | `.addons-window` |
@@ -551,7 +551,7 @@ mine; „☺+” – klasa react-add, w każdej wiadomości, na którą można z
 – na końcu miejsca text), `.next` (kolejna wiadomość tej samej osoby (do 5 minut)), `.mobile` (ekran dotykowy (na
 <html>)), `[data-status]` (stan: available, chatty, away, extended_away, busy, unavailable, connecting),
 `[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd systemowy (na <html>) –
-arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Historia)), `[data-hk-plugin]` (okno widoku wtyczki:
+arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Archiwum)), `[data-hk-plugin]` (okno widoku wtyczki:
 identyfikator dodatku (skórka celuje w nie sekcją „plugins”, od 0.9.20)), `[data-hk-view]` (widok wtyczki (razem z
 data-hk-plugin)), `[data-hk-part]` (część z kontraktu okien wtyczki (wtyczka.nazwa)), `[data-hk-state]` (stany z
 kontraktu okien wtyczki (rozdzielone odstępem)), `[data-hk-busy]` (czekanie na wtyczkę (tylko tu animacje bez końca)),
@@ -560,13 +560,14 @@ kontraktu okien wtyczki (rozdzielone odstępem)), `[data-hk-busy]` (czekanie na 
 zmaksymalizowane albo przyklejone do krawędzi ekranu (na <html>, przy własnej ramce)), `[data-hk-transparent]` (ramka
 przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)), `[data-hk-shadow]`
 (okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)),
-`[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (skin.avatar); przy circle program ustawia oknom
-wtyczek --hk-avatar-radius: 50%), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24), `[data-hk-main-style]`
-(styl okna głównego (na <html>): normal, compact), `[data-hk-compact-menu]` (układ menu kompaktowego (na <html>):
-tabs, submenus), `[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej
---hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja awatarów na liście (na <html>): off, always, selected),
-`[data-hk-opt-empty-avatars]` (puste awatary (na <html>): show, hide), `[data-hk-opt-jid]` (JID na liście (na <html>):
-off, always, selected), `[data-hk-opt-header]` (karta konta nad listą (na <html>): on, off),
+`[data-hk-avatar]` (kształt awatarów (na <html>): square, circle (wybór użytkownika albo skin.avatar); przy circle
+program ustawia oknom wtyczek --hk-avatar-radius: 50%), `.nick-N` (kolor pseudonimu w pokoju: .nick-1 … .nick-24),
+`[data-hk-main-style]` (styl okna głównego (na <html>): normal, compact), `[data-hk-compact-menu]` (układ menu
+kompaktowego (na <html>): tabs, submenus), `[data-icon]` (ikona przed elementem (::before): nazwa z „Ikony”, obrazek w
+zmiennej --hk-icon-<nazwa>), `[data-hk-opt-avatars]` (opcja awatarów na liście (na <html>): off, always, selected),
+`[data-hk-opt-empty-avatars]` (puste awatary (na <html>): show, hide), `[data-hk-opt-avatar-shape]` (kształt awatarów
+wybrany w „Dostosuj wygląd” (na <html>): skin, square, circle), `[data-hk-opt-jid]` (JID na liście (na <html>): off,
+always, selected), `[data-hk-opt-header]` (karta konta nad listą (na <html>): on, off),
 `[data-hk-opt-contacts-button]` (przycisk „Kontakty” na pasku widoków (na <html>): on, off),
 `[data-hk-opt-chat-statusbar]` (pasek stanu okna rozmowy (na <html>): on, off), `[data-hk-opt-chat-tab-list]`
 (przycisk listy zakładek okna rozmowy (na <html>): on, off), `[data-hk-conv]` (nowy widok rozmowy włączony (na <html>
@@ -594,12 +595,13 @@ na telefonie (na <body> okna rozmowy)).
 
 **Zmienne:** `--hk-sh` (margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),
-`--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra gradientu),
-`--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki), `--hk-group-top`
-(nagłówek grupy – góra gradientu), `--hk-group-bot` (nagłówek grupy – dół gradientu), `--hk-accent` (wyróżnienie),
-`--hk-accent-muted` (wyróżnienie przygaszone), `--hk-unread` (znak i licznik nieprzeczytanych (tło; napis biały)),
-`--hk-fg` (tekst), `--hk-muted` (tekst drugorzędny), `--hk-dim` (tekst przygaszony), `--hk-error` (błąd),
-`--hk-online` (stan dostępny), `--hk-offline` (stan niedostępny), `--hk-font` (czcionka), `--hk-line` (linie
+`--hk-avatar-radius` (zaokrąglenie elementów w kształcie awatara (ustawia program przy awatarach okrągłych: 50%,
+skórka tylko czyta)), `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
+gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),
+`--hk-group-top` (nagłówek grupy – góra gradientu), `--hk-group-bot` (nagłówek grupy – dół gradientu), `--hk-accent`
+(wyróżnienie), `--hk-accent-muted` (wyróżnienie przygaszone), `--hk-unread` (znak i licznik nieprzeczytanych (tło;
+napis biały)), `--hk-fg` (tekst), `--hk-muted` (tekst drugorzędny), `--hk-dim` (tekst przygaszony), `--hk-error`
+(błąd), `--hk-online` (stan dostępny), `--hk-offline` (stan niedostępny), `--hk-font` (czcionka), `--hk-line` (linie
 oddzielające paski), `--hk-hover` (wskazanie w menu), `--hk-row-hover` (wskazanie na liście), `--hk-pick` (pozycja
 wybrana), `--hk-shadow` (cień), `--hk-backdrop` (tło pod oknem dialogowym), `--hk-link` (odnośnik), `--hk-notice-bg`
 (tło komunikatu), `--hk-avatar-fg` (awatar zastępczy – znak), `--hk-avatar-bg` (awatar zastępczy – tło), `--hk-chatty`
@@ -690,16 +692,16 @@ telefonu – nagłówek sekcji listy (domyślnie --hk-accent)).
   (#chatbar)). Nieobowiązkowe: `head`, `compose`, `voice`, `send`.
 - `message-in` – fragment `chat`: wiadomość przychodząca (wzór: Message/in.htm); program dokłada klasy msg, in,
   history, found, edited, retracted. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator
-  nadawcy), `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
+  nadawcy), `{{time}}` (czas gg:mm:ss (w wynikach szukania Archiwum – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo
   dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy
-  (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy
+  (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania Archiwum), `avatar` (awatar nadawcy
   (span.avatar.msg-avatar; klasa empty – bez awatara)). Wymagane: `text`.
 - `message-out` – fragment `chat`: wiadomość wychodząca (wzór: Message/out.htm); program dokłada klasy msg, out,
   history, found, delivered, displayed, edited, retracted. Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)),
-  `{{jid}}` (identyfikator nadawcy), `{{time}}` (czas gg:mm:ss (w wynikach szukania Historii – z datą)), `{{date}}`
+  `{{jid}}` (identyfikator nadawcy), `{{time}}` (czas gg:mm:ss (w wynikach szukania Archiwum – z datą)), `{{date}}`
   („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)),
   `state-icon` (ikona stanu nadawcy (span.status-dot)), `peer` (rozmówca (span.msg-peer) – tylko w wynikach szukania
-  Historii), `avatar` (awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)). Wymagane: `text`.
+  Archiwum), `avatar` (awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)). Wymagane: `text`.
 - `message-in-next` – fragment `chat`: kolejna przychodząca od tej samej osoby, do 5 minut (wzór:
   Message/groupin.htm); brak – message-in; klasa next. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”,
   „Wczoraj” albo dd.mm.rrrr). Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)). Wymagane: `text`.
@@ -708,10 +710,10 @@ telefonu – nagłówek sekcji listy (domyślnie --hk-accent)).
   Miejsca: `text` (treść z emotkami i odnośnikami (bez opakowania)). Wymagane: `text`.
 - `room-message` – fragment `chat`: wiadomość w pokoju (wzór: Message/chat.htm); brak – message-in / message-out.
   Znaczniki: `{{name}}` (nadawca (nazwa kontaktu, „Ja”)), `{{jid}}` (identyfikator nadawcy), `{{time}}` (czas gg:mm:ss
-  (w wynikach szukania Historii – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr), `{{nick-color}}` (klasa
+  (w wynikach szukania Archiwum – z datą)), `{{date}}` („Dzisiaj”, „Wczoraj” albo dd.mm.rrrr), `{{nick-color}}` (klasa
   koloru pseudonimu: nick-1 … nick-24 (stała dla pseudonimu)), `{{direction}}` (in albo out). Miejsca: `text` (treść z
   emotkami i odnośnikami (bez opakowania)), `state-icon` (ikona stanu nadawcy (span.status-dot)), `peer` (rozmówca
-  (span.msg-peer) – tylko w wynikach szukania Historii), `avatar` (awatar nadawcy (span.avatar.msg-avatar; klasa empty
+  (span.msg-peer) – tylko w wynikach szukania Archiwum), `avatar` (awatar nadawcy (span.avatar.msg-avatar; klasa empty
   – bez awatara)). Wymagane: `text`.
 - `room-message-next` – fragment `chat`: kolejna w pokoju od tego samego pseudonimu, do 5 minut (wzór:
   Message/chatgroup.htm); brak – room-message. Znaczniki: `{{time}}` (czas gg:mm:ss), `{{date}}` („Dzisiaj”, „Wczoraj”
@@ -745,7 +747,7 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
   wyczyść okno rozmowy), `microphone` (Nagraj wiadomość głosową (pasek rozmowy)), `call` (Rozmowa głosowa (pasek
   rozmowy, menu kontaktu)), `call-video` (Rozmowa wideo (pasek rozmowy, menu kontaktu)), `call-end` (Zakończ albo
   odrzuć rozmowę (okno rozmowy audio/video)), `mic-off` (Wycisz mikrofon (okno rozmowy audio/video)), `camera-off`
-  (Wyłącz kamerę (okno rozmowy audio/video)), `history` (Historia rozmów), `attention` (Poproś kontakt o uwagę (pasek
+  (Wyłącz kamerę (okno rozmowy audio/video)), `history` (Archiwum rozmów), `attention` (Poproś kontakt o uwagę (pasek
   rozmowy)), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje rozmów, widok „Czaty”), `frame-minimize` (Ramka
   okna: minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj), `frame-restore` (Ramka okna: przywróć (okno
   zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów), `typing-active` (Rozmówca aktywny w rozmowie),

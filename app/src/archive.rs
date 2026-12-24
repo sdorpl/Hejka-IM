@@ -215,7 +215,7 @@ pub async fn open_archive(
         &app,
         crate::platform::Win {
             label: "archive",
-            title: &tr!("Historia"),
+            title: &tr!("Archiwum"),
             url: "archive.html".into(),
             size: (895.0, 523.0),
             min_size: (780.0, 500.0),

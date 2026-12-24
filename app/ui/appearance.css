@@ -2,7 +2,7 @@
 
 body.appearance-window { display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow: auto; }
 #intro { margin: 0; color: var(--hk-muted); }
-#columns { flex: 1; min-height: 0; display: flex; gap: 14px; }
+#columns { flex: 1 0 auto; display: flex; gap: 14px; }
 #pages { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #sheets { display: flex; gap: 2px; }
 #sheets button { padding: 3px 10px; border: 1px solid var(--hk-card-border); border-bottom: 0; background: var(--hk-bg);
@@ -25,15 +25,14 @@ body.appearance-window { display: flex; flex-direction: column; gap: 8px; paddin
 .sliders output { text-align: right; color: var(--hk-muted); }
 #colors > .button { align-self: flex-start; }
 #colors.off .sliders, #colors.off > .button { opacity: 0.5; }
-#bar { display: flex; justify-content: flex-end; gap: 6px; }
+/* Treść wyższa niż okno przewija się pod przyklejonym paskiem przycisków. */
+#bar { display: flex; justify-content: flex-end; gap: 6px; position: sticky; bottom: -10px; margin: 0 -10px -10px; padding: 8px 10px;
+  background: var(--hk-bg); border-top: 1px solid var(--hk-line); }
 #bar .button { min-width: 80px; }
 
 @media (max-width: 600px) {
-  /* Wąski ekran: kolumny jedna pod drugą w naturalnej wysokości (okno się przewija), przyciski
-     przyklejone do dołu z tłem – nie zasłaniają suwaków. */
+  /* Wąski ekran: kolumny jedna pod drugą. */
   #columns { flex: none; flex-direction: column; }
-  #bar { position: sticky; bottom: -10px; margin: 0 -10px -10px; padding: 8px 10px;
-    background: var(--hk-bg); border-top: 1px solid var(--hk-line); }
   #colors { padding-top: 0; }
   .sliders label { grid-template-columns: 1fr 40px; }
   .sliders input { grid-column: 1 / -1; grid-row: 2; }

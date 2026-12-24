@@ -57,7 +57,7 @@ zależności: własny klient HTTP/1.1 (`hejka-xmpp::http`, tokio + rustls), SHA-
   XEP-0115), pobranie z PEP albo wizytówki, pamięć `avatars/` (plik na skrót, sprawdzony SHA-1, do 256 KB, PNG, JPEG,
   GIF, WebP) – tylko dla kontaktów z listy i własnych kont. Widać je na liście (opcje „Dostosuj wygląd”: zawsze,
   tylko zaznaczony, wcale; ukrywanie pustych), na karcie „Ja”, w wizytówce i w szablonach skórek (miejsce `avatar`).
-- ✅ Własny awatar: „Dostosuj swoje awatary” (`frmProfileAvatar`, 431×319, Program menu; Zmień/Usuń/Zamknij) i edytor
+- ✅ Własny awatar: „Moje awatary” (`frmProfileAvatar`, 431×319, Program menu; Zmień/Usuń/Zamknij) i edytor
   (`frmAvatar`, 745×568; menu konta → „Zmień awatar…”, wizytówka): wczytanie zdjęcia, przesuwanie, skala, Wycentruj,
   Przybornik (Brak, Sepia, Manualna korekta: jasność, kontrast, nasycenie; rotacja), JPG/PNG 96×96 do 100 KB; zapis
   do PEP (dane i metadane) i do wizytówki (`PHOTO`), skrót w obecności.

@@ -20,7 +20,7 @@
     "archive": {
       "file": "archive.html",
       "alias": "archive-window",
-      "description": "Historia (archiwum rozmów)"
+      "description": "Archiwum rozmów"
     },
     "console": {
       "file": "console.html",
@@ -511,7 +511,7 @@
     "[data-status]": "stan: available, chatty, away, extended_away, busy, unavailable, connecting",
     "[data-hk-window]": "okno (na <html>), nazwy z „windows”",
     "[data-hk-appearance]": "wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa",
-    ".found": "wiadomość znaleziona (Historia)",
+    ".found": "wiadomość znaleziona (Archiwum)",
     "[data-hk-plugin]": "okno widoku wtyczki: identyfikator dodatku (skórka celuje w nie sekcją „plugins”, od 0.9.20)",
     "[data-hk-view]": "widok wtyczki (razem z data-hk-plugin)",
     "[data-hk-part]": "część z kontraktu okien wtyczki (wtyczka.nazwa)",
@@ -523,13 +523,14 @@
     "[data-hk-maximized]": "okno zmaksymalizowane albo przyklejone do krawędzi ekranu (na <html>, przy własnej ramce)",
     "[data-hk-transparent]": "ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)",
     "[data-hk-shadow]": "okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)",
-    "[data-hk-avatar]": "kształt awatarów (na <html>): square, circle (skin.avatar); przy circle program ustawia oknom wtyczek --hk-avatar-radius: 50%",
+    "[data-hk-avatar]": "kształt awatarów (na <html>): square, circle (wybór użytkownika albo skin.avatar); przy circle program ustawia oknom wtyczek --hk-avatar-radius: 50%",
     ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
     "[data-hk-main-style]": "styl okna głównego (na <html>): normal, compact",
     "[data-hk-compact-menu]": "układ menu kompaktowego (na <html>): tabs, submenus",
     "[data-icon]": "ikona przed elementem (::before): nazwa z „Ikony”, obrazek w zmiennej --hk-icon-<nazwa>",
     "[data-hk-opt-avatars]": "opcja awatarów na liście (na <html>): off, always, selected",
     "[data-hk-opt-empty-avatars]": "puste awatary (na <html>): show, hide",
+    "[data-hk-opt-avatar-shape]": "kształt awatarów wybrany w „Dostosuj wygląd” (na <html>): skin, square, circle",
     "[data-hk-opt-jid]": "JID na liście (na <html>): off, always, selected",
     "[data-hk-opt-header]": "karta konta nad listą (na <html>): on, off",
     "[data-hk-opt-contacts-button]": "przycisk „Kontakty” na pasku widoków (na <html>): on, off",
@@ -567,6 +568,7 @@
   "variables": {
     "--hk-sh": "margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po maksymalizacji)",
     "--hk-frame-shadow": "cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)",
+    "--hk-avatar-radius": "zaokrąglenie elementów w kształcie awatara (ustawia program przy awatarach okrągłych: 50%, skórka tylko czyta)",
     "--hk-bg": "tło okien",
     "--hk-bg-deep": "tło pól i pasków",
     "--hk-menubar-top": "pasek menu – góra gradientu",
@@ -815,13 +817,13 @@
       "markers": {
         "name": "nadawca (nazwa kontaktu, „Ja”)",
         "jid": "identyfikator nadawcy",
-        "time": "czas gg:mm:ss (w wynikach szukania Historii – z datą)",
+        "time": "czas gg:mm:ss (w wynikach szukania Archiwum – z datą)",
         "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr"
       },
       "slots": {
         "text": "treść z emotkami i odnośnikami (bez opakowania)",
         "state-icon": "ikona stanu nadawcy (span.status-dot)",
-        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
+        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Archiwum",
         "avatar": "awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)"
       },
       "required": [
@@ -834,13 +836,13 @@
       "markers": {
         "name": "nadawca (nazwa kontaktu, „Ja”)",
         "jid": "identyfikator nadawcy",
-        "time": "czas gg:mm:ss (w wynikach szukania Historii – z datą)",
+        "time": "czas gg:mm:ss (w wynikach szukania Archiwum – z datą)",
         "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr"
       },
       "slots": {
         "text": "treść z emotkami i odnośnikami (bez opakowania)",
         "state-icon": "ikona stanu nadawcy (span.status-dot)",
-        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
+        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Archiwum",
         "avatar": "awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)"
       },
       "required": [
@@ -881,7 +883,7 @@
       "markers": {
         "name": "nadawca (nazwa kontaktu, „Ja”)",
         "jid": "identyfikator nadawcy",
-        "time": "czas gg:mm:ss (w wynikach szukania Historii – z datą)",
+        "time": "czas gg:mm:ss (w wynikach szukania Archiwum – z datą)",
         "date": "„Dzisiaj”, „Wczoraj” albo dd.mm.rrrr",
         "nick-color": "klasa koloru pseudonimu: nick-1 … nick-24 (stała dla pseudonimu)",
         "direction": "in albo out"
@@ -889,7 +891,7 @@
       "slots": {
         "text": "treść z emotkami i odnośnikami (bez opakowania)",
         "state-icon": "ikona stanu nadawcy (span.status-dot)",
-        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Historii",
+        "peer": "rozmówca (span.msg-peer) – tylko w wynikach szukania Archiwum",
         "avatar": "awatar nadawcy (span.avatar.msg-avatar; klasa empty – bez awatara)"
       },
       "required": [
@@ -1050,7 +1052,7 @@
     },
     "history": {
       "kind": "action",
-      "description": "Historia rozmów"
+      "description": "Archiwum rozmów"
     },
     "attention": {
       "kind": "action",

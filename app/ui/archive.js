@@ -159,7 +159,7 @@ function renderEntries() {
   $("#view-head").textContent = p ? `${p.name}${view.day ? ` – ${view.day}` : ""}` : "";
   $("#messages").replaceChildren(...(p ? view.entries.map((e) => entryNode(e, p, p.name)) : []));
   $("#messages").scrollTop = $("#messages").scrollHeight;
-  appWindow.setTitle(p ? tr("Historia - {name}", { name: p.name }) : tr("Historia")).catch(() => {});
+  appWindow.setTitle(p ? tr("Archiwum - {name}", { name: p.name }) : tr("Archiwum")).catch(() => {});
 }
 
 // ------------------------------------------------------------------ wyszukiwarka
@@ -367,7 +367,7 @@ function mobileLayout() {
       menu: () => [
         view.day && view.days.length > 1 ? { label: tr("Usuń dzień {day}…", { day: view.day }), icon: "delete", danger: true,
           action: () => removeHistory(view.day) } : undefined,
-        { label: tr("Usuń historię…"), icon: "delete", danger: true, action: () => removeHistory(null) }],
+        { label: tr("Usuń archiwum…"), icon: "delete", danger: true, action: () => removeHistory(null) }],
       onLeave: () => { if (mv.top() !== level) level = null; } }); // po zdjęciu poziomu
     await pickPeer(p);
   }
@@ -390,7 +390,7 @@ function mobileLayout() {
       msgs.scrollTop = at;
     },
   };
-  mv.push({ title: tr("Historia"), body: [peers.el],
+  mv.push({ title: tr("Archiwum"), body: [peers.el],
     actions: [{ icon: "refresh", label: tr("Odśwież"), run: () => $("#refresh").click() }] });
   phone.renderPeers();
 }

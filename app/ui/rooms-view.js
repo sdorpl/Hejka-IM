@@ -19,6 +19,8 @@
   const F_COUNT = "x-hejka#count";
   /** Najwięcej jednoczesnych zapytań disco#info (serwery ograniczają liczbę zapytań). */
   const IN_FLIGHT = 10;
+  /** Najwięcej wierszy „Przeglądaj” na telefonie naraz – serwery publiczne mają tysiące pokoi; resztę zawęża szukanie. */
+  const MAX_ROWS = 200;
   /** Części okna głównego chowane na czas widoku „Czaty”. */
   const CONTACT_PARTS = ["#me", "#auth-requests", "#list", "#seek"];
 
@@ -35,6 +37,7 @@
     pending: new Set(), // wysłane, bez odpowiedzi
     total: 0,
     run: 0, // numer wczytywania
+    status: "", // napis pod listą
     tree: null, // drzewo kanałów sieci dodatku (API 3 `channels`) – zamiast pokoi usługi
     folds: new Set(), // zwinięte przestrzenie drzewa
   };
@@ -45,7 +48,13 @@
   const qkey = (jid, n) => `${low(jid)}#${n || ""}`;
   const shown = () => !$("#rooms-view").hidden;
 
-  function status(text) { $("#rv-status").textContent = text; }
+  function status(text) {
+    view.status = text;
+    $("#rv-status").textContent = text;
+  }
+  /** Lista „Przeglądaj” nowego interfejsu telefonu (na końcu pliku); null albo wyłączony – układ zwykły. */
+  let phoneBrowse = null;
+  const onPhone = () => !!phoneBrowse && Hejka.m.active();
 
   // ---------------------------------------------------------------- przełączanie widoku
 
@@ -70,7 +79,7 @@
     } catch (e) {
       notice(e);
     }
-    if (shown()) $("#rv-rooms").focus({ preventScroll: true }); // widok może jeszcze wsuwać się za palcem
+    if (shown() && !onPhone()) $("#rv-rooms").focus({ preventScroll: true }); // widok może jeszcze wsuwać się za palcem
   }
 
   /** Chowa widok; `next` – widok, na który przechodzimy (inny niż Kontakty sam pokazuje swoje części). */
@@ -159,6 +168,7 @@
     $("#rv-progress").value = pct;
     $("#rv-join").disabled = true;
     $("#rv-create").disabled = true;
+    if (onPhone()) phoneBrowse.render();
   }
 
   /** Pokoje folderu `n` (null – początek usługi): lista od nowa. */
@@ -450,6 +460,7 @@
   }
 
   function render() {
+    if (onPhone()) return phoneBrowse.render();
     if (view.tree && view.source) return renderTree();
     const f = view.info ? view.info.filter : {};
     const joined = new Set((view.info ? view.info.joined : []).map(low));
@@ -535,7 +546,7 @@
     }
   }
 
-  $("#rv-settings").addEventListener("click", (ev) => {
+  function filterMenu(ev, editServers) {
     ev.stopPropagation();
     if (!view.info) return;
     const f = view.info.filter;
@@ -553,9 +564,10 @@
       ] },
       { label: tr("Normalizuj nazwy"), checked: f.normalize, action: () => setFilter("normalize") },
       null,
-      { label: tr("Edycja serwerów rozmów…"), icon: "services", action: openEditor },
+      { label: onPhone() ? tr("Serwery rozmów…") : tr("Edycja serwerów rozmów…"), icon: "services", action: editServers },
     ], r.left, r.bottom + 2);
-  });
+  }
+  $("#rv-settings").addEventListener("click", (ev) => filterMenu(ev, openEditor));
 
   // ---------------------------------------------------------------- edycja serwerów
 
@@ -643,18 +655,19 @@
     }
   });
   $("#rv-join").addEventListener("click", () => join(view.picked));
-  $("#rv-create").addEventListener("click", () => {
+  function createRoom() {
     if (view.service) {
       invoke("open_room_create", { target: { account: view.source.account, server: view.service } }).catch(notice);
     }
-  });
+  }
+  $("#rv-create").addEventListener("click", createRoom);
   $("#rv-rooms").addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") join(view.picked);
     else if (ev.key === "Backspace" && !up()) hide();
   });
-  // Faza przechwytywania: Escape zamyka najpierw menu i okno dialogowe, dopiero potem widok.
+  // Faza przechwytywania: Escape zamyka najpierw menu, arkusz i okno dialogowe, dopiero potem widok.
   window.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && shown() && !document.querySelector("dialog[open], .popup.root, .menu.open")) hide();
+    if (ev.key === "Escape" && shown() && !document.querySelector("dialog[open], .popup.root, .menu.open, .sheet-layer, .m-layer")) hide();
   }, true);
 
   listen("chat-servers-changed", () => { if (shown()) loadSources(true).catch(notice); });
@@ -682,13 +695,14 @@
 
   // ---------------------------------------------------------------- telefon: „Moje | Przeglądaj” (etap 12d R6)
   // Tylko nowy interfejs (`touch-modern`). „Moje” – pokoje, w których jesteś, i ostatnie rozmowy (K2: dotknięcie
-  // otwiera, „⋮” – Opuść pokój / Usuń z ostatnich); „Przeglądaj” – dotychczasowa lista pokoi serwera albo sieci
-  // dodatku, bez zmian. Wybrana zakładka – tylko w pamięci strony (na czas działania programu).
+  // otwiera, „⋮” – Opuść pokój / Usuń z ostatnich); „Przeglądaj” – pokoje serwera albo sieci dodatku
+  // (`browsePhone`: ta sama logika, własny widok). Wybrana zakładka – tylko w pamięci strony (na czas działania programu).
   /** Zakładka „Moje” – {on(), load()}; null poza nowym interfejsem. */
   let mine = null;
   Hejka.m.whenActive(() => {
     const M = Hejka.m;
-    const BROWSE_PARTS = [".rv-top", "#rv-path", ".rv-middle", ".rv-bottom"];
+    /** Liczba nieprzeczytanych jak w Powiadomieniach; „•” – nowe bez licznika. */
+    const badgeOf = (c) => (c.unread ? (c.unread > 999 ? "999+" : String(c.unread)) : c.fresh ? "•" : "");
     let mode = "mine";
     let browsed = false; // „Przeglądaj” już wczytane w tym pokazaniu widoku
     const tabs = Hejka.node(html`<div id="rv-tabs" class="ev-filter" role="tablist" aria-label=${tr("Czaty")}>${
@@ -699,12 +713,12 @@
     const goneNet = (jid) => { const p = Hejka.roomProtocolOf(jid); return p && !Hejka.hasFeature(p, "channels"); };
     const pinItems = (r, room) => (r.jid.includes("/") || goneNet(r.jid) ? [] : [HejkaPinned.item({ account: r.account, jid: r.jid, room, name: r.name })]);
     const roomsHead = head(tr("Pokoje"));
-    const rooms = M.list({ label: tr("Pokoje"), row: (r) => ({ title: r.name, sub: r.sub, icon: "rooms",
+    const rooms = M.list({ label: tr("Pokoje"), row: (r) => ({ title: r.name, sub: r.sub, icon: "rooms", room: true, badge: badgeOf(r), cls: r.unread || r.fresh ? "m-row-unread" : "",
       open: () => invoke("recent_open", { account: r.account, jid: r.jid, room: true }).catch(notice),
       menu: () => [...pinItems(r, true), { label: tr("Opuść pokój"), icon: "delete", danger: true,
         action: () => { invoke("chat_close", { account: r.account, jid: r.jid, draft: null }); setTimeout(load, 300); } }] }) });
     const chatsHead = head(tr("Ostatnie rozmowy"));
-    const chats = M.list({ label: tr("Ostatnie rozmowy"), row: (c) => ({ title: c.unread ? `${c.name} (${c.unread})` : c.fresh ? `${c.name} •` : c.name,
+    const chats = M.list({ label: tr("Ostatnie rozmowy"), row: (c) => ({ title: c.name, badge: badgeOf(c), room: true,
       sub: c.preview || c.jid, avatar: c.kind === "room" ? null : c.jid, icon: "rooms",
       cls: c.unread || c.fresh ? "m-row-unread" : "",
       open: () => invoke("recent_open", { account: c.account, jid: c.jid, room: c.kind === "room" }).catch(notice),
@@ -716,7 +730,8 @@
     const empty = M.list({ label: tr("Moje czaty"), row: (r) => r, empty: { text: tr("Nie jesteś w żadnym pokoju i nie masz ostatnich rozmów. Pokoje serwera i sieci dodatków znajdziesz w „Przeglądaj”."),
       action: { label: tr("Przeglądaj pokoje"), run: () => setMode("browse") } } });
     const box = Hejka.node(html`<div id="rv-mine" class="rv-mine">${roomsHead}${rooms.el}${chatsHead}${chats.el}${empty.el}</div>`);
-    $("#rooms-view").prepend(tabs, box);
+    const browser = browsePhone(M);
+    $("#rooms-view").prepend(tabs, box, browser.el);
 
     function setMode(k) {
       mode = k;
@@ -726,7 +741,7 @@
         b.setAttribute("aria-selected", String(on));
       }
       box.hidden = k !== "mine";
-      BROWSE_PARTS.forEach((sel) => $(sel).classList.toggle("rv-off", k === "mine"));
+      browser.el.hidden = k === "mine";
       if (!shown()) return;
       if (k === "mine") { stop(); load(); }
       else if (!browsed) { browsed = true; loadSources(true).catch(notice); }
@@ -746,7 +761,7 @@
       rooms.update(joined.map((r) => {
         const c = last.get(key(r));
         const acc = c && c.account_name && many ? Hejka.accountName(c.account_name) : "";
-        return { ...r, sub: [c ? c.preview : "", acc].filter(Boolean).join(" · ") || r.jid };
+        return { ...r, unread: c ? c.unread : 0, fresh: !!(c && c.fresh), sub: [c ? c.preview : "", acc].filter(Boolean).join(" · ") || r.jid };
       }));
       const rest = recent.filter((c) => !inRooms.has(key(c)));
       chats.update(rest);
@@ -767,6 +782,202 @@
     setMode("mine");
   });
 
+  /**
+   * „Przeglądaj” na telefonie: serwer albo sieć (arkusz wyboru), pole szukania, ścieżka folderu, postęp i lista K2
+   * – pokoje, foldery, a w sieci z drzewem kanałów przestrzenie, kategorie i kanały. Zwraca {el}.
+   */
+  function browsePhone(M) {
+    const st = { text: "", limit: MAX_ROWS, timer: 0 };
+    const matches = (...words) => !st.text || words.some((w) => low(w).includes(low(st.text)));
+    const ICONS = { channel: "#", thread: "↳", voice: "🔊" };
+    const openRoom = (jid) => (roomOpen(jid) && !view.source.net
+      ? invoke("recent_open", { account: view.source.account, jid, room: true }).catch(notice) : join(jid));
+    const roomOpen = (jid) => (view.info ? view.info.joined : []).some((j) => low(j) === low(jid));
+    const pin = (jid, name) => {
+      const { account, net } = view.source;
+      return account && (!net || view.tree) ? HejkaPinned.item({ account, jid, room: true, name }) : undefined;
+    };
+    const roomItem = (jid, name, more) => ({ title: name, room: true, icon: "rooms", open: () => openRoom(jid),
+      head: { name, sub: jid, desc: "" },
+      menu: () => [{ label: roomOpen(jid) ? tr("Otwórz") : tr("Dołącz"), icon: "rooms", bold: true, action: () => openRoom(jid) },
+        pin(jid, name)].filter(Boolean), ...more });
+
+    /** Pokoje usługi: foldery, potem pokoje według filtra, z nagłówkami kategorii. */
+    function serviceRows() {
+      const f = view.info.filter;
+      const out = view.folders.filter((x) => matches(x.name)).map((x) => ({ title: x.name, glyph: "📁", room: true,
+        sub: x.count == null ? "" : trn(x.count, "{n} pozycja", "{n} pozycje", "{n} pozycji"),
+        open: () => { clearSearch(); enter(x); } }));
+      let group = "";
+      for (const r of visibleRooms()) {
+        const name = f.normalize ? normalizeName(roomName(r)) : roomName(r);
+        if (!matches(name, r.jid)) continue;
+        if (r.group && r.group !== group) out.push({ section: r.group });
+        group = r.group || group;
+        out.push(roomItem(r.jid, name, { sub: [
+          roomOpen(r.jid) ? tr("jesteś w pokoju") : "",
+          r.occupants == null ? "" : trn(r.occupants, "{n} osoba", "{n} osoby", "{n} osób"),
+          r.password ? tr("na hasło") : "",
+          view.source.net || r.persistent ? "" : tr("tymczasowy"),
+        ].filter(Boolean).join(" · ") || r.jid }));
+      }
+      return out;
+    }
+
+    /** Drzewo kanałów sieci: przestrzeń – zwijany nagłówek, kategoria – nagłówek, kanał i wątek – wiersze. */
+    function treeRows() {
+      const kids = new Map();
+      for (const n of view.tree) {
+        const k = n.parent || "";
+        if (!kids.has(k)) kids.set(k, []);
+        kids.get(k).push(n);
+      }
+      const of = (id) => kids.get(id) || [];
+      const domain = view.source.host.replace(/^rooms\./, "");
+      const row = (n) => {
+        const jid = `${n.id}@rooms.${domain}`;
+        const more = { glyph: ICONS[n.kind] || "#", icon: null, cls: [n.unread && !n.muted || n.mentions ? "m-row-unread" : "",
+          n.muted ? "m-row-muted" : "", n.kind === "thread" ? "m-row-thread" : ""].filter(Boolean).join(" "),
+        sub: [roomOpen(jid) ? tr("otwarty") : "", n.muted ? tr("wyciszony") : ""].filter(Boolean).join(" · "),
+        badge: n.mentions ? `@${n.mentions}` : n.unread && !n.muted ? String(n.unread) : "",
+        badgeTitle: n.mentions ? tr("Wzmianki") : tr("Nowe wiadomości") };
+        if (n.kind !== "voice") return roomItem(jid, n.name, more);
+        return { title: n.name, room: true, ...more, sub: tr("kanał głosowy"), disabled: true };
+      };
+      const branch = (n) => [n, ...of(n.id).filter((t) => t.kind === "thread")].filter((x) => matches(x.name)).map(row);
+      const body = (list) => list.flatMap((n) => {
+        if (n.kind === "space" || n.kind === "folder") return [];
+        if (n.kind !== "category") return branch(n);
+        const inside = of(n.id).flatMap(branch);
+        return inside.length ? [{ section: n.name }, ...inside] : [];
+      });
+      const fresh = (n) => of(n.id).reduce((t, x) => t + (x.kind !== "category" && (x.unread && !x.muted || x.mentions) ? 1 : 0) + fresh(x), 0);
+      const roots = of("");
+      const out = body(roots);
+      const spaces = roots.flatMap((n) => (n.kind === "folder" ? of(n.id).filter((x) => x.kind === "space") : n.kind === "space" ? [n] : []));
+      for (const sp of spaces) {
+        const inside = body(of(sp.id));
+        if (st.text && !inside.length) continue;
+        const folded = !st.text && view.folds.has(sp.id);
+        const n = fresh(sp);
+        out.push({ section: sp.name, cls: "rv-m-space", folded, count: n ? tr("{n} z nowymi", { n }) : "",
+          open: () => { if (view.folds.has(sp.id)) view.folds.delete(sp.id); else view.folds.add(sp.id); render(); } });
+        if (!folded) out.push(...inside);
+      }
+      return out;
+    }
+
+    const list = M.list({ label: tr("Pokoje"), row: (x) => x });
+    const clearSearch = () => { st.text = ""; st.limit = MAX_ROWS; };
+    const search = (ev) => { st.text = ev.currentTarget.value.trim(); st.limit = MAX_ROWS; drawPhone(); };
+    const refresh = () => $("#rv-refresh").click();
+    const create = M.primary({ label: tr("Utwórz pokój"), icon: "room-add", run: createRoom });
+
+    /** Wybór serwera albo sieci: arkusz z podziałem jak w liście na komputerze. */
+    function pickSource(ev) {
+      ev.stopPropagation();
+      const go = (i) => { $("#rv-source").value = String(i); clearSearch(); browse(); };
+      const all = view.info.sources.map((s, i) => [s, i]);
+      const item = ([s, i]) => ({ label: s.label, checked: s === view.source, action: () => go(i) });
+      const nets = all.filter(([s]) => s.net).map(item);
+      const b = ev.currentTarget.getBoundingClientRect();
+      popup([...all.filter(([s]) => !s.net).map(item), null, ...nets, null,
+        { label: tr("Serwery rozmów…"), icon: "services", action: () => editServersPhone(M) }], b.left, b.bottom);
+    }
+
+    const el = Hejka.node(html`<div id="rv-browse" class="rv-browse" hidden></div>`);
+    const head = Hejka.node(html`<div class="rv-m-head"></div>`);
+    const body = Hejka.node(html`<div class="rv-m-body"></div>`);
+    const note = Hejka.node(html`<p class="rv-m-note"></p>`);
+    body.append(list.el, note);
+    el.append(head, body, create);
+
+    function drawPhone() {
+      const online = !!(view.info && view.info.sources.length);
+      const src = online ? view.source : null;
+      const busy = !!view.stage;
+      const done = view.total ? Math.round(((view.total - view.queue.length - view.pending.size) * 100) / view.total) : 0;
+      draw(html`${src ? html`<div class="rv-m-source"><button type="button" class="rv-m-pick" @click=${pickSource}
+          aria-haspopup="true" aria-label=${tr("Serwer albo sieć: {name}", { name: src.label })}><span class="rv-m-label">${src.label}</span><span
+          aria-hidden="true">▾</span></button>
+        <button type="button" class="m-bar-action" data-icon="refresh" title=${tr("Odśwież")} aria-label=${tr("Odśwież")} @click=${refresh}></button>
+        <button type="button" class="m-bar-action" data-icon="settings" title=${tr("Filtr pokoi")} aria-label=${tr("Filtr pokoi")} ?hidden=${!!view.tree}
+          @click=${(ev) => filterMenu(ev, () => editServersPhone(M))}></button></div>
+        <input type="search" class="m-pick-field" .value=${Lit.live(st.text)} maxlength="256" autocomplete="off" autocapitalize="off" spellcheck="false"
+          placeholder=${view.tree ? tr("Szukaj kanału") : tr("Szukaj pokoju")} aria-label=${view.tree ? tr("Szukaj kanału") : tr("Szukaj pokoju")} @input=${search}>
+        ${view.path.length ? html`<button type="button" class="rv-m-path" @click=${() => { clearSearch(); up(); }}><span aria-hidden="true">‹</span>
+          <span class="rv-m-label">${view.path.map((x) => x.name).join(" › ")}</span></button>` : nothing}` : nothing}
+        ${busy ? html`<progress class="rv-m-progress" max="100" .value=${done} aria-label=${tr("Wczytywanie pokoi rozmów…")}></progress>` : nothing}`, head);
+      const rows = src ? (view.tree ? treeRows() : serviceRows()) : [];
+      const more = rows.length - st.limit;
+      list.update(more > 0 ? [...rows.slice(0, st.limit), { title: tr("Pokaż więcej"), glyph: "…",
+        sub: trn(more, "jeszcze {n} pozycja", "jeszcze {n} pozycje", "jeszcze {n} pozycji"), open: () => { st.limit += MAX_ROWS; drawPhone(); } }] : rows);
+      list.el.hidden = !rows.length;
+      note.hidden = rows.length > 0;
+      note.textContent = !view.info ? "" : !src ? tr("Połącz się z serwerem, aby przeglądać pokoje.")
+        : busy ? tr("Wczytywanie pokoi rozmów…") : st.text ? tr("Nic nie pasuje do „{text}”.", { text: st.text })
+          : view.tree ? tr("Ta sieć nie ma kanałów.") : view.service ? tr("Brak pokoi do pokazania. Sprawdź filtr albo utwórz własny pokój.")
+            : tr("Ten serwer nie ma pokoi rozmów. Wybierz inny u góry.");
+      create.hidden = busy || !src || !!src.net || !view.service;
+    }
+    // Odpowiedzi serwera przychodzą seriami (jedna na pokój) – najwyżej jedno rysowanie co 100 ms.
+    phoneBrowse = { render: () => { st.timer ||= setTimeout(() => { st.timer = 0; drawPhone(); }, 100); } };
+    return { el };
+  }
+
+  /** Serwery rozmów na telefonie: warstwa z listą, formularz K4, zapis od razu (na komputerze – `servers-dialog`). */
+  async function editServersPhone(M) {
+    let servers = [];
+    let accounts = [];
+    const load = async () => {
+      const v = await invoke("chat_servers_get");
+      servers = v.servers;
+      accounts = v.accounts;
+      list.update(servers);
+    };
+    const save = async (next) => {
+      try {
+        await invoke("chat_servers_save", { servers: next });
+        await load();
+        return true;
+      } catch (e) {
+        M.snackbar(String(Array.isArray(e) ? e[1] : e)); // błąd: [indeks, komunikat]
+        return false;
+      }
+    };
+    async function edit(old) {
+      const v = await M.form({ title: old ? tr("Edytuj serwer") : tr("Dodaj serwer"), ok: tr("Zapisz"), fields: [
+        { name: "host", label: tr("Serwer (host)"), value: old ? old.host : "", max: 255, placeholder: tr("np. jabber.example.org") },
+        { name: "name", label: tr("Nazwa wyświetlana"), value: old ? old.name : "", max: 64, placeholder: tr("np. Serwer znajomego") },
+        { name: "account", label: tr("Preferowane konto"), type: "select", value: old ? old.account : "",
+          options: [["", tr("Dowolne konto (domyślnie)")], ...accounts.map((a) => [a, a])] },
+      ], validate: (x) => (x.host.trim() ? null : tr("Podaj adres serwera")) });
+      if (!v) return;
+      const host = v.host.trim();
+      const entry = { name: v.name.trim() || host, host, account: v.account };
+      await save(old ? servers.map((s) => (s === old ? entry : s)) : [...servers, entry]);
+    }
+    async function remove(s) {
+      const before = servers;
+      if (await save(servers.filter((x) => x !== s))) {
+        M.snackbar(tr("Usunięto serwer: {name}", { name: s.name || s.host }), { action: { label: tr("Cofnij"), run: () => save(before) } });
+      }
+    }
+    const list = M.list({ label: tr("Serwery rozmów"), empty: { text: tr("Nie dodano innych serwerów.") },
+      row: (s) => ({ title: s.name || s.host, icon: "services", sub: [s.host, s.account].filter(Boolean).join(" · "), open: () => edit(s),
+        menu: () => [{ label: tr("Edytuj…"), action: () => edit(s) },
+          { label: tr("Usuń"), icon: "delete", danger: true, action: () => remove(s) }] }) });
+    try {
+      await load();
+    } catch (e) {
+      notice(e);
+      return;
+    }
+    M.layer({ title: tr("Serwery rozmów"), cls: "rv-servers", parts: [
+      Hejka.node(html`<p class="rv-m-note">${tr("Serwery Twoich połączonych kont są na liście zawsze. Tutaj dodasz inne.")}</p>`),
+      list.el, M.primary({ label: tr("Dodaj serwer"), run: () => edit(null) })] });
+  }
+
   /** Dla main.js: menu „Czaty”, systemowe Wstecz. */
-  window.HejkaRooms = { show, hide, shown, up: () => shown() && up() };
+  window.HejkaRooms = { show, hide, shown, up: () => shown() && !(mine && mine.on() && Hejka.m.active()) && up() };
 })();

@@ -214,6 +214,10 @@ html.mobile #console-send .button, html.mobile #console-send button { min-height
 /* Telefon: przyciski ≥ 44 px. */
 html.mobile .omemo-list li .button, html.mobile:where([data-hk-window="omemo"]) #bar .button { min-height: 44px; flex: 1 1 0; }
 
+/* Arkusz menu: polecenia z kafelków (`sheetQuick`), dolnego paska i okna „Dodatki” nie powtarzają się na liście. */
+.menu-sheet #compact-menu :is([data-action="message-to"], [data-action="add-contact"], [data-action="seek"], [data-action="room-join"],
+  [data-action="room-list"], [data-action="install-addon"], [data-action="message-to"] + hr) { display: none; }
+
 /* room.css (adhoc, cert, disco, favorites, impexp, plugin-dialog, plugin-view, register, room-config, room-create, room-join, search, tasks) */
 /* Telefon (360 px): pola i przyciski ≥ 44 px, stopka zawijana i rozciągnięta, zakładki i wiersze listy do dotknięcia,
    powiązania pokoju – lista nad przyciskami. Wspólne dla okien z `room-window` (pokoje, usługi, Ad-Hoc, certyfikat,
@@ -241,6 +245,16 @@ html.mobile :where(.room-window) .toolbar .button { min-height: 44px; min-width:
 html.mobile :where(.room-window) .addr { flex-wrap: wrap; }
 html.mobile dl.props { grid-template-columns: minmax(0, 1fr); }
 html.mobile dl.props dd { margin-bottom: 4px; }
+
+/* Pokoje rozmów w układzie telefonu (Dołącz, Nowy pokój, Konfiguracja): formularz K4 na całą szerokość. */
+html.touch-modern body.room-window.m-built { padding: 0; gap: 0; }
+.room-m { flex: none; }
+html.touch-modern .room-m label.check:has(.m-switch) { flex-direction: row-reverse; justify-content: space-between; }
+html.touch-modern .room-m label.check input.m-switch { width: 46px; height: 28px; margin: 0; }
+.room-m-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.room-m-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; color: var(--hk-fg); }
+.room-m-address { margin: -4px 0 16px; font-size: 14px; color: var(--hk-accent); overflow-wrap: anywhere; }
+.m-row-danger .m-row-title { color: var(--hk-error); }
 
 /* services.css (adhoc, cert, disco, favorites, impexp, plugin-dialog, plugin-view, popup, register, search, tasks) */
 /* Telefon (wąski ekran): panele jeden pod drugim zamiast obok siebie (wyszukiwanie – formularz nad
@@ -446,11 +460,20 @@ html[data-hk-opt-animations="off"] .pull-badge.busy > span { animation-duration:
 .m-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
   border-radius: 50%; background: var(--hk-avatar-bg); color: var(--hk-avatar-fg); }
 .m-row-icon[data-icon]::before { width: 22px; height: 22px; margin: 0; }
-.m-row-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; }
+/* Awatar (i ikona pokoju zamiast niego) ma wspólny kształt programu – main.css, data-hk-avatar. */
+.m-row-avatar { flex: none; width: 40px; height: 40px; }
+.m-row-icon.m-row-room { border-radius: var(--hk-avatar-radius, 4px); }
 .m-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .m-row-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; color: var(--hk-fg); }
 .m-row-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--hk-muted); }
 .m-row-end { flex: none; display: flex; align-items: center; }
+/* Jeden licznik nieprzeczytanych na telefonie: lista kontaktów, grupy, przypięte, Powiadomienia, Czaty. */
+.m-badge, .touch-modern :is(.unread-count:not(.fresh), .group-unread:not(:empty)) { flex: none; display: inline-grid; place-items: center;
+  box-sizing: border-box; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--hk-unread, #d92d20);
+  color: #fff; font-size: 13px; line-height: 1; font-weight: bold; }
+.touch-modern .unread-count.quiet { background: var(--hk-accent-muted); }
+.touch-modern .ev-list .unread-count.fresh { width: 10px; min-width: 0; height: 10px; padding: 0; border-radius: 50%; font-size: 0; }
+.m-badge { margin: 0 4px 0 8px; }
 .m-row-more { min-width: var(--hk-m-touch, 48px); min-height: var(--hk-m-touch, 48px); margin: 0; padding: 0; border: 0;
   border-radius: 50%; background: none; color: var(--hk-muted); font-size: 22px; }
 .m-row-chevron { padding: 0 12px 0 4px; font-size: 22px; color: var(--hk-dim); }
@@ -526,7 +549,12 @@ body.m-built:has(.m-level:not([hidden]) .m-primary-box) > .m-snack { bottom: cal
 /* Nagłówek sekcji listy. */
 .m-section { margin: 0; padding: 14px 16px 4px; font-size: 13px; font-weight: bold; text-transform: uppercase;
   letter-spacing: 0.04em; color: var(--hk-m-section-fg, var(--hk-accent)); }
-.m-section[hidden], .m-list[hidden] { display: none; }
+.m-section[hidden], .m-list[hidden], .m-primary-box[hidden] { display: none; }
+/* Nagłówek zwijany (np. serwer sieci w „Przeglądaj”): cel dotyku 48 px, z prawej liczba. */
+.m-section-fold { display: flex; align-items: center; gap: 8px; min-height: var(--hk-m-touch, 48px); padding: 0 16px; font-size: 14px;
+  text-transform: none; letter-spacing: 0; border-bottom: 1px solid var(--hk-line); cursor: default; }
+.m-section-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-section-count { flex: none; font-weight: normal; font-size: 13px; color: var(--hk-muted); }
 
 /* Warstwa na cały ekran (formularz K4, wybór kontaktu K6): nad widokami okna głównego, pod arkuszami. */
 .m-layer { position: fixed; inset: 0; z-index: 44; display: flex; flex-direction: column; background: var(--hk-bg);
@@ -700,7 +728,7 @@ html.touch-modern:where([data-hk-window="disco"]) .m-adopt #refresh, html.touch-
 .m-install .m-row-sub { white-space: normal; overflow-wrap: anywhere; }
 
 /* Sortowanie (okno główne) – warstwa z dwiema listami przestawianymi. */
-.m-sort .m-layer-body { display: flex; flex-direction: column; }
+:is(.m-sort, .rv-servers) .m-layer-body { display: flex; flex-direction: column; }
 /* K2 – wiersz z dłuższym tekstem zawijanym (np. błąd źródła powiadomień). */
 .m-row-wrap { max-height: none; }
 .m-row-wrap .m-row-title { white-space: normal; overflow-wrap: anywhere; }

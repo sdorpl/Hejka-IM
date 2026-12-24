@@ -108,7 +108,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
 - **Nagłówek rozmowy** (`#conv-head`, nad tematem pokoju; w szkielecie skórki nieobowiązkowe miejsce `head`):
   awatar rozmówcy z ikoną stanu albo znak „#” pokoju, nazwa, sieć (XMPP albo nazwa sieci z dodatku; „XMPP · pokój”),
   pod spodem stan i opis rozmówcy, a gdy pisze – „Pisze…”, w pokoju liczba uczestników i własny pseudonim.
-  Akcje: Zadzwoń i Wideo (gdzie są rozmowy), Szukaj, Historia, Zaproś i „Pokój ▾” (pokój), Wizytówka (rozmowa),
+  Akcje: Zadzwoń i Wideo (gdzie są rozmowy), Szukaj, Archiwum, Zaproś i „Pokój ▾” (pokój), Wizytówka (rozmowa),
   Uczestnicy (pokój), „⋯” – wizytówka, archiwum, szukanie, dodanie do listy, prośba o uwagę, zamknięcie zakładki
   (w pokoju – menu pokoju). Te polecenia znikają z paska narzędzi pod polem pisania (bez dublowania); pasek
   zostaje dla emotek, pliku, nagrania, uwagi, gumki i poleceń wtyczek. W wąskim oknie (< 560 px) – same ikony.
@@ -218,7 +218,8 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   (blokowanie – lista na konto), podsumowanie „wykonano / pominięte / nie udało się”. Grupy kontaktów sieci
   z dodatków – pominięte (API wtyczek nie ma edycji grup), nadawca spoza listy – usunięcie lokalne. Testy –
   `batch::tests`.
-- **Kształt awatara** (`skin.avatar`): wspólna klasa `.avatar` (koło przy `data-hk-avatar="circle"`, obrazek
+- **Kształt awatara**: wybór użytkownika w „Dostosuj wygląd” (`avatar_shape`: według skórki – domyślnie, kwadratowe,
+  okrągłe; 2026-12-24, AQQ tego nie miał) przed `skin.avatar`; działa też w listach telefonu i oknie połączenia. Wspólna klasa `.avatar` (koło przy `data-hk-avatar="circle"`, obrazek
   przycięty do środka) także w oknie rozmowy audio/video; ramka kadrowania w edytorze awatara w kształcie
   awatarów skórki (zapisany obrazek zawsze kwadratowy). Okna wtyczek poznają kształt ze zmiennej
   `--hk-avatar-radius` (od 0.9.20: `50%` przy kole, przy kwadracie nie istnieje) – np. kafelki losowania GG.
@@ -1921,7 +1922,7 @@ z „Łącz przy starcie” kompilują się w tle, a łączenie rusza po kompila
     nick, imię, nazwisko, urodziny, płeć, miasto, telefon, e-mail, www, wykształcenie, zawód). Awatar własny:
     **`PUT avatars.mpa.gg.pl/avatars/user,<numer>`** – treścią żądania jest sam obrazek (nie formularz
     wieloczęściowy), typ w `Content-Type` z rozszerzenia pliku, nagłówek `Accept: application/json`;
-    usunięcie `DELETE` na ten sam adres; powodzenie – kod 2xx. Hejka: okno „Dostosuj swoje awatary” i edytor
+    usunięcie `DELETE` na ten sam adres; powodzenie – kod 2xx. Hejka: okno „Moje awatary” i edytor
     awatara działają także dla konta sieci wtyczki z funkcją `avatar` (zdarzenie `avatar-set`, dodatek GG 3.7).
     Profil w katalogu: odczyt `GET /persons/user,<numer>` (`Accept: application/json`, `Content-Language`)
     zwraca `{"result": {"status": 0, "users": [{…}]}}`; pola osoby bywają wprost albo w obiekcie
@@ -2523,7 +2524,7 @@ Androidzie) wraca.
   początek ostatniej wiadomości („Ja: …” dla wysłanej), licznik albo kropka „nowe” pokoju; nieprzeczytane
   pogrubione.
 - Klik albo Enter otwiera rozmowę (pokój – ponowne wejście z zapamiętanym pseudonimem), ↑/↓/Home/End wybór,
-  Delete – „Usuń z widoku” (archiwum zostaje). Menu: Otwórz, Oznacz jako przeczytane, Historia, Wizytówka (nie dla
+  Delete – „Usuń z widoku” (archiwum zostaje). Menu: Otwórz, Oznacz jako przeczytane, Archiwum, Wizytówka (nie dla
   pokoju), Usuń z widoku | Oznacz wszystkie jako przeczytane, Usuń wszystko z widoku (nieprzeczytane zostają).
 - **Inne zdarzenia** (`events.json` w katalogu danych, `hejka-core::events`; do 200, starsze niż 30 dni
   wypadają, zapis atomowy razem z listą rozmów): prośba o autoryzację (pasek nad listą zostaje; odpowiedź z paska
@@ -3267,8 +3268,8 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   - Sortowanie (Kontakty → Sortowanie…): na cały ekran zamiast okna pytania – „Sortuj kontakty według” i
     „Kolejność grup” jako listy przestawiane, grupa z „Usuń z kolejności” w „⋮”, „Dodaj grupę…” jako akcja główna
     (arkusz z wyborem grupy); każda zmiana zapisuje się od razu i od razu przestawia listę kontaktów, bez OK.
-  - Dodatki: poziomy Rodzaje (Skórki, Emotikony, Dźwięki, Wtyczki) → lista dodatków rodzaju (wersja i autor albo
-    „wbudowany”; wtyczka – stan i przełącznik „Włączona” w wierszu; „⋮” Szczegóły/Usuń) → strona dodatku (ta sama
+  - Dodatki: lista wtyczek; skórki, emotikony i dźwięki tylko w Ustawieniach (od 2026-12-24), a „Szczegóły i usuwanie…”
+    na ich stronach otwiera listę tego rodzaju (wersja i autor albo „wbudowany”; wtyczka – stan i przełącznik „Włączona” w wierszu; „⋮” Szczegóły/Usuń) → strona dodatku (ta sama
     co na komputerze – opis, a dla wtyczki stan, ustawienia, działania, źródła powiadomień, uprawnienia; „Usuń”
     w „⋮” paska). „Zainstaluj z pliku…” – akcja główna list. Strona wtyczki otwierana poleceniem wtyczki („open”)
     albo z menu ikony sieci – od razu na poziomie wtyczki; usunięty dodatek – powrót do listy z komunikatem.
@@ -3277,7 +3278,7 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     napisem „Uprawnienia – instalacja oznacza zgodę”, „Zainstaluj” jako akcja główna; Wstecz = Anuluj. Po
     instalacji okno się zamyka, a okno główne pokazuje krótki komunikat „Zainstalowano: <nazwa>” (widok w ramce
     prosi o niego okno główne – wiadomość `snack`, tekst do 300 znaków).
-  - Moje awatary (Dostosuj swoje awatary): konta z awatarami jako lista – dotknięcie otwiera edytor awatara,
+  - Moje awatary: konta z awatarami jako lista – dotknięcie otwiera edytor awatara,
     „⋮” Zmień…/Usuń (z pytaniem i komunikatem); konto sieci bez zmiany awatara – wiersz wyszarzony z napisem
     „Ta sieć nie pozwala zmienić awatara”; „Ustaw awatar…” – akcja główna (przy kilku kontach arkusz z kontem).
   - Transfery plików: lista od najnowszych z paskiem postępu w wierszu (trwające), stanem, rozmiarem, prędkością
@@ -3295,11 +3296,11 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     wynik dodania – krótki komunikat; Wstecz z wyników wraca do formularza.
 - Nawigacja wielopoziomowa, profil i narzędzia na telefonie (etap 12d R3–R5, 2026-12-17; tylko nowy interfejs):
   - Ustawienia: pulpit kategorii jako lista z ikonami, strona – poziom wyżej z nazwą w pasku (Wstecz wraca do
-    pulpitu; „Dodatki…” z wnętrza strony też jako poziom). Każda zmiana opcji zapisuje się od razu (krótkie
+    pulpitu; odnośniki z wnętrza strony też jako poziom). Każda zmiana opcji zapisuje się od razu (krótkie
     opóźnienie dla pól i suwaków, zaległy zapis przed zamknięciem okna) – bez OK/Anuluj/Zastosuj (decyzja
     użytkownika 2026-12-16; na komputerze bez zmian). Skróty klawiaturowe i Powiązania – ukryte na telefonie.
-  - Archiwum (Historia): rozmówcy jako lista (liczba wpisów w podtytule) → rozmowa dnia z datą w nagłówku,
-    „Wybierz dzień” w pasku (arkusz dat, bieżący zaznaczony) i „Usuń historię…” w „⋮”; archiwum otwarte
+  - Archiwum: rozmówcy jako lista (liczba wpisów w podtytule) → rozmowa dnia z datą w nagłówku,
+    „Wybierz dzień” w pasku (arkusz dat, bieżący zaznaczony) i „Usuń archiwum…” w „⋮”; archiwum otwarte
     z kontaktu – od razu na jego rozmowie, Wstecz do listy rozmówców. Usunięcie całej historii wraca do listy.
   - Wizytówka: karta na cały ekran, zakładki (Ogólne, Dom i praca, Opis) jako sekcje jedna pod drugą; przy własnej
     i kilku kontach – wybór konta; w pasku „Zapisz” (tylko własna, edytowalna) i „Pobierz dane z serwera”.
@@ -3314,8 +3315,15 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     sekcji. Dotknięcie otwiera rozmowę albo pokój (wejście z zapamiętanym pseudonimem); „⋮”/przytrzymanie –
     „Opuść pokój” albo „Usuń z ostatnich” (archiwum zostaje). Lista odświeża się przy zmianie ostatnich rozmów
     i kont. Pusta – napis i „Przeglądaj pokoje”.
-  - „Przeglądaj”: dotychczasowa lista pokoi serwera Jabber albo sieci dodatku (wybór serwera, foldery, Dołącz,
-    Utwórz, Odśwież) – bez zmian; serwer jest przeglądany dopiero po wejściu w tę zakładkę.
+  - „Przeglądaj” (nowy widok od 2026-12-24, logika wspólna z komputerem): serwer albo sieć – arkusz wyboru, obok
+    „Odśwież” i filtr; pole szukania po nazwie i adresie; pasek postępu; lista z podtytułem (liczba osób, „na hasło”,
+    „tymczasowy”, „jesteś w pokoju”) – dotknięcie dołącza albo otwiera, „⋮” – Dołącz i przypięcie. Foldery z powrotem
+    nad listą; sieć z drzewem kanałów – przestrzenie zwijane, kategorie jako nagłówki. Pokazuje 200 wierszy
+    i „Pokaż więcej” (serwery publiczne mają tysiące pokoi). „Utwórz pokój” – akcja główna. Serwer jest przeglądany
+    dopiero po wejściu w tę zakładkę. Serwery rozmów – lista i formularz z zapisem od razu.
+  - Dołącz do pokoju: pokój z listy jako nagłówek (pytamy tylko o pseudonim i hasło), bez wybranego – adres i ulubione
+    pokoje, które wchodzą jednym dotknięciem. Nowy pokój: pod polami pełny adres. Konfiguracja pokoju: formularz serwera,
+    powiązania poziom niżej (zmiana od razu na serwerze, odmowa przywraca stan), „Zniszcz pokój”, „Zapisz”.
   - Zamknięcie okna rozmów wychodzi ze wszystkich pokoi (jak dotąd) – pokój znika wtedy z „Moje”.
 - Położenie i odświeżanie widoków wtyczek (2026-12-23, od 0.9.25, zlecenie użytkownika; AQQ nie ma obu funkcji):
   - Położenie mierzy WebView (`navigator.geolocation`), bez własnego kodu na system: GeoClue na Linuksie, usługi

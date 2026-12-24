@@ -20,6 +20,19 @@ Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md`
   akcentu skórki w każdym oknie; pola Proxy na całą szerokość; błąd źródła powiadomień na czerwono bez podwójnego
   „Błąd:”; szuflada rozmów bez zaznaczania tekstu; usunięte powtórzenia: „Odśwież”/„Wyczyść” pod paskiem widoku,
   zapis awatara w pasku, nazwa skórki pod tytułem, „Inna reakcja…” obok „☺+”. ☐ Telefon.
+- ◐ (2026-12-24) Porządek po przeglądzie (decyzje użytkownika). ☐ Telefon.
+  - Nazwy: wszędzie „Archiwum” (było też „Historia”), „Moje awatary” (było „Dostosuj swoje awatary”), „Edytor awatara”
+    – także na komputerze.
+  - Arkusz menu bez poleceń, które są na kafelkach, dolnym pasku albo w „Dodatkach” (Wyślij wiadomość do, Dodaj kontakt,
+    Znajdź na liście, Dołącz do pokoju, Czaty – lista pokoi, Zainstaluj dodatek z pliku).
+  - „Dodatki” = wtyczki i instalacja; skórki, emotikony i dźwięki tylko w Ustawieniach, a z ich stron „Szczegóły
+    i usuwanie…” otwiera listę tego rodzaju. Strona „Dodatki” Ustawień na telefonie ukryta.
+  - Nowe widoki: „Czaty → Przeglądaj” (`browsePhone` w `rooms-view.js`: wybór serwera arkuszem, szukanie, filtr, postęp,
+    pokoje, foldery i drzewo kanałów jako lista K2, 200 wierszy naraz), Serwery rozmów, Dołącz do pokoju, Nowy pokój,
+    Konfiguracja pokoju (powiązania poziom niżej, zapis powiązania od razu).
+  - Kształt awatarów: jedna opcja „Dostosuj wygląd” → według skórki / kwadratowe / okrągłe (`avatar_shape`,
+    `WindowOptions`, test); obejmuje listę, rozmowę, Czaty, Powiadomienia i połączenia. Nieprzeczytane w „Czaty → Moje”
+    – jedna plakietka na całym telefonie (kontakty, grupy, przypięte, Czaty, Powiadomienia): kolor `--hk-unread`, 22 px.
 
 **Decyzje użytkownika 2026-12-16:**
 - Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs

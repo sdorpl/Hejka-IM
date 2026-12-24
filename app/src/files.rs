@@ -3266,12 +3266,12 @@ pub fn avatar_remove(app: AppHandle, account: u32) -> Result<(), String> {
     app.state::<Net>().send(id, Command::PublishAvatar(None))
 }
 
-/// Okno „Dostosuj swoje awatary” (wzór `frmProfileAvatar`, 431×319).
+/// Okno „Moje awatary” (wzór `frmProfileAvatar`, 431×319).
 #[tauri::command]
 pub async fn open_profile_avatars(app: AppHandle) -> Result<(), String> {
     let win = crate::platform::Win {
         label: "profile-avatar",
-        title: &tr!("Dostosuj swoje awatary"),
+        title: &tr!("Moje awatary"),
         url: "profile-avatar.html".into(),
         size: (431.0, 319.0),
         min_size: (431.0, 319.0),
@@ -3279,14 +3279,14 @@ pub async fn open_profile_avatars(app: AppHandle) -> Result<(), String> {
     crate::platform::open(&app, win, true).map(|_| ())
 }
 
-/// Okno „Awatar – Dostosuj…” dla konta (wzór `frmAvatar`, 745×568).
+/// Okno „Edytor awatara” dla konta (wzór `frmAvatar`, 745×568).
 #[tauri::command]
 pub async fn open_avatar_editor(app: AppHandle, account: u32) -> Result<(), String> {
     let state = app.state::<AppState>();
     crate::net::account_id(&state, account)?;
     let win = crate::platform::Win {
         label: "avatar",
-        title: &tr!("Awatar – Dostosuj…"),
+        title: &tr!("Edytor awatara"),
         url: format!("avatar.html#{account}"),
         size: (745.0, 568.0),
         min_size: (745.0, 568.0),

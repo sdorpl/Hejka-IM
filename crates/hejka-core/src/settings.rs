@@ -374,6 +374,17 @@ fn bool_or_true<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error
     Ok(serde_json::Value::deserialize(d)?.as_bool().unwrap_or(true))
 }
 
+/// Kształt awatarów w całym programie (lista, rozmowa, powiadomienia, połączenia).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AvatarShape {
+    /// Według skórki (`skin.avatar`).
+    #[default]
+    Skin,
+    Square,
+    Circle,
+}
+
 /// Opcje wyglądu okien (wzór: okno dostosowania wyglądu kompozycji AQQ 3.0 – „Lista kontaktów”, „Okno
 /// rozmowy”, „Efekty wizualne”; domyślne jak w świeżej instalacji wzoru, za AQQ-RS `ContactsOptions`
 /// i `ThemeOptions`). W oknach jako atrybuty `data-hk-opt-*`. Odczyt tolerancyjny: brak albo wartość
@@ -387,6 +398,8 @@ pub struct WindowOptions {
     pub avatars_selected_only: bool,
     /// „Nie wyświetlaj pustych awatarów”.
     pub hide_empty_avatars: bool,
+    /// Kształt awatarów.
+    pub avatar_shape: AvatarShape,
     /// „Wyświetlaj identyfikator JID”.
     pub jid: bool,
     /// JID tylko przy zaznaczonym kontakcie (inaczej – zawsze).
@@ -413,6 +426,7 @@ impl Default for WindowOptions {
             avatars: true,
             avatars_selected_only: true,
             hide_empty_avatars: false,
+            avatar_shape: AvatarShape::Skin,
             jid: true,
             jid_selected_only: true,
             account_header: true,
@@ -438,6 +452,10 @@ impl From<serde_json::Value> for WindowOptions {
             avatars: flag("avatars", d.avatars),
             avatars_selected_only: flag("avatars_selected_only", d.avatars_selected_only),
             hide_empty_avatars: flag("hide_empty_avatars", d.hide_empty_avatars),
+            avatar_shape: v
+                .get("avatar_shape")
+                .and_then(|x| AvatarShape::deserialize(x).ok())
+                .unwrap_or_default(),
             jid: flag("jid", d.jid),
             jid_selected_only: flag("jid_selected_only", d.jid_selected_only),
             account_header: flag("account_header", d.account_header),
@@ -2102,6 +2120,22 @@ mod tests {
         assert!(!o.jid && !o.glow && o.chat_statusbar && o.animations && o.account_header);
         let s: Settings = serde_json::from_str(r#"{"appearance":{"options":[1,2]}}"#).unwrap();
         assert_eq!(s.appearance.options, WindowOptions::default());
+        // Kształt awatarów: znana wartość i zapis z powrotem; brak, inny typ i nieznana – według skórki.
+        for (json, want) in [
+            (r#""circle""#, AvatarShape::Circle),
+            (r#""square""#, AvatarShape::Square),
+            (r#""skin""#, AvatarShape::Skin),
+            (r#""owal""#, AvatarShape::Skin),
+            ("true", AvatarShape::Skin),
+            ("null", AvatarShape::Skin),
+        ] {
+            let json = format!(r#"{{"appearance":{{"options":{{"avatar_shape":{json}}}}}}}"#);
+            let s: Settings = serde_json::from_str(&json).unwrap();
+            assert_eq!(s.appearance.options.avatar_shape, want, "{json}");
+            let back = serde_json::to_string(&s).unwrap();
+            let s: Settings = serde_json::from_str(&back).unwrap();
+            assert_eq!(s.appearance.options.avatar_shape, want, "{back}");
+        }
         // Opcje skórek: tylko poprawne nazwy i wartości (logiczne albo identyfikator wyboru).
         let s: Settings = serde_json::from_str(
             r#"{"skin_options":{"linie":{"tlo":"plaskie","cienie":false,"Zla":true,"x":"<b>","n":5},

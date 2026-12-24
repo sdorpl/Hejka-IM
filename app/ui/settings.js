@@ -981,7 +981,9 @@ document.addEventListener("keydown", (ev) => {
 // ------------------------------------------------------------------ układ telefonu (etap 12d R3)
 // Pulpit kategorii jako lista (K2), strona – poziom wyżej (Wstecz wraca do pulpitu). Na telefonie każda zmiana
 // opcji zapisuje się od razu (bez OK/Zastosuj); strony tylko komputerowe (skróty klawiaturowe, powiązania) ukryte.
-const PHONE_HIDDEN_PAGES = new Set(["hotkeys", "links"]);
+// „Dodatki” są w menu okna głównego; ze stron skórek, emotikon i dźwięków przechodzi się do listy ich rodzaju.
+const PHONE_HIDDEN_PAGES = new Set(["hotkeys", "links", "addons"]);
+const PHONE_ADDON_KINDS = { "page-skins": "skin", "page-emots": "emoticons", "page-sounds": "sounds" };
 function mobileLayout() {
   const M = Hejka.m;
   let timer = 0;
@@ -1030,8 +1032,11 @@ function mobileLayout() {
     const b = ev.target.closest(".m-level [data-page]");
     if (!b || b.disabled) return;
     ev.stopImmediatePropagation();
-    openPage(b.dataset.page);
+    const kind = b.dataset.page === "addons" && PHONE_ADDON_KINDS[b.closest(".page")?.id];
+    if (kind) invoke("open_addons", { kind }).catch(notice);
+    else openPage(b.dataset.page);
   }, true);
+  document.querySelectorAll(".page .button[data-page=addons]").forEach((b) => { b.textContent = tr("Szczegóły i usuwanie…"); });
   mv.push({ title: tr("Ustawienia"), body: [list.el] });
 }
 Hejka.m.whenActive(mobileLayout);
