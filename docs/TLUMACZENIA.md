@@ -1,6 +1,6 @@
 # Tłumaczenia
 
-Hejka IM ma na razie tylko język polski (angielski katalog jest pełny, ale niewłączony), witryna – polski i angielski. Ten plik opisuje, jak pisać teksty,
+Hejka IM i witryna są po polsku i po angielsku; językiem domyślnym programu jest polski. Ten plik opisuje, jak pisać teksty,
 żeby dało się je przetłumaczyć, i jak dodać język.
 
 Zasada wspólna: **językiem źródłowym jest polski, a kluczem tłumaczenia – sam polski tekst**. Bez tłumaczenia
@@ -24,11 +24,13 @@ to nowy klucz: stare tłumaczenie wypada przy `update` i trzeba je wpisać od no
 - Klucz jest zawsze napisem w cudzysłowie, nie zmienną ani szablonem z `${…}` – inaczej narzędzie go nie znajdzie
   (pilnuje tego `tools/i18n.py check`).
 - Całe zdanie to jeden tekst z polami `{nazwa}`. Nie sklejamy zdań z kawałków: w innym języku szyk bywa inny.
+- Kod nie porównuje przetłumaczonych tekstów (np. powodu błędu) – potrzebny jest osobny znacznik.
 - Tłumaczymy tylko teksty programu. Nazwy kontaktów, opisy, wiadomości i komunikaty serwera zostają bez zmian.
 - Nie tłumaczymy wartości zapisywanych do plików, wysyłanych do sieci ani porównywanych w kodzie; tłumaczenie
   dopiero przy pokazaniu.
 - Nie tłumaczymy wpisów dziennika, w tym odmów niepoprawnych akcji wtyczki, które trafiają tylko tam.
 - Wynik `tr()` to zwykły tekst: wstawiamy go przez Lit albo `textContent`.
+- Daty i godziny przez `Intl` z `I18n.locale`, ułamki przez `I18n.decimal` (rdzeń: `i18n::decimal`).
 - Sortowanie i porównywanie nazw: `localeCompare(b, I18n.language)`.
 - Wzór okna w całości na `tr()`: `app/ui/blocked.js`.
 
@@ -87,6 +89,8 @@ od następnego uruchomienia. Ustawienie z nieznanym językiem wraca do polskiego
 - Poradnik skórek i dokumentacja SDK są tylko po polsku.
 
 ## Czego jeszcze nie ma
+
+Co w angielskiej wersji zostaje po polsku – `docs/plan/wielojezycznosc.md`.
 
 - Odmowy niepoprawnych akcji wtyczki, które trafiają tylko do dziennika, zostają po polsku celowo. Dlatego
   `tools/i18n.py report` nie dochodzi do zera: liczy też teksty dziennika, testów, porównywane w kodzie i –

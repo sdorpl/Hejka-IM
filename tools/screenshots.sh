@@ -35,6 +35,7 @@ powiadomienia|Nieprzeczytane po ponownym uruchomieniu, kreska „Nowe wiadomośc
 profil|Pseudonim i słuchany utwór kontaktu (PEP), prośba o autoryzację z pseudonimem
 rejestracja|Rejestracja nowego konta Jabber z obrazkiem do przepisania (CAPTCHA)
 ustawienia|Ustawienia: powiadomienia, proxy, bezpieczeństwo; zapamiętane opisy
+jezyk|Ustawienia → „Język”: przełączenie na angielski i z powrotem, zapis i ponowne uruchomienie
 konta|Wiele kont, zasoby własnego konta, import i eksport kontaktów
 pliki|Pliki i awatary
 pliki-zbiorczo|Zbiorcze przyjmowanie plików: kilka propozycji naraz – pytanie w oknie głównym, dymek w rozmowie, pasek w „Transferach plików”
@@ -1237,6 +1238,41 @@ grep -q '"Na obiedzie"' "$HEJKA_DATA_DIR/settings.json" || fail "opis nie trafi�
 click 100 104
 sleep 0.5
 shot 48-zapamietane-opisy
+$X key Escape
+sleep 1
+}
+
+# Ustawienia → „Język”: przełączenie na angielski i z powrotem, zapis i ponowne uruchomienie
+sc_jezyk() {
+# choose_language <tytuł okna ustawień> <klawisz listy> <kod> – wybór na stronie „Język”, „OK”, ponowne uruchomienie.
+choose_language() {
+    wait_window "Hejka IM"
+    click 30 12
+    click 60 65                  # „Ustawienia”
+    wait_window "$1"
+    click 100 226                # „Język”
+    click 97 85                  # lista języków
+    sleep 0.5
+    $X key "$2"
+    $X key Return
+    sleep 0.5
+    shot "$4"
+    click 535 422                # „OK”
+    sleep 1
+    grep -q "\"language\": *\"$3\"" "$HEJKA_DATA_DIR/settings.json" || fail "język „$3” nie zapisany"
+    kill "$pid"
+    wait "$pid" 2>/dev/null || true
+    start_app
+    sleep 2
+}
+echo "Język: angielski i z powrotem"
+choose_language "Ustawienia" Down en 48a-jezyk-wybor
+shot 48b-jezyk-angielski
+choose_language "Settings" Up pl 48c-jezyk-powrot
+shot 48d-jezyk-polski
+click 30 12
+click 60 65
+wait_window "Ustawienia"
 $X key Escape
 sleep 1
 }
@@ -2444,7 +2480,7 @@ sleep 0.5
 click 39 347                     # „Pokazuj kontaktom słuchany utwór”
 sleep 0.5
 shot 80b-utwor-ustawienia
-click 593 465                    # „OK”
+click 535 422                    # „OK”
 sleep 1
 python3 -I -c 'import json,sys; assert json.load(open(sys.argv[1]))["statuses"]["publish_tune"]' \
     "$HEJKA_DATA_DIR/settings.json" || fail "opcja „Pokazuj kontaktom słuchany utwór” nie zapisana"

@@ -99,7 +99,7 @@ Nieprzeczytane rozmowy, kanały RSS i Atom oraz nowa poczta IMAP w jednym widoku
 
 > [!NOTE]
 > OMEMO, reakcje, poprawki i odpowiedzi działają na razie tylko w rozmowach jeden na jeden, nie w pokojach. Wysyłane pliki
-> nie są szyfrowane przez OMEMO. Interfejs jest na razie tylko po polsku. Bieżący stan prac: [`docs/PLAN.md`](docs/PLAN.md).
+> nie są szyfrowane przez OMEMO. Interfejs jest po polsku i po angielsku (Ustawienia → Język). Bieżący stan prac: [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Skórki
 

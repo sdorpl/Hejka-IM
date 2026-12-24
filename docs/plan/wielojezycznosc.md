@@ -2,17 +2,30 @@
 
 Spis etapów: [PLAN.md](../PLAN.md)
 
-Program na razie tylko po polsku, gotowy do dodania języków; zasady – `docs/TLUMACZENIA.md`.
+Program po polsku i po angielsku; domyślny jest polski. Zasady – `docs/TLUMACZENIA.md`.
 
 - ✅ Mechanizm w rdzeniu i w oknach (`hejka_core::i18n`, `app/src/i18n.rs`, `app/ui/i18n.js`), ustawienie języka
-  (ukryte przy jednym), teksty z plików HTML, menu zasobnika, stany, okno „Lista zablokowanych” jako wzór.
+  (strona „Język” w Ustawieniach, 2026-12-24), teksty z plików HTML, menu zasobnika, stany, okno „Lista zablokowanych” jako wzór.
 - ✅ Narzędzie `tools/i18n.py` (`update`, `pseudo`, `report`, `check`) i krok w bramce.
 - ✅ Witryna: polska strona źródłowa, angielska składana z `site/_jezyki/en.json`, wykrywanie języka i flagi.
 - ◐ Teksty okien i rdzenia przez `tr()` – punkty 1–10 niżej.
 - ☐ Teksty Androida (Kotlin) – punkt 9; tłumaczenia dodatków (zmiana API – do uzgodnienia).
-- ◐ Pierwszy język poza polskim: angielski katalog `app/lang/en.json` jest pełny (3325 tekstów, 2026-12-24, razem z tekstami
-  z wydań 0.9.25–0.9.27 oraz naklejkami i GIF-ami).
-  Zostaje przejrzenie okien po angielsku i włączenie języka (`LANGUAGES`, `CATALOGS`) – decyzja użytkownika.
+- ✅ Pierwszy język poza polskim: angielski (`app/lang/en.json`, 3331 tekstów) włączony 2026-12-24 decyzją użytkownika
+  po przejrzeniu okien. Nowe i istniejące instalacje zostają przy polskim; zmiana działa po ponownym uruchomieniu.
+  Scenariusz `jezyk` sprawdza przełączenie w obie strony.
+
+## Co po angielsku zostaje po polsku
+
+- Android: teksty z kodu Kotlin – powiadomienia, kanały i przyciski powiadomień, błędy plików (punkt 9).
+- Zdarzenia w „Powiadomieniach” zapisane przed zmianą języka (punkt 5) i inne teksty zapisane w danych, np. nazwa
+  „jix.im (domyślny)” na liście serwerów rozmów.
+- Opisy skórek dołączonych do programu (pole `description` w ich `addon.json`).
+- Teksty dodatków (GG, Discord, IRC, EmLan, wtyczki): API nie ma katalogów tłumaczeń – zmiana API do uzgodnienia.
+- Odmowy niepoprawnych akcji wtyczek w dzienniku wtyczki, wpisy konsoli, plik z opisem w folderze ikon skórki.
+- Teksty wysyłane rozmówcy, którego program nie zna OMEMO albo wycofywania wiadomości.
+- Witryna do wydania mówi, że interfejs jest tylko po polsku (`site/index.html`, akapit `data-poza="pl"`) – usunąć
+  razem z wydaniem z angielskim.
+- Teksty serwera i systemu (np. okno wyboru pliku) są w ich własnym języku.
 
 ## Teksty okien i rdzenia przez `tr()`
 
@@ -35,5 +48,8 @@ Program na razie tylko po polsku, gotowy do dodania języków; zasady – `docs/
    działają też bez rdzenia; bez zapisu – tekst polski. Kanały powiadomień trzeba po zmianie języka utworzyć
    ponownie z tym samym identyfikatorem (system podmienia wtedy nazwę i opis).
 10. ☐ Kilka polskich napisów ma dwa znaczenia i jedno tłumaczenie: „Zakończ” (program / kreator wtyczki), „Cofnij”
-    (cofnięcie zmiany / poprzednia strona w przeglądarce usług), „Opis” (opis stanu / zakładka wizytówki).
+    (cofnięcie zmiany / poprzednia strona w przeglądarce usług), „Opis” (opis stanu / zakładka wizytówki), „Powiązania” (pliki i adresy
+    w Ustawieniach / role w pokoju; po angielsku na razie „Associations”).
+    Po angielsku widać to jako „Quit” na przycisku kończącym rozmowę głosową i „Undo” zamiast „Back” w przeglądarce
+    usług.
     Do decyzji: inne brzmienie polskie w jednym z miejsc albo klucz z kontekstem.

@@ -15,7 +15,7 @@ use unic_langid::LanguageIdentifier;
 pub const SOURCE: &str = "pl";
 
 /// Języki do wyboru w ustawieniach: kod i nazwa własna. Każdy poza [`SOURCE`] ma katalog `app/lang/<kod>.json`.
-pub const LANGUAGES: &[(&str, &str)] = &[(SOURCE, "Polski")];
+pub const LANGUAGES: &[(&str, &str)] = &[(SOURCE, "Polski"), ("en", "English")];
 
 /// Czy to język, który program ma (wartość z pliku ustawień albo z okna).
 pub fn is_language(code: &str) -> bool {

@@ -6,9 +6,8 @@ use std::ffi::OsStr;
 use hejka_core::i18n::{self, Catalog, LANGUAGES};
 use serde::Serialize;
 
-/// Katalogi `app/lang/<kod>.json` języków z [`LANGUAGES`] poza polskim, np.
-/// `("en", include_str!("../lang/en.json"))`.
-const CATALOGS: &[(&str, &str)] = &[];
+/// Katalogi `app/lang/<kod>.json` języków z [`LANGUAGES`] poza polskim.
+const CATALOGS: &[(&str, &str)] = &[("en", include_str!("../lang/en.json"))];
 
 /// Test tłumaczeń: plik katalogu spoza programu (np. z `tools/i18n.py pseudo`). Działa tylko z osobnym
 /// katalogiem danych, jak tryb telefonu w teście okien.

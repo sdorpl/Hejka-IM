@@ -3081,8 +3081,8 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   odmiana przez liczby według CLDR. Katalog jest sprawdzany przy wczytaniu (rozmiar, te same pola `{…}`, forma
   `other`); zły – program zostaje przy polskim.
 - Rdzeń ustawia język przy starcie i wstawia katalog każdemu oknu przed skryptami strony; ramki telefonu biorą go
-  z okna głównego. Teksty z plików HTML tłumaczą się same. Program ma na razie tylko polski, więc wybór „Język”
-  w ustawieniach jest ukryty. Zasady i dodawanie języka: `docs/TLUMACZENIA.md`.
+  z okna głównego. Teksty z plików HTML tłumaczą się same. Polski jest domyślny, angielski wybiera się na stronie „Język”
+  w ustawieniach (2026-12-24). Zasady i dodawanie języka: `docs/TLUMACZENIA.md`.
 
 ### Nowy interfejs telefonu (etap 13, eksperyment – ponad wzór)
 
