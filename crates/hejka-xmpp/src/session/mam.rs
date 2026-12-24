@@ -16,7 +16,7 @@ use tokio_xmpp::parsers::rsm::SetQuery;
 use tokio_xmpp::parsers::stanza_error::{DefinedCondition, StanzaError};
 use tokio_xmpp::parsers::stanza_id::{OriginId, StanzaId};
 
-use super::{Pending, Session, message_body};
+use super::{Pending, Session};
 use crate::{Event, MessageIds};
 
 /// Przestrzeń nazw MAM.
@@ -178,7 +178,8 @@ impl Session {
         }
         let (encrypted, untrusted) = opened.marks();
         let peer = &peer;
-        let Some((body, _)) = message_body(&m) else {
+        let (extra, body) = super::extras::extra_of(&m, &self.extras);
+        let Some((body, _)) = body else {
             return;
         };
         let now = chrono::Utc::now().timestamp();
@@ -205,6 +206,10 @@ impl Session {
             ids,
             encrypted: encrypted && !untrusted,
             read,
+            reply: crate::ReplyTo {
+                id: extra.reply_to,
+                text: extra.reply_text,
+            },
         });
     }
 

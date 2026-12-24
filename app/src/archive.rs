@@ -5,6 +5,8 @@
 //! programu), więc odpowiedzi mogą przyjść w innej kolejności niż prośby: okno odrzuca spóźnione.
 //! Odczyt archiwum czeka na zlecone wcześniej zapisy ([`Net::archive`]), więc nigdy z blokadą modelu.
 
+use std::collections::HashMap;
+
 use chrono::Local;
 use hejka_core::account::AccountId;
 use hejka_core::archive::{self, Entry, Hit, Kind};
@@ -33,6 +35,52 @@ pub struct HitView {
     jid: String,
     name: String,
     entry: Entry,
+}
+
+/// Wpis dnia z cytatem wiadomości, na którą odpowiada.
+#[derive(Serialize)]
+pub struct DayEntry {
+    #[serde(flatten)]
+    entry: Entry,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quote: Option<EntryQuote>,
+}
+
+/// Cytowana wiadomość; `id` 0 – nie ma jej w archiwum, jest najwyżej to, co podał nadawca odpowiedzi.
+#[derive(Default, Serialize)]
+pub struct EntryQuote {
+    id: u64,
+    time: i64,
+    incoming: bool,
+    sender: String,
+    text: String,
+    retracted: bool,
+    moderated: Option<String>,
+}
+
+fn with_quotes(entries: Vec<Entry>, found: &HashMap<String, Entry>) -> Vec<DayEntry> {
+    let quote = |e: &Entry| match found.get(&e.reply_to) {
+        Some(q) => EntryQuote {
+            id: q.id,
+            time: q.time,
+            incoming: q.incoming,
+            sender: q.sender.clone(),
+            text: q.body.chars().take(crate::model::QUOTE_LEN).collect(),
+            retracted: q.retracted,
+            moderated: q.moderated.clone(),
+        },
+        None => EntryQuote {
+            text: crate::model::Quote::sender_text(&e.reply_text, &e.body),
+            ..EntryQuote::default()
+        },
+    };
+    entries
+        .into_iter()
+        .map(|entry| DayEntry {
+            quote: (!entry.reply_to.is_empty() && !entry.retracted).then(|| quote(&entry)),
+            entry,
+        })
+        .collect()
 }
 
 /// Nazwa rozmówcy jak w oknie rozmowy (`net::peer_name`); pokój – nazwa z listy albo JID.
@@ -114,11 +162,15 @@ pub fn archive_day(
     account: u32,
     jid: String,
     day: String,
-) -> Result<Vec<Entry>, String> {
+) -> Result<Vec<DayEntry>, String> {
     let id = self::account(&state, account)?;
     let (jid, day) = (peer(&jid)?, self::day(&day)?);
-    net.archive(&state, |ar| ar.day(id, jid, day, &Local))
-        .map_err(|e| e.to_string())
+    net.archive(&state, |ar| {
+        let entries = ar.day(id, jid, day, &Local)?;
+        let found = ar.find_messages(id, jid, entries.iter().map(|e| e.reply_to.as_str()))?;
+        Ok(with_quotes(entries, &found))
+    })
+    .map_err(|e: hejka_core::store::StoreError| e.to_string())
 }
 
 #[tauri::command(async)]
@@ -250,5 +302,48 @@ mod tests {
         assert!(peer(&"x".repeat(4000)).is_err());
         assert!(day("2026-12-06").is_ok());
         assert!(day("../../etc").is_err());
+    }
+
+    #[test]
+    fn day_entries_carry_quotes() {
+        let entry = |id: u64, body: &str, to: &str, text: &str| Entry {
+            id,
+            time: 5,
+            incoming: true,
+            kind: Kind::Chat,
+            sender: String::new(),
+            body: body.into(),
+            sid: String::new(),
+            mid: format!("m{id}"),
+            edited: false,
+            retracted: false,
+            moderated: None,
+            encrypted: false,
+            reply_to: to.into(),
+            reply_text: text.into(),
+        };
+        let found = HashMap::from([("m1".to_owned(), entry(1, "Kiedy?", "", ""))]);
+        let day = with_quotes(
+            vec![
+                entry(1, "Kiedy?", "", ""),
+                entry(2, "jutro", "m1", "podane"),
+                entry(3, "tak", "obca", "podane"),
+                entry(4, "↪ Ewa: Kto?\nja", "obca", ""),
+            ],
+            &found,
+        );
+        let quotes: Vec<_> = day
+            .iter()
+            .map(|e| e.quote.as_ref().map(|q| (q.id, q.text.as_str())))
+            .collect();
+        assert_eq!(
+            quotes,
+            [
+                None,
+                Some((1, "Kiedy?")),
+                Some((0, "podane")),
+                Some((0, "Ewa: Kto?"))
+            ]
+        );
     }
 }

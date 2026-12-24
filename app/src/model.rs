@@ -142,6 +142,8 @@ pub struct OldLine {
     pub ids: hejka_xmpp::MessageIds,
     /// Szyfrowana OMEMO (kłódka).
     pub encrypted: bool,
+    /// Odpowiedź; pusty identyfikator – zwykła wiadomość.
+    pub reply: hejka_xmpp::ReplyTo,
 }
 
 impl From<(i64, bool, String)> for OldLine {
@@ -158,6 +160,7 @@ impl From<(i64, bool, String)> for OldLine {
 impl From<OldLine> for ChatLine {
     fn from(l: OldLine) -> Self {
         Self {
+            reply: Quote::of_reply(&l.reply, &l.body),
             time: l.time,
             incoming: l.incoming,
             body: l.body,
@@ -194,6 +197,7 @@ fn picture_line(body: &str) -> bool {
 fn page_lines(l: hejka_xmpp::HistoryLine) -> Vec<ChatLine> {
     let mut media = l.media.into_iter();
     let line = ChatLine {
+        reply: Quote::of_reply(&l.reply, &l.body),
         time: l.time,
         incoming: l.incoming,
         body: line_body(l.body, &mut media),
@@ -251,12 +255,30 @@ pub struct Quote {
     pub who: String,
     /// Początek treści (do [`QUOTE_LEN`] znaków); pusty – nieznana.
     pub text: String,
+    /// Cytat zastępczy od nadawcy odpowiedzi – do archiwum programu.
+    #[serde(skip)]
+    pub given: String,
 }
 
 impl Quote {
     /// Cytat wiadomości spoza rozmowy: początek według nadawcy odpowiedzi – cytat zastępczy XMPP
     /// (`text`) albo pierwszy wiersz treści od wtyczki (`↪ kto: początek`).
-    fn unknown(mid: &str, text: &str, body: &str) -> Self {
+    fn unknown(mid: &str, given: &str, body: &str) -> Self {
+        Self {
+            mid: mid.to_owned(),
+            text: Self::sender_text(given, body),
+            given: given.to_owned(),
+            ..Self::default()
+        }
+    }
+
+    /// Cytat wiersza z archiwum albo z historii sieci – [`Model::find_quotes`] szuka go potem w rozmowie.
+    fn of_reply(reply: &hejka_xmpp::ReplyTo, body: &str) -> Option<Self> {
+        (!reply.id.is_empty()).then(|| Self::unknown(&reply.id, &reply.text, body))
+    }
+
+    /// Początek cytowanej wiadomości według nadawcy odpowiedzi.
+    pub fn sender_text(text: &str, body: &str) -> String {
         let text = if text.is_empty() {
             body.strip_prefix("↪ ")
                 .and_then(|b| b.lines().next())
@@ -264,11 +286,7 @@ impl Quote {
         } else {
             text
         };
-        Self {
-            mid: mid.to_owned(),
-            text: text.chars().take(QUOTE_LEN).collect(),
-            ..Self::default()
-        }
+        text.chars().take(QUOTE_LEN).collect()
     }
 }
 
@@ -1159,8 +1177,14 @@ impl Model {
         body: &str,
     ) -> Option<Quote> {
         (!extra.reply_to.is_empty()).then(|| {
-            self.quote(account, jid, &extra.reply_to)
-                .unwrap_or_else(|| Quote::unknown(&extra.reply_to, &extra.reply_text, body))
+            let given = Quote::unknown(&extra.reply_to, &extra.reply_text, body);
+            match self.quote(account, jid, &extra.reply_to) {
+                Some(q) => Quote {
+                    given: given.given,
+                    ..q
+                },
+                None => given,
+            }
         })
     }
 
@@ -1175,6 +1199,7 @@ impl Model {
                 mid: mid.to_owned(),
                 line: l.id,
                 known: true,
+                given: String::new(),
                 incoming: l.incoming,
                 who: if chat.room.is_some() {
                     l.resource.clone()
@@ -1186,6 +1211,28 @@ impl Model {
                     .take(QUOTE_LEN)
                     .collect(),
             })
+    }
+
+    /// Cytaty wierszy z archiwum i historii sieci, których wiadomości są w rozmowie.
+    fn find_quotes(&mut self, account: AccountId, jid: &str) {
+        let Some(i) = self.chat_index(account, jid) else {
+            return;
+        };
+        let found: Vec<(u64, Quote)> = self.chats[i]
+            .lines
+            .iter()
+            .filter_map(|l| Some((l.id, l.reply.as_ref().filter(|q| !q.known)?)))
+            .filter_map(|(id, old)| {
+                let q = self.quote(account, jid, &old.mid)?;
+                let given = old.given.clone();
+                Some((id, Quote { given, ..q }))
+            })
+            .collect();
+        for (id, q) in found {
+            if let Some(l) = self.chats[i].lines.iter_mut().find(|l| l.id == id) {
+                l.reply = Some(q);
+            }
+        }
     }
 
     /// Miejsce na wiersze do cytowanej wiadomości: karta trzyma ich do [`MAX_JUMP_LINES`].
@@ -1459,6 +1506,7 @@ impl Model {
         time: i64,
         ids: hejka_xmpp::MessageIds,
         encrypted: bool,
+        reply: hejka_xmpp::ReplyTo,
         now: i64,
     ) -> Vec<Ui> {
         if self.chat_index(account, peer).is_none() {
@@ -1484,6 +1532,8 @@ impl Model {
             ids,
             extra: hejka_xmpp::MessageExtra {
                 encrypted,
+                reply_to: reply.id,
+                reply_text: reply.text,
                 silent: true,
                 ..Default::default()
             },
@@ -1506,6 +1556,7 @@ impl Model {
             line.id = self.next_line;
             self.chats[i].lines.push_back(line);
         }
+        self.find_quotes(account, jid);
         // Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (ostatnie przychodzące z archiwum).
         let unread = self.recent.unread(account, jid) as usize;
         let chat = &mut self.chats[i];
@@ -1556,6 +1607,7 @@ impl Model {
             self.chats[i].lines.push_front(line);
             added += 1;
         }
+        self.find_quotes(account, jid);
         added
     }
 
@@ -1666,6 +1718,7 @@ impl Model {
             l.id = self.next_line;
             self.chats[i].lines.push_front(l);
         }
+        self.find_quotes(account, jid);
         added
     }
 
@@ -3458,7 +3511,22 @@ mod tests {
             },
             ..Default::default()
         };
-        assert_eq!(m.prepend_history(A, "ola@x", vec![old]), 1);
+        let before = OldLine {
+            time: 2,
+            body: "z archiwum".into(),
+            reply: hejka_xmpp::ReplyTo {
+                id: "dawna".into(),
+                text: "Kiedy?".into(),
+            },
+            ..Default::default()
+        };
+        assert_eq!(m.prepend_history(A, "ola@x", vec![old, before]), 2);
+        // Wiersz z archiwum i wcześniej pokazane odpowiedzi wskazują dołożoną wiadomość.
+        let first = m.chats[0].lines[0].id;
+        let quotes = || m.chats[0].lines.iter().filter_map(|l| l.reply.as_ref());
+        assert_eq!(quotes().count(), 4);
+        assert!(quotes().all(|q| q.known && q.line == first && q.text == "Kiedy?"));
+        assert_eq!(m.chats[0].lines[1].reply.as_ref().unwrap().given, "Kiedy?");
         let q = m.quote(A, "ola@x", "dawna").unwrap();
         assert!(q.known && q.incoming && q.line == m.chats[0].lines[0].id);
     }
@@ -4453,6 +4521,7 @@ mod tests {
                     body: "ja".into(),
                     ids: ids("program-1"),
                     encrypted: false,
+                    reply: Default::default(),
                 },
                 OldLine {
                     time: 101,
@@ -4460,6 +4529,7 @@ mod tests {
                     body: "ok".into(),
                     ids: ids("n-5"),
                     encrypted: false,
+                    reply: Default::default(),
                 },
             ],
         );

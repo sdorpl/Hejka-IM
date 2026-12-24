@@ -650,6 +650,14 @@ pub struct HistoryBefore {
     pub id: String,
 }
 
+/// Wskazanie wiadomości, na którą odpowiada wiadomość z archiwum – jak [`MessageExtra::reply_to`]
+/// i [`MessageExtra::reply_text`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReplyTo {
+    pub id: String,
+    pub text: String,
+}
+
 /// Wiadomość ze strony historii sieci wtyczki.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HistoryLine {
@@ -670,6 +678,8 @@ pub struct HistoryLine {
     pub retracted: bool,
     /// Usunął ją moderator – z powodem (może być pusty).
     pub moderated: Option<String>,
+    /// Odpowiedź; pusty identyfikator – zwykła wiadomość.
+    pub reply: ReplyTo,
 }
 
 /// Podpowiedź pola pisania od wtyczki sieci (akcja `suggestions`, od 0.9.8): `label` – co widać
@@ -930,6 +940,8 @@ pub enum Event {
         encrypted: bool,
         /// Ta i wcześniejsze wiadomości rozmowy są już przeczytane na innym urządzeniu (XEP-0490).
         read: bool,
+        /// Odpowiedź; pusty identyfikator – zwykła wiadomość.
+        reply: ReplyTo,
     },
     /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
     /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.

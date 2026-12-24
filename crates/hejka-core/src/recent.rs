@@ -822,6 +822,8 @@ mod tests {
             sid: "",
             mid: "",
             encrypted: false,
+            reply_to: "",
+            reply_text: "",
         };
         ar.append(A, "ola@x", m(Kind::Chat, true, "", "pierwsza", 10))
             .unwrap();

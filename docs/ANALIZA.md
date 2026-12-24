@@ -2262,6 +2262,11 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   dokłada strony archiwum albo historii sieci i przewija do wiadomości z krótkim wyróżnieniem (`.quoted`). Karta trzyma
   wtedy do 1500 wierszy zamiast 500, do zamknięcia. Wiadomości nieznanej archiwum szuka najwyżej 10 stron historii sieci;
   nieosiągalna – komunikat.
+- **Odpowiedzi w archiwum** (2026-12-24): wpis ma `reply_to` (identyfikator nadawcy cytowanej wiadomości) i – gdy nadawca
+  odpowiedzi go przysłał – `reply_text` (cytat zastępczy, do 200 znaków). Treść cytatu bierze się z samej wiadomości, więc
+  pokazuje jej obecny stan (poprawiona, wycofana); `reply_text` służy tylko wtedy, gdy wiadomości nie ma w archiwum.
+  Poprawka, wycofanie i usunięcie przez moderatora kasują `reply_text` w odpowiedziach na tę wiadomość – dawna treść nie
+  zostaje na dysku. Usunięcie dnia z archiwum nie zmienia odpowiedzi z innych dni. Wyniki szukania są bez cytatów.
 - **Reakcje (XEP-0444):** „Reakcja ▸” w menu (👍 ❤️ 😂 😮 😢 🙏) albo kliknięcie istniejącej pod wiadomością; ta sama
   drugi raz – wycofana. Reakcje nie trafiają do archiwum. Z sieci: do 20 na wiadomość, krótkie, bez znaków
   sterujących.

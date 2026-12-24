@@ -1530,6 +1530,21 @@ async fn modern_message_extensions_when_enabled() {
         (body.as_str(), extra.reply_to.as_str()),
         ("też tak myślę", "m1")
     );
+    // Ta sama odpowiedź z archiwum serwera – ze wskazaniem i cytatem zastępczym poza treścią.
+    ola.send(Command::SyncArchive { after: None });
+    let ev = wait_for(
+        &mut ola_rx,
+        "odpowiedź z archiwum",
+        |e| matches!(e, Event::ArchivedMessage { reply, .. } if !reply.id.is_empty()),
+    )
+    .await;
+    let Event::ArchivedMessage { body, reply, .. } = ev else {
+        unreachable!()
+    };
+    assert_eq!(
+        (body.as_str(), reply.id.as_str(), reply.text.as_str()),
+        ("też tak myślę", "m1", "pierwsza!")
+    );
 
     jan.send(send_extra(
         "ola@hejka.test",

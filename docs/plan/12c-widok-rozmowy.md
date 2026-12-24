@@ -70,7 +70,12 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   niej – z danych nadawcy odpowiedzi; kliknięcie wczytuje starsze wiadomości i przewija do cytowanej (`chat_quote`,
   `chat-quote.js`; testy `message_is_found_by_sender_id`, `quote_of_a_message_outside_the_window`,
   `jump_to_a_quote_widens_only_its_chat`; zrzuty `48c`–`48e`, scenariusz `cytat`). ☐ Telefon i prawdziwe konta.
-- ☐ Cytat w wierszach wczytanych z archiwum i z historii sieci: archiwum nie zapisuje, na co jest odpowiedź.
+- ✅ Odpowiedzi w archiwum (2026-12-24, zlecenie użytkownika): wpis zapisuje, na co odpowiada (`reply_to`, `reply_text`),
+  więc cytat zostaje po ponownym otwarciu rozmowy i widać go w oknie Archiwum – kliknięcie przechodzi do wiadomości, także
+  w innym dniu. Także wiadomości z archiwum serwera i pokoju XMPP (MAM). Testy `replies_are_stored_and_forget_changed_quotes`,
+  `day_entries_carry_quotes`; zrzuty `48f`–`48h`. ✖ Wpisy sprzed zmiany – nie mają wskazania. ☐ Telefon.
+- ☐ Cytat w historii z serwera sieci wtyczki (`history-page`, `history-message`): API nie ma tam `reply_to` – potrzebna
+  zgoda użytkownika na dodatek do API.
 - ✅ Szuflada: najwyżej 4 nieotwarte kanały ze wzmianką, reszta pod „Pozostałe wzmianki (n)”, żeby było widać „Ostatnie”.
 - ✅ Okno wyboru reakcji: zestawy emoji sieci pojawiają się także, gdy przyjdą po otwarciu okna; na ekranie dotykowym
   klawiatura dopiero po dotknięciu pola szukania.

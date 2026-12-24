@@ -645,6 +645,10 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
     // Archiwum trzyma sam tekst – adres odnośnika z napisem obok napisu.
     let body = hejka_core::format::with_links(&line.body, &line.styles);
     archive_write(app, move |app, net, ar| {
+        let (reply_to, reply_text) = line
+            .reply
+            .as_ref()
+            .map_or(("", ""), |q| (q.mid.as_str(), q.given.as_str()));
         let msg = Message {
             kind,
             incoming: line.incoming,
@@ -654,6 +658,8 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
             sid: &line.ids.sid,
             mid: &line.ids.mid,
             encrypted: line.encrypted && !line.untrusted,
+            reply_to,
+            reply_text,
         };
         match ar.append(account, &peer, msg) {
             Ok(_) => {
@@ -753,6 +759,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
         ids,
         encrypted,
         read,
+        reply,
     } = ev
     else {
         return;
@@ -775,6 +782,8 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
             sid: &ids.sid,
             mid: &ids.mid,
             encrypted,
+            reply_to: &reply.id,
+            reply_text: &reply.text,
         };
         match store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
             Ok(added) if !network => {
@@ -784,6 +793,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
                     time,
                     ids: ids.clone(),
                     encrypted,
+                    reply: reply.clone(),
                 };
                 let step = if read || !incoming {
                     Step::Read
@@ -813,6 +823,7 @@ struct Missed {
     time: i64,
     ids: hejka_xmpp::MessageIds,
     encrypted: bool,
+    reply: hejka_xmpp::ReplyTo,
 }
 
 /// Zaległe wiadomości rozmowy.
@@ -877,6 +888,7 @@ fn show_missed(app: &AppHandle, account: AccountId, chats: Vec<(String, MissedCh
                     m.time,
                     m.ids,
                     m.encrypted,
+                    m.reply,
                     now(),
                 ));
             }
@@ -977,6 +989,14 @@ fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
         time: e.time,
         incoming: e.incoming,
         encrypted: e.encrypted && !e.retracted,
+        reply: if e.retracted {
+            Default::default()
+        } else {
+            hejka_xmpp::ReplyTo {
+                id: e.reply_to,
+                text: e.reply_text,
+            }
+        },
         body: if e.retracted {
             match e.moderated.as_deref() {
                 Some("") => tr!("(wiadomość usunięta przez moderatora)"),
@@ -2889,6 +2909,7 @@ pub async fn chat_send(
             known: true,
             incoming: t.incoming,
             who: String::new(),
+            given: String::new(),
             text: hejka_core::format::hidden(&t.body, &t.styles)
                 .chars()
                 .take(crate::model::QUOTE_LEN)
@@ -3214,6 +3235,7 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
                     nick,
                     body: l.body,
                     ids: l.ids,
+                    reply: l.reply,
                     ..Default::default()
                 }
             })
@@ -3290,6 +3312,7 @@ pub fn chat_quote(
                         incoming: l.incoming,
                         who,
                         text: l.body.chars().take(crate::model::QUOTE_LEN).collect(),
+                        given: old.given,
                     }
                 }
                 None => crate::model::Quote { line: 0, ..old },
@@ -3816,6 +3839,7 @@ mod tests {
                 time: 1,
                 ids: Default::default(),
                 encrypted: false,
+                reply: Default::default(),
             })
         };
         note_missed(&mut map, key(), new("a"));

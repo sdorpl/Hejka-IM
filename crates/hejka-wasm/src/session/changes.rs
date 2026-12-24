@@ -302,6 +302,7 @@ impl Session {
                     },
                     encrypted: false,
                     read: false,
+                    reply: Default::default(),
                 });
             }
             "history-done" => {

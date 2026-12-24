@@ -1170,6 +1170,10 @@ impl Session {
                     mid: sid.clone(),
                 },
                 styles: extra.styles,
+                reply: crate::ReplyTo {
+                    id: extra.reply_to,
+                    text: extra.reply_text,
+                },
                 ..Default::default()
             });
         }

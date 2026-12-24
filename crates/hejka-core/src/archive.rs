@@ -75,6 +75,12 @@ pub struct Entry {
     /// Wiadomość szyfrowana OMEMO (z zaufanego urządzenia) – kłódka w archiwum i historii rozmowy.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub encrypted: bool,
+    /// Odpowiedź na wiadomość o tym identyfikatorze nadawcy (`mid`); puste – zwykła wiadomość.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reply_to: String,
+    /// Początek cytowanej wiadomości według nadawcy odpowiedzi – gdy samej wiadomości nie ma w archiwum.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reply_text: String,
 }
 
 /// Zmiana zapisanej wiadomości.
@@ -107,7 +113,13 @@ pub struct Message<'a> {
     pub sid: &'a str,
     pub mid: &'a str,
     pub encrypted: bool,
+    /// Jak w [`Entry`]; tekst do [`MAX_REPLY_TEXT`] znaków, tylko z prawidłowym `reply_to`.
+    pub reply_to: &'a str,
+    pub reply_text: &'a str,
 }
+
+/// Najdłuższy zapisywany początek cytowanej wiadomości (znaki).
+pub const MAX_REPLY_TEXT: usize = 200;
 
 /// Najdłuższy stały identyfikator wiadomości.
 pub const MAX_ID: usize = 128;
@@ -406,6 +418,8 @@ impl Archive {
             sid,
             mid,
             encrypted,
+            reply_to,
+            reply_text,
         } = msg;
         let _writing = lock(&self.write);
         let key = file_key(jid);
@@ -429,6 +443,13 @@ impl Archive {
             retracted: false,
             moderated: None,
             encrypted,
+            reply_to: clean_id(reply_to),
+            reply_text: if valid_id(reply_to) {
+                let short: String = reply_text.chars().take(MAX_REPLY_TEXT).collect();
+                contact::clean_message(&short).0
+            } else {
+                String::new()
+            },
         };
         let mut line = Vec::new();
         let mut f = OpenOptions::new()
@@ -726,11 +747,13 @@ impl Archive {
         // Identyfikator tak, jak stoi w pliku (JSON).
         let quoted = serde_json::to_string(mid).unwrap_or_default();
         let finder = memchr::memmem::Finder::new(quoted.as_bytes());
-        self.rewrite(account, jid, false, |path, raw| {
+        let mut any = false;
+        let changed = self.rewrite(account, jid, false, |path, raw| {
             if finder.find(raw).is_none() {
                 return Ok(Part::Keep);
             }
             let mut out = Vec::with_capacity(raw.len() + 64);
+            // Zmieniona wiadomość albo odpowiedź na nią w tym bloku.
             let mut found = false;
             // Wycofana wiadomość, której wiersze plików właśnie mijamy: (czas, kierunek, nadawca).
             let mut files_of: Option<(i64, bool, String)> = None;
@@ -750,23 +773,36 @@ impl Archive {
                     }
                     files_of = None;
                 }
-                let entry = finder
+                let mut entry = finder
                     .find(line)
-                    .and_then(|_| serde_json::from_slice::<Entry>(line).ok())
-                    .filter(|e| {
-                        e.mid == mid
-                            && match change {
-                                Amend::Remove(_) => true,
-                                Amend::Retract => e.incoming == incoming,
-                                // Późniejsza poprawka nie przywraca usuniętej treści.
-                                _ => e.incoming == incoming && !e.retracted,
-                            }
-                    });
+                    .and_then(|_| serde_json::from_slice::<Entry>(line).ok());
+                // Dawna treść nie zostaje w cytacie odpowiedzi; cytat pokaże obecną.
+                if let Some(e) = &mut entry
+                    && e.mid != mid
+                    && e.reply_to == mid
+                    && !e.reply_text.is_empty()
+                    && !matches!(change, Amend::Fill(_))
+                {
+                    found = true;
+                    e.reply_text.clear();
+                    out.extend(to_line(path, e)?);
+                    continue;
+                }
+                let entry = entry.filter(|e| {
+                    e.mid == mid
+                        && match change {
+                            Amend::Remove(_) => true,
+                            Amend::Retract => e.incoming == incoming,
+                            // Późniejsza poprawka nie przywraca usuniętej treści.
+                            _ => e.incoming == incoming && !e.retracted,
+                        }
+                });
                 let Some(mut e) = entry else {
                     out.extend_from_slice(line);
                     continue;
                 };
                 found = true;
+                any = true;
                 match change {
                     Amend::Edit(body) => {
                         let (body, _) = contact::clean_message(body);
@@ -792,7 +828,8 @@ impl Archive {
             } else {
                 Part::Keep
             })
-        })
+        })?;
+        Ok(changed && any)
     }
 
     /// Najnowsza wiadomość o identyfikatorze nadawcy `mid` (cytat wiadomości spoza okna rozmowy).
@@ -802,31 +839,59 @@ impl Archive {
         jid: &str,
         mid: &str,
     ) -> Result<Option<Entry>, StoreError> {
-        if !valid_id(mid) {
-            return Ok(None);
+        Ok(self.find_messages(account, jid, [mid])?.remove(mid))
+    }
+
+    /// Jak [`Archive::find_message`] dla wielu identyfikatorów w jednym odczycie pliku.
+    pub fn find_messages<'a>(
+        &self,
+        account: AccountId,
+        jid: &str,
+        mids: impl IntoIterator<Item = &'a str>,
+    ) -> Result<HashMap<String, Entry>, StoreError> {
+        let mut found = HashMap::new();
+        let wanted: BTreeSet<&str> = mids.into_iter().filter(|m| valid_id(m)).collect();
+        if wanted.is_empty() {
+            return Ok(found);
         }
         let Some(mut opened) = self.open(account, &file_key(jid))? else {
-            return Ok(None);
+            return Ok(found);
         };
         // Identyfikator tak, jak stoi w pliku (JSON) – bez rozbioru pozostałych wierszy.
-        let quoted = serde_json::to_string(mid).unwrap_or_default();
-        let finder = memchr::memmem::Finder::new(quoted.as_bytes());
+        let mut left: Vec<_> = wanted
+            .into_iter()
+            .map(|mid| {
+                let quoted = serde_json::to_string(mid).unwrap_or_default();
+                let finder = memchr::memmem::Finder::new(quoted.as_bytes()).into_owned();
+                (mid, finder)
+            })
+            .collect();
         for i in opened.newest_first(|_| true) {
             let raw = opened.raw(i)?;
-            if finder.find(&raw).is_none() {
-                continue;
-            }
-            let found = raw
-                .split(|b| *b == b'\n')
-                .filter(|l| finder.find(l).is_some())
-                .filter_map(parse)
-                .filter(|e| e.mid == mid)
-                .max_by_key(|e| e.time);
-            if found.is_some() {
-                return Ok(found);
+            left.retain(|(mid, finder)| {
+                // Od wystąpienia do wystąpienia – identyfikator stoi też w odpowiedziach na tę wiadomość.
+                let mut newest: Option<Entry> = None;
+                let mut from = 0;
+                while let Some(at) = finder.find(&raw[from..]).map(|at| from + at) {
+                    let start = memchr::memrchr(b'\n', &raw[..at]).map_or(0, |n| n + 1);
+                    let end = memchr::memchr(b'\n', &raw[at..]).map_or(raw.len(), |n| at + n);
+                    if let Some(e) = parse(&raw[start..end]).filter(|e| e.mid == *mid)
+                        && newest.as_ref().is_none_or(|n| e.time >= n.time)
+                    {
+                        newest = Some(e);
+                    }
+                    from = end;
+                }
+                newest.is_none_or(|e| {
+                    found.insert((*mid).to_owned(), e);
+                    false
+                })
+            });
+            if left.is_empty() {
+                break;
             }
         }
-        Ok(None)
+        Ok(found)
     }
 
     /// Identyfikatory wiadomości zapisanych w rozmowie.
@@ -846,6 +911,8 @@ impl Archive {
                     sid: &e.sid,
                     mid: &e.mid,
                     encrypted: e.encrypted,
+                    reply_to: &e.reply_to,
+                    reply_text: &e.reply_text,
                 });
             },
         )?;
@@ -1464,6 +1531,8 @@ mod tests {
             sid: "",
             mid: "",
             encrypted: false,
+            reply_to: "",
+            reply_text: "",
         }
     }
 
@@ -1514,6 +1583,47 @@ mod tests {
         assert_eq!(find("ola@x", "m2000"), None);
         assert_eq!(find("ola@x", ""), None);
         assert_eq!(find("ewa@x", "m7"), None);
+    }
+
+    #[test]
+    fn replies_are_stored_and_forget_changed_quotes() {
+        let dir = test_dir("archive-replies");
+        let ar = Archive::new(dir.join("archive"));
+        let put = |mid: &str, body: &str, to: &str, text: &str, time: i64| {
+            let mut m = msg(Kind::Chat, true, "", body, time);
+            (m.mid, m.reply_to, m.reply_text) = (mid, to, text);
+            ar.append(A, "ola@x", m).unwrap();
+        };
+        put("m1", "tajne", "", "", 1);
+        put("m2", "tak", "m1", "tajne", 2);
+        put("m3", "nie", "zły id", "tajne", 3);
+        put("m4", "też", "obcy", &"x".repeat(500), 4);
+        let all = Archive::new(dir.join("archive"))
+            .messages(A, "ola@x")
+            .unwrap();
+        let replies: Vec<_> = all
+            .iter()
+            .map(|e| (e.reply_to.as_str(), e.reply_text.chars().count()))
+            .collect();
+        assert_eq!(
+            replies,
+            [("", 0), ("m1", 5), ("", 0), ("obcy", MAX_REPLY_TEXT)]
+        );
+        let found = ar.find_messages(A, "ola@x", ["m1", "m2", "obcy"]).unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found["m1"].body, "tajne");
+        // Wycofana: treść znika także z cytatu w odpowiedzi, wskazanie zostaje.
+        assert!(ar.amend(A, "ola@x", true, "m1", Amend::Retract).unwrap());
+        let all = ar.messages(A, "ola@x").unwrap();
+        assert_eq!(
+            (all[1].body.as_str(), all[1].reply_to.as_str()),
+            ("tak", "m1")
+        );
+        let raw = fs::read_to_string(ar.key_file(A, &file_key("ola@x"))).unwrap();
+        assert!(!raw.contains("tajne"));
+        // Zmiana nieznanej wiadomości czyści cytat, ale takiej wiadomości nie ma.
+        assert!(!ar.amend(A, "ola@x", true, "obcy", Amend::Retract).unwrap());
+        assert_eq!(ar.messages(A, "ola@x").unwrap()[3].reply_text, "");
     }
 
     #[test]

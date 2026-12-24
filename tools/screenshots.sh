@@ -902,6 +902,26 @@ click 100 152                    # cytat ostatniej wiadomości
 sleep 1.2
 shot 48e-cytat-przewiniety
 stop_peer
+grep -q '"reply_to":"stara-60"' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "odpowiedź bez wskazania w archiwum"
+echo "Cytat po ponownym uruchomieniu i w archiwum"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app
+sleep 2
+click 150 200                    # lista (fokus)
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+sleep 1
+shot 48f-cytat-z-archiwum
+click 345 20                     # „Archiwum” w nagłówku rozmowy
+wait_window "Archiwum"
+sleep 1
+shot 48g-cytat-w-oknie-archiwum
+click 480 142                    # cytat – wiadomość z poprzedniego dnia
+sleep 1
+shot 48h-cytat-inny-dzien
 }
 
 # Przypięte rozmowy (etap 12e): kontakt z nieprzeczytaną, pokój z nową wiadomością i wpis konta, którego nie ma
