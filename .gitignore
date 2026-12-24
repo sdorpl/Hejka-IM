@@ -14,3 +14,5 @@
 
 # Konfiguracja Firebase (FCM) – poza repo, nie commitować
 google-services.json
+# pamięć podręczna Pythona
+__pycache__/
