@@ -100,7 +100,7 @@ impl Session {
     }
 
     /// Pozycja strony: `from` albo `sent: true`, `body`, `time`, `id`; w konferencji `nick`; od
-    /// 0.9.24 `media` – pliki pobierane dopiero, gdy okno je pokaże.
+    /// 0.9.24 `media` – pliki pobierane dopiero, gdy okno je pokaże; od 0.9.26 `reply_to`.
     fn history_line(&mut self, room: Option<&str>, v: &Value) -> Result<HistoryLine, String> {
         let incoming = v.get("sent").and_then(Value::as_bool) != Some(true);
         let nick = match room {
@@ -160,6 +160,7 @@ impl Session {
             media,
             their_reactions,
             my_reactions,
+            reply: self.history_reply(v, room.is_some()),
             ..Default::default()
         })
     }

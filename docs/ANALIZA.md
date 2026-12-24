@@ -2267,6 +2267,8 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   pokazuje jej obecny stan (poprawiona, wycofana); `reply_text` służy tylko wtedy, gdy wiadomości nie ma w archiwum.
   Poprawka, wycofanie i usunięcie przez moderatora kasują `reply_text` w odpowiedziach na tę wiadomość – dawna treść nie
   zostaje na dysku. Usunięcie dnia z archiwum nie zmienia odpowiedzi z innych dni. Wyniki szukania są bez cytatów.
+  Sieć wtyczki podaje wskazanie także w historii ze swojego serwera (`reply_to` w `history-page` i `history-message`, od
+  0.9.26); zły identyfikator jest pomijany, a wiadomość zostaje.
 - **Reakcje (XEP-0444):** „Reakcja ▸” w menu (👍 ❤️ 😂 😮 😢 🙏) albo kliknięcie istniejącej pod wiadomością; ta sama
   drugi raz – wycofana. Reakcje nie trafiają do archiwum. Z sieci: do 20 na wiadomość, krótkie, bez znaków
   sterujących.

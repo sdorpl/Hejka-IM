@@ -74,8 +74,9 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   więc cytat zostaje po ponownym otwarciu rozmowy i widać go w oknie Archiwum – kliknięcie przechodzi do wiadomości, także
   w innym dniu. Także wiadomości z archiwum serwera i pokoju XMPP (MAM). Testy `replies_are_stored_and_forget_changed_quotes`,
   `day_entries_carry_quotes`; zrzuty `48f`–`48h`. ✖ Wpisy sprzed zmiany – nie mają wskazania. ☐ Telefon.
-- ☐ Cytat w historii z serwera sieci wtyczki (`history-page`, `history-message`): API nie ma tam `reply_to` – potrzebna
-  zgoda użytkownika na dodatek do API.
+- ✅ Cytat w historii z serwera sieci wtyczki (2026-12-24, API za zgodą użytkownika, od 0.9.26): nieobowiązkowe `reply_to`
+  w pozycjach `history-page` i w `history-message`, warunki jak w `message`; test `api3_history_replies`, opis w SDK.
+  ☐ Dodatki Discord i GG – wysyłanie pola.
 - ✅ Szuflada: najwyżej 4 nieotwarte kanały ze wzmianką, reszta pod „Pozostałe wzmianki (n)”, żeby było widać „Ostatnie”.
 - ✅ Okno wyboru reakcji: zestawy emoji sieci pojawiają się także, gdy przyjdą po otwarciu okna; na ekranie dotykowym
   klawiatura dopiero po dotknięciu pola szukania.

@@ -164,6 +164,24 @@ impl Session {
         Ok(extra)
     }
 
+    /// `reply_to` wiadomości z historii sieci (od 0.9.26; `history-page`, `history-message`) – warunki jak
+    /// w `message` i `room-message`; zły identyfikator jest pomijany, wiadomość zostaje. Początek
+    /// cytowanej treści program bierze z wiersza `↪ kto: …`, gdy samej wiadomości nie zna.
+    pub(super) fn history_reply(&self, args: &Value, room: bool) -> hejka_xmpp::ReplyTo {
+        let on = if room {
+            self.room_replies()
+        } else {
+            self.v3() && self.has("replies") && self.extras.replies
+        };
+        hejka_xmpp::ReplyTo {
+            id: on
+                .then(|| message_id(args, "reply_to").ok())
+                .flatten()
+                .unwrap_or_default(),
+            text: String::new(),
+        }
+    }
+
     /// Rozmowa, której dotyczy zmiana: `from` (od rozmówcy) albo `to` z `sent: true` (własna,
     /// zmieniona w innym programie); od programu 0.9.6 także `room` – konferencja, w której sesja
     /// jest (funkcja `rooms`): wiadomość uczestnika, a z `sent: true` – własna.
@@ -302,7 +320,7 @@ impl Session {
                     },
                     encrypted: false,
                     read: false,
-                    reply: Default::default(),
+                    reply: self.history_reply(args, false),
                 });
             }
             "history-done" => {

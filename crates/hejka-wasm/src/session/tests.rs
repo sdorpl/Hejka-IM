@@ -4130,6 +4130,64 @@ async fn api3_calls_need_feature() {
     until(&mut rx, |e| *e == Event::Closed).await;
 }
 
+/// Odpowiedzi w historii sieci (`reply_to` w `history-page` i `history-message`, od 0.9.26): rozmowa
+/// i konferencja; zły identyfikator pomijany, wiadomość zostaje; bez `replies` albo wyłączone – bez wskazania.
+#[tokio::test]
+async fn api3_history_replies() {
+    for (features, on, want) in [
+        (&["history", "rooms", "replies"][..], true, "n-1"),
+        (&["history", "rooms", "replies"][..], false, ""),
+        (&["history", "rooms"][..], true, ""),
+    ] {
+        let mut cfg = config(3, None);
+        cfg.features = features.iter().map(|f| (*f).to_owned()).collect();
+        let (handle, mut rx, mut peer) = online(cfg).await;
+        handle.send(Command::SetExtras(hejka_xmpp::Extras {
+            replies: on,
+            ..Default::default()
+        }));
+        peer.act(
+            "room-joined",
+            json!({ "room": "k1", "participants": ["bob"] }),
+        );
+        until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+        for (request, jid) in [(1, "bob@demo"), (2, "k1@rooms.demo")] {
+            handle.send(Command::RequestHistory {
+                request,
+                jid: jid.into(),
+                before: None,
+            });
+            peer.event("history-request").await;
+            peer.act(
+                "history-page",
+                json!({ "request": request, "items": [
+                    { "from": "bob", "body": "tak", "time": 1_600_000_000, "id": "n-2", "reply_to": "n-1" },
+                    { "from": "bob", "body": "nie", "time": 1_600_000_001, "id": "n-3", "reply_to": "a b" },
+                    { "from": "bob", "body": "zwykła", "time": 1_600_000_002, "id": "n-4" }
+                ] }),
+            );
+            let Event::HistoryPage { result, .. } =
+                until(&mut rx, |e| matches!(e, Event::HistoryPage { .. })).await
+            else {
+                unreachable!()
+            };
+            let lines = result.unwrap().0;
+            let ids: Vec<&str> = lines.iter().map(|l| l.reply.id.as_str()).collect();
+            assert_eq!(ids, [want, "", ""], "{features:?} {on} {jid}");
+        }
+        peer.act(
+            "history-message",
+            json!({ "from": "bob", "body": "stara", "time": 1_700_000_000, "id": "h-1", "reply_to": "n-1" }),
+        );
+        let Event::ArchivedMessage { reply, .. } =
+            until(&mut rx, |e| matches!(e, Event::ArchivedMessage { .. })).await
+        else {
+            unreachable!()
+        };
+        assert_eq!(reply.id, want);
+    }
+}
+
 /// Starsze wiadomości przy przewijaniu w górę (`history-request` → `history-page`, od 0.9.6).
 #[tokio::test]
 async fn api3_history_pages() {
