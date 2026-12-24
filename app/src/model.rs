@@ -532,7 +532,13 @@ impl Model {
         }
         if self.chats.len() >= MAX_CHATS {
             // Wyparta zakładka nie zeruje licznika – zostaje on na liście ostatnich rozmów.
-            let victim = self.chats.iter().position(|c| c.unread == 0).unwrap_or(0);
+            // Pokój wypada dopiero, gdy nie ma rozmów – wciąż w nim jesteśmy.
+            let victim = self
+                .chats
+                .iter()
+                .position(|c| c.unread == 0 && c.room.is_none())
+                .or_else(|| self.chats.iter().position(|c| c.unread == 0))
+                .unwrap_or(0);
             self.chats.remove(victim);
         }
         self.closed_tabs
@@ -724,6 +730,36 @@ impl Model {
         if let Some(i) = self.chat_index(account, jid) {
             let c = self.chats.remove(i);
             self.remember_closed(&c);
+        }
+    }
+
+    /// Pokój zostaje otwarty mimo zamkniętego widoku rozmów (telefon); obejrzany do końca nie ma już
+    /// kreski „Nowe wiadomości” – następna stanie przed pierwszą nową. `false` – to nie pokój.
+    pub fn keep_room(&mut self, account: AccountId, jid: &str) -> bool {
+        let unread = self.recent.get(account, jid).is_some_and(|e| e.is_unread());
+        match self.chat_index(account, jid) {
+            Some(i) if self.chats[i].room.is_some() => {
+                if !unread {
+                    self.chats[i].first_unread = 0;
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Treść wspomina mój pseudonim w tym pokoju.
+    pub fn mentions_me(&self, account: AccountId, room: &str, body: &str) -> bool {
+        self.chat_index(account, room)
+            .and_then(|i| self.chats[i].room.as_ref())
+            .is_some_and(|r| mentions(body, &r.nick))
+    }
+
+    /// Rozmowa na koniec listy – okno rozmów otwierane od nowa pokazuje ostatnią.
+    pub fn raise_chat(&mut self, account: AccountId, jid: &str) {
+        if let Some(i) = self.chat_index(account, jid) {
+            let c = self.chats.remove(i);
+            self.chats.push(c);
         }
     }
 
@@ -3850,6 +3886,23 @@ mod tests {
         // Własna wiadomość w pokoju – przeczytane.
         m.apply(A, msg("Jan", "idę"), 5);
         assert!(!m.recent.get(A, room).unwrap().is_unread());
+        // Telefon: widok rozmów zamknięty, pokój zostaje; kreska „nowe” tylko przed nieprzeczytaną.
+        m.apply(A, msg("Ola", "nowa"), 6);
+        assert!(m.keep_room(A, room));
+        assert_ne!(m.chats[0].first_unread, 0);
+        m.mark_read(A, room);
+        assert!(m.keep_room(A, room));
+        assert_eq!(m.chats[0].first_unread, 0);
+        assert!(m.is_room(A, room) && m.closed_tabs.is_empty());
+        m.open_chat(A, "ola@x");
+        assert!(!m.keep_room(A, "ola@x"));
+        m.raise_chat(A, room);
+        assert_eq!(m.chats[1].jid, room);
+        // Ponad limit wypadają rozmowy, nie pokój.
+        for n in 0..MAX_CHATS {
+            m.open_chat(A, &format!("p{n}@x"));
+        }
+        assert!(m.is_room(A, room));
         // Zamknięcie pokoju – na liście zamkniętych z pseudonimem.
         m.drop_chat(A, room);
         assert!(m.closed_tabs[0].room && m.closed_tabs[0].nick == "Jan");

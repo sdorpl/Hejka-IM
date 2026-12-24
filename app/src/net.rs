@@ -1236,14 +1236,25 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 // `silent` (sieć wtyczki, np. wyciszona rozmowa) – bez dźwięku, dymka i okna.
                 if !line.system && !line.history && line.incoming && !line.silent {
                     let room = app.state::<Net>().model().is_room(AccountId(account), &jid);
-                    crate::addons::play(
-                        app,
-                        match (room, open) {
-                            (true, _) => "room_in",
-                            (false, true) => "message_first",
-                            (false, false) => "message_in",
-                        },
-                    );
+                    // Telefon: pokój otwarty w tle (widok rozmów zamknięty) odzywa się tylko przy wzmiance.
+                    let quiet = cfg!(mobile)
+                        && room
+                        && !crate::platform::is_open(app, "chat")
+                        && !app.state::<Net>().model().mentions_me(
+                            AccountId(account),
+                            &jid,
+                            &line.body,
+                        );
+                    if !quiet {
+                        crate::addons::play(
+                            app,
+                            match (room, open) {
+                                (true, _) => "room_in",
+                                (false, true) => "message_first",
+                                (false, false) => "message_in",
+                            },
+                        );
+                    }
                     if !room {
                         let shown = hejka_core::format::hidden(&line.body, &line.styles);
                         crate::services::message_popup(app, account, &jid, &shown);
@@ -1267,7 +1278,12 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                         line.incoming,
                     );
                 }
-                let focus = app.state::<AppState>().chat_settings().focus_on_message;
+                // Telefon: wiadomość w pokoju nie otwiera widoku rozmów – pokoje zostają otwarte w tle.
+                let room_behind = cfg!(mobile)
+                    && !crate::platform::is_open(app, "chat")
+                    && app.state::<Net>().model().is_room(AccountId(account), &jid);
+                let focus =
+                    !room_behind && app.state::<AppState>().chat_settings().focus_on_message;
                 // Wiersz wysłany (np. kopia z innego połączenia) okno otwiera tylko z `open`.
                 if open || (line.incoming && !line.silent && !crate::platform::is_open(app, "chat"))
                 {
@@ -2572,6 +2588,14 @@ fn chat_view(model: &Model, c: &Conversation, net: Option<&str>) -> ChatView {
     }
 }
 
+/// Widok rozmów dopiero się otworzy, a pokoje są już w modelu (telefon): wybrana rozmowa na koniec, bo strona
+/// zaczyna od ostatniej – bez mignięcia innym pokojem.
+fn raise_unseen(app: &AppHandle, account: AccountId, jid: &str) {
+    if cfg!(mobile) && !crate::platform::is_open(app, "chat") {
+        app.state::<Net>().model().raise_chat(account, jid);
+    }
+}
+
 /// Otwiera rozmowę z kontaktem w oknie rozmów.
 #[tauri::command]
 pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), String> {
@@ -2585,6 +2609,7 @@ pub async fn chat_open(app: AppHandle, account: u32, jid: String) -> Result<(), 
         .iter()
         .any(|c| c.account == account.0 && c.jid == jid);
     app.state::<Net>().model().open_chat(account, &jid);
+    raise_unseen(&app, account, &jid);
     if fresh {
         load_history(&app, account, &jid);
     }
@@ -2626,6 +2651,7 @@ pub(crate) fn open_tab(
         net.model().open_chat(account, jid);
         load_history(app, account, jid);
     }
+    raise_unseen(app, account, jid);
     open_chat_window(app, focus);
     if focus {
         let _ = app.emit(
@@ -3607,7 +3633,8 @@ pub fn chat_close(app: AppHandle, account: u32, jid: String, draft: Option<Strin
 /// Zamknięcie karty: wyjście z pokoju albo „zamknął rozmowę” dla rozmówcy.
 fn close_chat_tab(app: &AppHandle, id: AccountId, jid: &str) {
     let net = app.state::<Net>();
-    if net.model().is_room(id, jid) {
+    let room = net.model().is_room(id, jid);
+    if room {
         let _ = net.send(
             id,
             Command::LeaveRoom {
@@ -3624,12 +3651,17 @@ fn close_chat_tab(app: &AppHandle, id: AccountId, jid: &str) {
         );
     }
     net.model().close_chat(id, jid);
+    if room {
+        // „Czaty” – pokój znika z listy otwartych (`recent-changed` przychodzi tylko przy zmianie ostatnich).
+        let _ = app.emit("open-rooms-changed", ());
+    }
     tabs_changed(app);
     crate::recent::touch(app);
     crate::tray::refresh_closed(app);
 }
 
 /// Zamyka wszystkie rozmowy (zamknięte okno rozmów); rozmówcy dostają „zamknął rozmowę”.
+/// Na telefonie Wstecz tylko zamyka widok: pokoje zostają otwarte, wychodzi z nich „Opuść pokój”.
 pub fn close_all_chats(app: &AppHandle) {
     let net = app.state::<Net>();
     let chats: Vec<(u32, String)> = net
@@ -3640,6 +3672,9 @@ pub fn close_all_chats(app: &AppHandle) {
         .collect();
     let send_typing = app.state::<AppState>().chat_settings().send_typing;
     for (account, jid) in chats {
+        if cfg!(mobile) && net.model().keep_room(AccountId(account), &jid) {
+            continue;
+        }
         if net.model().is_room(AccountId(account), &jid) {
             let _ = net.send(AccountId(account), Command::LeaveRoom { room: jid.clone() });
         } else if send_typing {

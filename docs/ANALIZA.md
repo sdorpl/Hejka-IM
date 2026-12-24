@@ -3318,13 +3318,16 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   - „Przeglądaj” (nowy widok od 2026-12-24, logika wspólna z komputerem): serwer albo sieć – arkusz wyboru, obok
     „Odśwież” i filtr; pole szukania po nazwie i adresie; pasek postępu; lista z podtytułem (liczba osób, „na hasło”,
     „tymczasowy”, „jesteś w pokoju”) – dotknięcie dołącza albo otwiera, „⋮” – Dołącz i przypięcie. Foldery z powrotem
-    nad listą; sieć z drzewem kanałów – przestrzenie zwijane, kategorie jako nagłówki. Pokazuje 200 wierszy
-    i „Pokaż więcej” (serwery publiczne mają tysiące pokoi). „Utwórz pokój” – akcja główna. Serwer jest przeglądany
+    nad listą; sieć z drzewem kanałów – przestrzenie (serwery) po każdym wejściu do widoku
+    zwinięte (2026-12-24, także na komputerze), kategorie jako nagłówki. Pokazuje 200 wierszy i „Pokaż więcej” (serwery publiczne mają tysiące pokoi). „Utwórz pokój” – akcja główna. Serwer jest przeglądany
     dopiero po wejściu w tę zakładkę. Serwery rozmów – lista i formularz z zapisem od razu.
   - Dołącz do pokoju: pokój z listy jako nagłówek (pytamy tylko o pseudonim i hasło), bez wybranego – adres i ulubione
     pokoje, które wchodzą jednym dotknięciem. Nowy pokój: pod polami pełny adres. Konfiguracja pokoju: formularz serwera,
     powiązania poziom niżej (zmiana od razu na serwerze, odmowa przywraca stan), „Zniszcz pokój”, „Zapisz”.
-  - Zamknięcie okna rozmów wychodzi ze wszystkich pokoi (jak dotąd) – pokój znika wtedy z „Moje”.
+  - Wstecz z rozmowy tylko zamyka widok (decyzja użytkownika 2026-12-24; tylko telefon): pokoje zostają otwarte
+    w „Moje” i dalej odbierają wiadomości, wychodzi z nich „Opuść pokój” – po nim widać listę, a nie inny pokój.
+    Pokój otwarty w tle gra dźwiękiem tylko przy wzmiance i nie otwiera widoku rozmów. Rozmowy z osobami zamykają się
+    jak dotąd. Na komputerze zamknięcie okna rozmów nadal wychodzi ze wszystkich pokoi (jak we wzorze).
 - Położenie i odświeżanie widoków wtyczek (2026-12-23, od 0.9.25, zlecenie użytkownika; AQQ nie ma obu funkcji):
   - Położenie mierzy WebView (`navigator.geolocation`), bez własnego kodu na system: GeoClue na Linuksie, usługi
     systemu na Windows, macOS i Androidzie (tam pytanie systemu o uprawnienie). Na Linuksie zgodę WebKitGTK daje

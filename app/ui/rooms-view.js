@@ -39,7 +39,7 @@
     run: 0, // numer wczytywania
     status: "", // napis pod listą
     tree: null, // drzewo kanałów sieci dodatku (API 3 `channels`) – zamiast pokoi usługi
-    folds: new Set(), // zwinięte przestrzenie drzewa
+    opened: new Set(), // rozwinięte przestrzenie drzewa – po wejściu do widoku wszystkie zwinięte
   };
   const low = (j) => String(j || "").toLowerCase();
   /** Bieżący folder (węzeł disco) albo null – początek usługi. */
@@ -85,6 +85,7 @@
   /** Chowa widok; `next` – widok, na który przechodzimy (inny niż Kontakty sam pokazuje swoje części). */
   function hide(next = "contacts") {
     if (!shown()) return;
+    view.opened.clear();
     $("#rooms-view").hidden = true;
     stop();
     if (next === "contacts") {
@@ -443,10 +444,10 @@
         out.push(html`<li class="rv-group rv-folder">📁 ${sp.name}</li>`);
         continue;
       }
-      const folded = view.folds.has(sp.id);
+      const folded = !view.opened.has(sp.id);
       const all = (kids.get(sp.id) || []).reduce((t, x) => t + (x.kind === "category" ? (kids.get(x.id) || []).length : 1), 0);
       const k = fresh(sp);
-      const fold = () => { if (folded) view.folds.delete(sp.id); else view.folds.add(sp.id); render(); };
+      const fold = () => { if (folded) view.opened.add(sp.id); else view.opened.delete(sp.id); render(); };
       out.push(html`<li class=${classMap({ "rv-space": true, folded })} role="button" tabindex="0" aria-expanded=${String(!folded)}
         @click=${fold}><span class="rv-fold" aria-hidden="true">${folded ? "+" : "−"}</span><span class="rv-space-name">${
         sp.name}</span><span class="rv-count">${k ? `(${k}/${all})` : `(${all})`}</span></li>`);
@@ -675,6 +676,16 @@
   listen("channels-changed", (account) => {
     if (shown() && view.source && view.source.net && view.source.account === Number(account)) browse();
   });
+  // Wejście do pokoju albo wyjście: „Moje” od nowa, w „Przeglądaj” sam znak otwartego pokoju.
+  listen("open-rooms-changed", async () => {
+    if (!shown()) return;
+    if (mine && mine.on()) return mine.load();
+    if (!view.info) return;
+    const info = await invoke("room_list_info").catch(() => null);
+    if (!info || !view.info) return;
+    view.info.joined = info.joined;
+    render();
+  });
   // Połączenie konta zmienia listę serwerów – wczytujemy ponownie tylko przy zmianie tej listy.
   listen("accounts-changed", async () => {
     if (!shown() || !view.info) return;
@@ -743,7 +754,7 @@
       box.hidden = k !== "mine";
       browser.el.hidden = k === "mine";
       if (!shown()) return;
-      if (k === "mine") { stop(); load(); }
+      if (k === "mine") { view.opened.clear(); stop(); load(); }
       else if (!browsed) { browsed = true; loadSources(true).catch(notice); }
     }
     let seq = 0;
@@ -861,10 +872,10 @@
       for (const sp of spaces) {
         const inside = body(of(sp.id));
         if (st.text && !inside.length) continue;
-        const folded = !st.text && view.folds.has(sp.id);
+        const folded = !st.text && !view.opened.has(sp.id);
         const n = fresh(sp);
         out.push({ section: sp.name, cls: "rv-m-space", folded, count: n ? tr("{n} z nowymi", { n }) : "",
-          open: () => { if (view.folds.has(sp.id)) view.folds.delete(sp.id); else view.folds.add(sp.id); render(); } });
+          open: () => { if (view.opened.has(sp.id)) view.opened.delete(sp.id); else view.opened.add(sp.id); render(); } });
         if (!folded) out.push(...inside);
       }
       return out;

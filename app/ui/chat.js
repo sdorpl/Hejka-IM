@@ -2661,6 +2661,10 @@ function activate(k) {
   autoFocus();
 }
 
+/** Nowy interfejs telefonu: zamknięta oglądana rozmowa wraca do listy, a nie do innego pokoju otwartego w tle. */
+const leavesView = (c) => !view.chats.length || (key(c) === view.active && HejkaView.inFrame
+  && document.documentElement.classList.contains("touch-modern"));
+
 async function closeTab(c) {
   const active = key(c) === view.active;
   if (active) stopTyping();
@@ -2674,7 +2678,7 @@ async function closeTab(c) {
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
   forgetOlder(c);
-  if (!view.chats.length) return appWindow.close();
+  if (leavesView(c)) return appWindow.close();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();
 }
@@ -3114,7 +3118,7 @@ listen("chat-tab-closed", ({ account, jid }) => {
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
   forgetOlder(c);
-  if (!view.chats.length) return appWindow.close();
+  if (leavesView(c)) return appWindow.close();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();
 });
@@ -3356,7 +3360,8 @@ Hejka.onTemplates(() => {
 const started = Hejka.emoticons().then(load).then(() => { autoFocus(); takePrefill(); loadSending(); });
 // Telefon: strona wczytana zawczasu w ukrytej ramce (views.js, `prewarmChat`) – przy otwarciu widoku
 // rozmowy dociąga rozmowy z rdzenia (zdarzenia rozmów rdzeń wysyła tylko do otwartego widoku).
-window.hejkaViewShown = () => started.then(load).then(() => { autoFocus(); takePrefill(); });
+// Otwierana rozmowa jest ostatnia (pokoje otwarte w tle są przed nią) – wybór z wczytania zawczasu nie obowiązuje.
+window.hejkaViewShown = () => started.then(() => { view.active = null; return load(); }).then(() => { autoFocus(); takePrefill(); });
 
 // Pasek narzędzi w wąskim oknie: gdy przyciski z napisami (skórka z napisami) się nie mieszczą, zostają same
 // ikony – żaden przycisk nie jest ucięty (pełna nazwa w podpowiedzi).

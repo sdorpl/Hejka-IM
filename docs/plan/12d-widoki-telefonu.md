@@ -37,6 +37,8 @@ Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md`
   - Sprawdzone na telefonie (OnePlus 6T, Android 10, 2026-12-24): menu, Czaty, drzewo kanałów, Dołącz, Nowy pokój,
     Serwery rozmów, Dodatki ↔ Ustawienia, Wstecz. Po próbie: liczba osób bez powtórzenia w nazwie, konto ukryte przy
     pokoju z listy, „Utwórz pokój” schowane przy klawiaturze.
+  - ✅ Wstecz z rozmowy zostawia pokoje otwarte, wychodzi z nich „Opuść pokój” (decyzja użytkownika 2026-12-24);
+    w „Przeglądaj” serwery sieci dodatków zawsze zaczynają zwinięte.
 
 **Decyzje użytkownika 2026-12-16:**
 - Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs
