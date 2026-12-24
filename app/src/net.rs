@@ -2413,12 +2413,16 @@ pub fn room_list_name(
     }) else {
         return local.to_owned();
     };
-    let people = model
+    let room = model
         .chats
         .iter()
         .find(|c| c.account == account.0 && c.jid == jid)
-        .and_then(|c| c.room.as_ref())
-        .and_then(|r| room_people(r, &room_names(model, account, domain, r)));
+        .and_then(|c| c.room.as_ref());
+    // Kanał z tytułem od wtyczki – ta sama nazwa co w oknie rozmowy, nie lista uczestników.
+    if let Some(r) = room.filter(|r| !r.subject.is_empty()) {
+        return r.subject.clone();
+    }
+    let people = room.and_then(|r| room_people(r, &room_names(model, account, domain, r)));
     match people {
         Some(p) => tr!("Konferencja {name}: {people}", name = name, people = p),
         None => tr!("Konferencja {name}", name = name),
@@ -3877,6 +3881,11 @@ mod tests {
         assert_eq!(list(&model), "Konferencja GG");
         model.chats.last_mut().unwrap().room = c.room.clone();
         assert_eq!(list(&model), "Konferencja GG: Ala Testowa, 777, 888, …");
+        // Kanał z tytułem od wtyczki – nazwa jak w rozmowie.
+        let r = model.chats.last_mut().unwrap().room.as_mut().unwrap();
+        r.subject = "#pomoc – Linux PL".into();
+        assert_eq!(list(&model), "#pomoc – Linux PL");
+        model.chats.last_mut().unwrap().room = c.room.clone();
         // Pokój Jabbera, konto bez sieci z wtyczki, inna domena – nazwa z adresu.
         assert_eq!(room_list_name(&model, account, "43@rooms.gg", None), "43");
         let other = ("ggx".to_owned(), "X".to_owned());

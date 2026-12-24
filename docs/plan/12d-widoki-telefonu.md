@@ -32,7 +32,11 @@ Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md`
     Konfiguracja pokoju (powiązania poziom niżej, zapis powiązania od razu).
   - Kształt awatarów: jedna opcja „Dostosuj wygląd” → według skórki / kwadratowe / okrągłe (`avatar_shape`,
     `WindowOptions`, test); obejmuje listę, rozmowę, Czaty, Powiadomienia i połączenia. Nieprzeczytane w „Czaty → Moje”
-    – jedna plakietka na całym telefonie (kontakty, grupy, przypięte, Czaty, Powiadomienia): kolor `--hk-unread`, 22 px.
+    – jedna plakietka na całym telefonie (kontakty, grupy, przypięte, Czaty, Powiadomienia,
+    szuflada rozmów): kolor `--hk-unread`, 22 px.
+  - Sprawdzone na telefonie (OnePlus 6T, Android 10, 2026-12-24): menu, Czaty, drzewo kanałów, Dołącz, Nowy pokój,
+    Serwery rozmów, Dodatki ↔ Ustawienia, Wstecz. Po próbie: liczba osób bez powtórzenia w nazwie, konto ukryte przy
+    pokoju z listy, „Utwórz pokój” schowane przy klawiaturze.
 
 **Decyzje użytkownika 2026-12-16:**
 - Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs

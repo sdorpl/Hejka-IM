@@ -63,7 +63,7 @@ Hejka.m.whenActive(() => {
   const form = $("#join");
   $("#history").classList.add("m-switch"); // przed wyjęciem pól z dokumentu
   form.replaceChildren();
-  const st = { target: null, favorites: [] };
+  const st = { target: null, account: null, favorites: [] };
   const favorites = M.list({ label: tr("Ulubione pokoje"), row: (r) => ({ title: r.name || r.room, icon: "favorite", room: true,
     sub: [r.name ? r.room : "", r.nick].filter(Boolean).join(" · "), open: () => {
       $("#room").value = r.room;
@@ -75,6 +75,8 @@ Hejka.m.whenActive(() => {
   function drawForm() {
     const t = st.target;
     parts.room.hidden = !!t;
+    // Pokój z listy ma już swoje konto – inne sieci do niego nie wejdą.
+    if (t && st.account != null) parts.account.hidden = true;
     // `render` w formularzu bez `replaceChildren` między rysowaniami – pola zostają tymi samymi elementami.
     render(html`${t ? html`<div class="room-m-head"><span class="m-row-icon m-row-room" data-icon="rooms" aria-hidden="true"></span><div
         class="m-row-text"><b class="room-m-name">${t.split("@")[0]}</b><span class="m-row-sub">${t}</span></div></div>` : nothing}
@@ -85,7 +87,7 @@ Hejka.m.whenActive(() => {
   const head = Hejka.node(html`<h2 class="m-section">${tr("Ulubione pokoje")}</h2>`);
   box.append(form);
   phone = (t) => {
-    if (t && t.room) st.target = t.room;
+    if (t && t.room) [st.target, st.account] = [t.room, t.account ?? null];
     drawForm();
   };
   M.view().push({ title: tr("Dołącz do pokoju"), body: [box, head, favorites.el, join] });

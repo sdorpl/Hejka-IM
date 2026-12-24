@@ -810,7 +810,10 @@
         open: () => { clearSearch(); enter(x); } }));
       let group = "";
       for (const r of visibleRooms()) {
-        const name = f.normalize ? normalizeName(roomName(r)) : roomName(r);
+        let name = f.normalize ? normalizeName(roomName(r)) : roomName(r);
+        // Niektóre serwery dopisują liczbę osób do nazwy – jest już pod nazwą.
+        const tail = ` (${r.occupants})`;
+        if (r.occupants != null && name.endsWith(tail) && name.length > tail.length) name = name.slice(0, -tail.length);
         if (!matches(name, r.jid)) continue;
         if (r.group && r.group !== group) out.push({ section: r.group });
         group = r.group || group;
