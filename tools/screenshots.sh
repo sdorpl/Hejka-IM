@@ -2868,8 +2868,17 @@ shot 85d9c-archiwum-emoji
 $X key Escape
 locate "Konferencja Przekaźnik: #c2 – Serwer testowy"
 $X raise "$WID"
+sleep 1
+click 450 385                    # pole pisania (fokus)
+# Od 0.9.26: ankieta w rozmowie, powód przy niewysłanej wiadomości, „Ola pisze…”, własny stan pisania.
+$X type "Ankieta"
+$X key Return
+sleep 1.5
+grep '"event": "chat-state"' "$out/relay.log" | grep -q '"room": "c2"' || fail "stan pisania w konferencji nie dotarł do wtyczki"
+shot 85d9d-ankieta
+click 410 192                    # głos „Dziś” – cały zestaw odpowiedzi wraca do wtyczki
 sleep 0.5
-click 450 415                    # pole pisania (fokus)
+grep '"event": "poll-vote"' "$out/relay.log" | grep -q '"answers": \[1\]' || fail "głos w ankiecie nie dotarł do wtyczki"
 $X move $((WX + 300)) $((WY + 150))   # wskaźnik w oknie także po zmniejszeniu – fokus zostaje
 $X resize "$WID" 460 336
 sleep 0.5

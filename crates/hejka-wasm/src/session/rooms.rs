@@ -146,6 +146,31 @@ impl Session {
         false
     }
 
+    /// `chat-state` z `room` (od 0.9.26): uczestnik `who` pisze albo przestał; `nick` jak w
+    /// `room-message`. Własny stan z innego programu jest pomijany.
+    pub(super) fn room_typing(
+        &mut self,
+        args: &Value,
+        who: &str,
+        typing: bool,
+    ) -> Result<(), String> {
+        let id = str_id(args, "room")?.to_owned();
+        if !(self.rooms_on() && self.rooms.contains(&id)) {
+            return Err(format!("sesja nie jest w konferencji „{id}”"));
+        }
+        if who == self.cfg.login {
+            return Ok(());
+        }
+        let room = self.room_jid(&id);
+        self.rename(&id, &room, who, nick_arg(args));
+        self.emit(Event::RoomTyping {
+            nick: self.nick_of(&id, who),
+            room,
+            typing,
+        });
+        Ok(())
+    }
+
     fn room_error(&self, room: &str, text: &str) {
         self.emit(Event::RoomError {
             room: room.to_owned(),
@@ -201,6 +226,7 @@ impl Session {
             }
             Command::LeaveRoom { .. } => {
                 self.rooms.remove(&id);
+                self.typing_rooms.remove(&id);
                 self.emit(Event::RoomLeft {
                     room: room.clone(),
                     reason: String::new(),
@@ -335,6 +361,11 @@ impl Session {
                     Some(Value::String(_)) => Some(Some(reason(args, "readonly"))),
                     Some(_) => return Err("„readonly”: true, false albo powód".into()),
                 };
+                // Od 0.9.26: `typing` – sieć przyjmuje własny stan pisania; bez pola – bez zmian.
+                let typing = match args.get("typing") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.as_bool().ok_or("„typing”: true albo false")?),
+                };
                 self.invites.remove(&id);
                 self.rooms.insert(id.clone());
                 if fresh {
@@ -363,6 +394,17 @@ impl Session {
                             new_nick: None,
                         });
                     }
+                }
+                if let Some(on) = typing {
+                    if on {
+                        self.typing_rooms.insert(id.clone());
+                    } else {
+                        self.typing_rooms.remove(&id);
+                    }
+                    self.emit(Event::RoomSendTyping {
+                        room: room.clone(),
+                        on,
+                    });
                 }
                 if let Some(reason) = readonly {
                     self.emit(Event::RoomReadOnly {
@@ -420,6 +462,8 @@ impl Session {
                 let mut extra = hejka_xmpp::MessageExtra {
                     styles,
                     silent: self.v3() && args.get("silent").and_then(Value::as_bool) == Some(true),
+                    encrypted: args.get("encrypted").and_then(Value::as_bool) == Some(true),
+                    poll: super::changes::message_poll(&self.cfg.plugin, args),
                     ..Default::default()
                 };
                 // Od 0.9.14: odpowiedź (`reply_to`) w konferencji sieci z `replies`.
@@ -504,6 +548,7 @@ impl Session {
             }
             "room-left" => {
                 self.rooms.remove(&id);
+                self.typing_rooms.remove(&id);
                 self.room_nicks.remove(&id);
                 self.emit(Event::RoomLeft {
                     room,

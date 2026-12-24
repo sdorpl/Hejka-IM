@@ -3010,6 +3010,23 @@ fn send_plugin_file(
     staged: &Staged,
     voice: bool,
 ) -> Result<(), String> {
+    let transfer = plugin_out(app, account, jid, staged);
+    let res = app.state::<Net>().send(
+        AccountId(account),
+        Command::Plugin {
+            name: "file-send".into(),
+            data: plugin_file_send(transfer, jid, &staged.name, staged.size, voice),
+        },
+    );
+    if let Err(e) = res {
+        plugin_file_end(app, account, transfer, Err(e.clone()));
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Wysyłka na liście transferów, której porcje czyta wtyczka sieci konta; numer transferu w sesji.
+pub(crate) fn plugin_out(app: &AppHandle, account: u32, jid: &str, staged: &Staged) -> u32 {
     let files = app.state::<Files>();
     let id = staged.id;
     let transfer = plugin_out_id(id);
@@ -3037,18 +3054,20 @@ fn send_plugin_file(
     });
     lock(&files.plugin).insert((account, transfer), id);
     changed(app);
-    let res = app.state::<Net>().send(
-        AccountId(account),
-        Command::Plugin {
-            name: "file-send".into(),
-            data: plugin_file_send(transfer, jid, &staged.name, staged.size, voice),
-        },
-    );
-    if let Err(e) = res {
-        plugin_file_end(app, account, transfer, Err(e.clone()));
-        return Err(e);
-    }
-    Ok(())
+    transfer
+}
+
+/// Plik wybrany dla wtyczki sieci (`open-file` z `transfer`, od 0.9.26): kopia do wysłania i numer transferu.
+pub(crate) fn plugin_picked(
+    app: &AppHandle,
+    account: u32,
+    jid: &str,
+    name: &str,
+    data: &[u8],
+) -> Result<(u32, Staged), String> {
+    let staged = stage_bytes(app, name, data)?;
+    lock(&app.state::<Files>().staged).remove(&staged.id);
+    Ok((plugin_out(app, account, jid, &staged), staged))
 }
 
 /// Plik bezpośrednio do rozmówcy XMPP (Jingle przez IBB): pozycja na liście transferów

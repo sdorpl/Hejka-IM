@@ -137,3 +137,13 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   po `host.message_media`. Sam obrazek jest wierszem wiadomości: identyfikator, czas, licznik, powiadomienie „[obrazek]”;
   zaległy i własny cicho, ten sam `id` drugi raz się nie pokazuje. Wiadomość z treścią i `media` od rozmówcy (GG) bez zmian.
   Testy: `api3_message_media_empty_and_sent`, `private_picture_is_a_message`. Dodatek Discord 1.31.2.
+
+## Ankieta, „pisze…” w pokoju i forum (od 0.9.26, 2026-12-24)
+
+- ✅ Ankieta sieci wtyczki w dymku: karta w miejscu treści (pytanie, odpowiedzi z licznikami, własny głos zaznaczony,
+  zakończenie głosowania); głos z okna wraca do wtyczki jako `poll-vote`, nowy stan przychodzi z `poll-update`. Treść
+  wiadomości zostaje tekstem w archiwum i powiadomieniach. Powód niewysłanej wiadomości (`message-error`) widać pod nią,
+  kłódka (`message-encrypted`) przy wierszu; `open` z `window: "message"` przewija do wiadomości.
+- ◐ „pisze…” w konferencji: `chat-state` z `room`; własny stan wysyłany tylko do pokoi, których `room-joined` miało `typing: true`.
+- ◐ Forum w drzewie kanałów (`forum`): klik wchodzi jak do pokoju, wątki pod nim.
+- ☐ Klik w forum w prawdziwym oknie, prawdziwe konto i telefon.

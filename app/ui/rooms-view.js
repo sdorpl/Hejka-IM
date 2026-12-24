@@ -140,7 +140,7 @@
       if (tree.length) {
         view.tree = tree;
         stop();
-        status(tr("Kanały: {count}", { count: tree.filter((n) => n.kind === "channel").length }));
+        status(tr("Kanały: {count}", { count: tree.filter((n) => n.kind === "channel" || n.kind === "forum").length }));
         return;
       }
     }
@@ -408,8 +408,8 @@
     const domain = view.source.host.replace(/^rooms\./, "");
     const jidOf = (n) => `${n.id}@rooms.${domain}`;
     const joined = new Set((view.info ? view.info.joined : []).map(low));
-    const ICON = { channel: "#", thread: "🧵", voice: "🔊" };
-    const CLS = { channel: "rv-channel", thread: "rv-thread", voice: "rv-voice" };
+    const ICON = { channel: "#", forum: "💬", thread: "🧵", voice: "🔊" };
+    const CLS = { channel: "rv-channel", forum: "rv-channel rv-forum", thread: "rv-thread", voice: "rv-voice" };
     const row = (n) => {
       const jid = jidOf(n);
       const el = Hejka.fragment("room", {
@@ -800,7 +800,7 @@
   function browsePhone(M) {
     const st = { text: "", limit: MAX_ROWS, timer: 0 };
     const matches = (...words) => !st.text || words.some((w) => low(w).includes(low(st.text)));
-    const ICONS = { channel: "#", thread: "↳", voice: "🔊" };
+    const ICONS = { channel: "#", forum: "💬", thread: "↳", voice: "🔊" };
     const openRoom = (jid) => (roomOpen(jid) && !view.source.net
       ? invoke("recent_open", { account: view.source.account, jid, room: true }).catch(notice) : join(jid));
     const roomOpen = (jid) => (view.info ? view.info.joined : []).some((j) => low(j) === low(jid));

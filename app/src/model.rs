@@ -130,6 +130,12 @@ pub struct ChatLine {
     /// Zaszyfrowana z niezaufanego urządzenia (klasa `.untrusted`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub untrusted: bool,
+    /// Własna wiadomość niewysłana (sieć wtyczki, od 0.9.26) – powód, może być pusty (klasa `.failed`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failed: Option<String>,
+    /// Ankieta (sieć wtyczki, od 0.9.26) – okno rysuje ją zamiast treści.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poll: Option<Box<hejka_core::poll::Poll>>,
 }
 
 /// Wiersz z archiwum programu do pokazania w rozmowie.
@@ -209,6 +215,8 @@ fn page_lines(l: hejka_xmpp::HistoryLine) -> Vec<ChatLine> {
         my_reactions: l.my_reactions,
         retracted: l.retracted,
         moderated: l.moderated,
+        encrypted: l.encrypted,
+        poll: l.poll,
         ..Default::default()
     };
     let files: Vec<ChatLine> = media.map(|m| media_line(&line, m)).collect();
@@ -330,6 +338,8 @@ pub struct RoomState {
     pub changes: bool,
     /// Moderator może usuwać cudze wiadomości (XEP-0425).
     pub moderation: bool,
+    /// Sieć wtyczki przyjmuje własny stan pisania w tej konferencji (od 0.9.26).
+    pub typing: bool,
 }
 
 /// Ile sekund po własnym wejściu obecności uczestników to lista obecnych, nie wejścia.
@@ -408,6 +418,13 @@ pub enum Ui {
         account: u32,
         jid: String,
         state: ChatState,
+    },
+    /// Uczestnik konferencji sieci wtyczki pisze albo przestał (od 0.9.26).
+    RoomTyping {
+        account: u32,
+        room: String,
+        nick: String,
+        typing: bool,
     },
     /// Rozmówca potwierdził doręczenie wiersza `line` (XEP-0184).
     Delivered {
@@ -1128,7 +1145,9 @@ impl Model {
             l.no_reply = extra.no_reply;
             l.encrypted = extra.encrypted;
             l.untrusted = extra.untrusted;
+            l.poll.clone_from(&extra.poll);
         }
+        line.poll.clone_from(&extra.poll);
         line.encrypted = extra.encrypted;
         line.untrusted = extra.untrusted;
         line.markable = extra.markable;
@@ -1305,6 +1324,7 @@ impl Model {
             l.moderated = moderated.cloned();
             l.their_reactions.clear();
             l.my_reactions.clear();
+            l.poll = None;
             of = Some(l.clone());
         });
         let mut ui: Vec<Ui> = changed.into_iter().collect();
@@ -2215,6 +2235,56 @@ impl Model {
                     });
                 }
             }
+            Event::RoomTyping { room, nick, typing } => {
+                if self.chat_index(account, &room).is_some() {
+                    ui.push(Ui::RoomTyping {
+                        account: account.0,
+                        room,
+                        nick,
+                        typing,
+                    });
+                }
+            }
+            Event::RoomSendTyping { room, on } => {
+                if let Some(state) = self.room_mut(account, &room)
+                    && state.typing != on
+                {
+                    state.typing = on;
+                    ui.push(Ui::RoomChanged {
+                        account: account.0,
+                        room,
+                    });
+                }
+            }
+            Event::NotSent { peer, id, text } => {
+                match self.change_line(account, &peer, false, &id, |l| {
+                    l.failed = Some(text.clone());
+                }) {
+                    Some(line) => ui.push(line),
+                    // Wiersza już nie ma (rozmowa zamknięta) – komunikat programu.
+                    None => ui.push(Ui::Notice(if text.is_empty() {
+                        tr!("Wiadomość nie została wysłana")
+                    } else {
+                        tr!("Wiadomość nie została wysłana: {reason}", reason = text)
+                    })),
+                }
+            }
+            Event::SentEncrypted { peer, id } => {
+                ui.extend(self.change_line(account, &peer, false, &id, |l| l.encrypted = true));
+            }
+            Event::PollChanged {
+                peer,
+                incoming,
+                id,
+                poll,
+            } => {
+                // Tylko wiersz, który już jest ankietą – zmiana nie zakłada jej w cudzej wiadomości.
+                ui.extend(self.change_line(account, &peer, incoming, &id, |l| {
+                    if l.poll.is_some() {
+                        l.poll = Some(poll);
+                    }
+                }));
+            }
             Event::AuthorizationRequest { from, nick } => {
                 if !self
                     .auth_requests
@@ -2464,6 +2534,7 @@ impl Model {
                         encrypted: extra.encrypted,
                         untrusted: extra.untrusted,
                         styles: extra.styles,
+                        poll: extra.poll,
                         reply,
                         ..Default::default()
                     },
@@ -4693,5 +4764,106 @@ mod tests {
         other.nick = Some("Ktoś inny".into());
         m.apply(A, msg(other), 7);
         assert_eq!(m.roster.nick(A, "sms-48600@gg"), shown.as_deref());
+    }
+
+    /// Dodatki rozmów sieci wtyczek (od 0.9.26): powód i kłódka przy własnym wierszu, ankieta, pisanie.
+    #[test]
+    fn network_conversation_additions() {
+        let mut m = Model::default();
+        let room = "k1@rooms.demo";
+        m.apply(
+            A,
+            Event::RoomJoined {
+                room: room.into(),
+                nick: "ja".into(),
+                created: false,
+            },
+            1,
+        );
+        let poll = |votes| {
+            Box::new(hejka_core::poll::Poll {
+                question: "Kiedy?".into(),
+                answers: vec![hejka_core::poll::Answer {
+                    id: 1,
+                    text: "Dziś".into(),
+                    votes,
+                    mine: false,
+                }],
+                ..Default::default()
+            })
+        };
+        let message = |nick: &str, id: &str, poll| Event::RoomMessage {
+            room: room.into(),
+            nick: nick.into(),
+            body: "x".into(),
+            time: None,
+            truncated: false,
+            ids: hejka_xmpp::MessageIds {
+                sid: id.into(),
+                mid: id.into(),
+            },
+            extra: hejka_xmpp::MessageExtra {
+                poll,
+                ..Default::default()
+            },
+        };
+        m.apply(A, message("ja", "o1", None), 2);
+        m.apply(A, message("Ola", "p1", Some(poll(1))), 3);
+        let not_sent = |id: &str| Event::NotSent {
+            peer: room.into(),
+            id: id.into(),
+            text: "Brak uprawnień".into(),
+        };
+        let ui = m.apply(A, not_sent("o1"), 4);
+        assert!(
+            matches!(&ui[..], [Ui::LineChanged { line, .. }] if line.failed.as_deref() == Some("Brak uprawnień"))
+        );
+        // Nieznany wiersz (także cudza wiadomość) – komunikat programu.
+        assert!(
+            matches!(&m.apply(A, not_sent("p1"), 4)[..], [Ui::Notice(t)] if t.contains("Brak"))
+        );
+        let ui = m.apply(
+            A,
+            Event::SentEncrypted {
+                peer: room.into(),
+                id: "o1".into(),
+            },
+            4,
+        );
+        assert!(matches!(&ui[..], [Ui::LineChanged { line, .. }] if line.encrypted));
+        let changed = |id: &str, incoming| Event::PollChanged {
+            peer: room.into(),
+            incoming,
+            id: id.into(),
+            poll: poll(7),
+        };
+        let ui = m.apply(A, changed("p1", true), 5);
+        assert!(
+            matches!(&ui[..], [Ui::LineChanged { line, .. }] if line.poll.as_ref().unwrap().answers[0].votes == 7)
+        );
+        // Zwykła wiadomość nie staje się ankietą.
+        m.apply(A, changed("o1", false), 5);
+        assert!(
+            m.chats[0]
+                .lines
+                .iter()
+                .all(|l| l.ids.mid != "o1" || l.poll.is_none())
+        );
+        let typing = |room: &str| Event::RoomTyping {
+            room: room.into(),
+            nick: "Ola".into(),
+            typing: true,
+        };
+        assert!(matches!(
+            &m.apply(A, typing(room), 6)[..],
+            [Ui::RoomTyping { .. }]
+        ));
+        assert!(m.apply(A, typing("k2@rooms.demo"), 6).is_empty());
+        let on = |on| Event::RoomSendTyping {
+            room: room.into(),
+            on,
+        };
+        assert_eq!(m.apply(A, on(true), 7).len(), 1);
+        assert!(m.apply(A, on(true), 7).is_empty() && m.room_mut(A, room).unwrap().typing);
     }
 }

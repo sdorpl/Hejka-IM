@@ -82,21 +82,32 @@ async function showLoaded(k) {
 }
 
 /** Kliknięcie cytatu w wierszu `id`: przejście do cytowanej wiadomości; starszą niż pokazane – po wczytaniu stron. */
-async function goToQuoted(chat, id) {
+const goToQuoted = (chat, id) => goTo(chat, () => invoke("chat_quote", { account: chat.account, jid: chat.jid, line: id, jump: true }), {
+  found: (quote) => setQuote(key(chat), id, quote),
+  busy: (on) => $(`#messages [data-line="${id}"] .msg-quote`)?.classList.toggle("loading", on),
+  missing: tr("Nie udało się dojść do cytowanej wiadomości – jest zbyt dawna albo nie ma jej w archiwum."),
+});
+
+/** Przejście do wiadomości o identyfikatorze sieci `message`; `at` – jej czas, gdy sieć go podała. */
+const goToMessage = (chat, message, at) => goTo(chat, () => invoke("chat_message_at", { account: chat.account, jid: chat.jid, message, time: at }), {
+  missing: tr("Nie udało się dojść do tej wiadomości – jest zbyt dawna albo nie ma jej w archiwum."),
+});
+
+/** Szuka wiersza (`ask` – miejsce wiadomości z programu), wczytując starsze strony, i przewija do niego. */
+async function goTo(chat, ask, { found = () => {}, busy = () => {}, missing }) {
   const k = key(chat);
   if (quoteJump) return;
   quoteJump = k;
   const here = () => key(current() || {}) === k;
-  const busy = (on) => $(`#messages [data-line="${id}"] .msg-quote`)?.classList.toggle("loading", on);
   let target = 0;
   let added = 0;
   try {
     for (let page = 0; page <= QUOTE_PAGES && here(); page += 1) {
-      const r = await invoke("chat_quote", { account: chat.account, jid: chat.jid, line: id, jump: true });
+      const r = await ask();
       if (!r) return;
       target = r.quote.line;
       if (target) {
-        setQuote(k, id, r.quote);
+        found(r.quote);
         break;
       }
       if (!r.older && (r.quote.known || !hasOlder(chat) || page >= QUOTE_PAGES_UNKNOWN)) break;
@@ -112,9 +123,7 @@ async function goToQuoted(chat, id) {
     if (added || (target && here() && !c.lines.some((l) => l.id === target))) await showLoaded(k);
     if (!here()) return;
     showOlder();
-    if (!target || !showQuoted(current(), target)) {
-      notice(tr("Nie udało się dojść do cytowanej wiadomości – jest zbyt dawna albo nie ma jej w archiwum."));
-    }
+    if (!target || !showQuoted(current(), target)) notice(missing);
   } catch (e) {
     notice(e);
   } finally {

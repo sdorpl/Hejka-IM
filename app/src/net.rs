@@ -45,6 +45,8 @@ pub struct Net {
     /// Prośby o starsze wiadomości z sieci ([`chat_history_older`]) czekające na odpowiedź.
     history: Mutex<BTreeMap<(AccountId, u32), HistoryWait>>,
     history_seq: std::sync::atomic::AtomicU32,
+    /// Wiadomość do pokazania w oknie rozmów ([`chat_goto`]).
+    goto: Mutex<Option<Goto>>,
     vcard_target: Mutex<Option<VCardTarget>>,
     /// Okno konsoli XML jest otwarte.
     console: std::sync::atomic::AtomicBool,
@@ -455,6 +457,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::Presence { .. }
                     | hejka_xmpp::Event::RosterChanged { .. }
                     | hejka_xmpp::Event::ChatState { .. }
+                    | hejka_xmpp::Event::RoomTyping { .. }
                     | hejka_xmpp::Event::MediaReady { .. }
             );
             let media_ready = matches!(ev, hejka_xmpp::Event::MediaReady { .. });
@@ -1324,6 +1327,23 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                             jid,
                             state,
                         },
+                    )
+                } else {
+                    Ok(())
+                }
+            }
+            Ui::RoomTyping {
+                account,
+                room,
+                nick,
+                typing,
+            } => {
+                if app.state::<AppState>().chat_settings().show_typing {
+                    crate::platform::emit_to(
+                        app,
+                        "chat",
+                        "room-typing",
+                        serde_json::json!({ "account": account, "room": room, "nick": nick, "typing": typing }),
                     )
                 } else {
                     Ok(())
@@ -3118,10 +3138,19 @@ pub fn chat_typing(
         return Ok(());
     }
     let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    // Konferencja – tylko sieci wtyczki, która przyjmuje stan pisania (od 0.9.26).
+    {
+        let mut model = net.model();
+        if model.is_room(account, &jid) && !model.room_mut(account, &jid).is_some_and(|r| r.typing)
+        {
+            return Ok(());
+        }
+    }
     let _ = net.send(
         account,
         Command::SendChatState {
-            to: peer_jid(&jid)?,
+            to: jid,
             state: typing,
         },
     );
@@ -3276,17 +3305,34 @@ pub fn chat_quote(
     let account = account_id(&state, account)?;
     let jid = peer_jid(&jid)?;
     let net = app.state::<Net>();
-    let (old, shown, peer, room, oldest) = {
+    let Some(old) = net.model().line(account, &jid, line).and_then(|l| l.reply) else {
+        return Ok(None);
+    };
+    let at = message_at(&app, account, &jid, old, jump)?;
+    let _ = net
+        .model()
+        .change_line_by_id(account, &jid, line, |l| l.reply = Some(at.quote.clone()));
+    Ok(Some(at))
+}
+
+/// Wiadomość `old.mid` rozmowy: jej wiersz w oknie albo wpis w archiwum programu (jak cytat). `jump` –
+/// karta dostaje miejsce na wiersze do niej.
+fn message_at(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    old: crate::model::Quote,
+    jump: bool,
+) -> Result<QuoteAt, String> {
+    let state = app.state::<AppState>();
+    let net = app.state::<Net>();
+    let (shown, peer, room, oldest) = {
         let m = net.model();
-        let Some(old) = m.line(account, &jid, line).and_then(|l| l.reply) else {
-            return Ok(None);
-        };
         (
-            old.clone(),
-            m.quote(account, &jid, &old.mid),
-            m.archive_peer(account, &jid),
-            m.is_room(account, &jid),
-            m.oldest_line(account, &jid).flatten().map(|l| l.time),
+            m.quote(account, jid, &old.mid),
+            m.archive_peer(account, jid),
+            m.is_room(account, jid),
+            m.oldest_line(account, jid).flatten().map(|l| l.time),
         )
     };
     let mut older = false;
@@ -3319,12 +3365,94 @@ pub fn chat_quote(
             }
         }
     };
-    let mut model = net.model();
     if jump && quote.line == 0 {
-        model.widen(account, &jid);
+        net.model().widen(account, jid);
     }
-    let _ = model.change_line_by_id(account, &jid, line, |l| l.reply = Some(quote.clone()));
-    Ok(Some(QuoteAt { quote, older }))
+    Ok(QuoteAt { quote, older })
+}
+
+/// Wiadomość, do której okno rozmów ma przejść na prośbę wtyczki (`open` z `window: "message"`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Goto {
+    account: u32,
+    jid: String,
+    message: String,
+    /// Czas wiadomości według sieci.
+    time: Option<i64>,
+}
+
+/// Rozmowa na wierzchu i przejście do wiadomości `message` (od 0.9.26). Konferencja – tylko ta, w
+/// której jesteśmy (jej karta już jest).
+pub(crate) async fn chat_goto(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    message: String,
+    time: Option<i64>,
+) -> Result<(), String> {
+    {
+        let state = app.state::<AppState>();
+        let id = account_id(&state, account)?;
+        let net = app.state::<Net>();
+        // Prośba czeka, aż okno ją odbierze – może się dopiero otwierać.
+        *lock(&net.goto) = Some(Goto {
+            account,
+            jid: jid.clone(),
+            message,
+            time,
+        });
+        if net.model().is_room(id, &jid) {
+            open_tab(&app, id, &jid, true)?;
+        }
+    }
+    if !app.state::<Net>().model().is_room(AccountId(account), &jid) {
+        chat_open(app.clone(), account, jid).await?;
+    }
+    let _ = crate::platform::emit_to(&app, "chat", "chat-goto", ());
+    Ok(())
+}
+
+/// Okno rozmów odbiera wiadomość do pokazania – raz.
+#[tauri::command]
+pub fn chat_goto_take(net: State<'_, Net>) -> Option<Goto> {
+    lock(&net.goto).take()
+}
+
+/// Miejsce wiadomości `message` (identyfikator z sieci) – jak [`chat_quote`], dla [`chat_goto`]. `time` –
+/// jej czas: starsza niż pokazane wiersze na pewno wymaga wczytania.
+#[tauri::command(async)]
+pub fn chat_message_at(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    message: String,
+    time: Option<i64>,
+) -> Result<QuoteAt, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    if !hejka_xmpp::valid_message_id(&message) {
+        return Err(tr!("Nieprawidłowy identyfikator wiadomości"));
+    }
+    let old = crate::model::Quote {
+        mid: message,
+        ..Default::default()
+    };
+    let mut at = message_at(&app, account, &jid, old, true)?;
+    if at.quote.line == 0
+        && let Some(t) = time
+    {
+        let net = app.state::<Net>();
+        let oldest = net
+            .model()
+            .oldest_line(account, &jid)
+            .flatten()
+            .map(|l| l.time);
+        at.older = oldest.is_none_or(|o| t <= o);
+        // Nowsza niż najstarszy wiersz, a wiersza nie ma – wczytywanie starszych jej nie znajdzie.
+        at.quote.known = true;
+    }
+    Ok(at)
 }
 
 /// Najdłuższe czekanie na starsze wiadomości z sieci.
@@ -3693,6 +3821,44 @@ pub fn chat_react(
         },
     )?;
     changed_line(&app, account, &jid, line, |l| l.my_reactions = mine)
+}
+
+/// Głos w ankiecie (sieć wtyczki, od 0.9.26): cały zestaw odpowiedzi, pusty – wycofanie. Liczniki
+/// przychodzą z sieci (`poll-update`), tu zmienia się tylko własne zaznaczenie.
+#[tauri::command]
+pub fn chat_poll_vote(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+    line: u64,
+    answers: Vec<u32>,
+) -> Result<ChatLine, String> {
+    let state = app.state::<AppState>();
+    let account = account_id(&state, account)?;
+    let jid = peer_jid(&jid)?;
+    let net = app.state::<Net>();
+    let target = net
+        .model()
+        .line(account, &jid, line)
+        .filter(|l| !l.system && !l.retracted && !l.ids.mid.is_empty())
+        .ok_or_else(|| tr!("Wiadomości nie ma już w rozmowie"))?;
+    let poll = target
+        .poll
+        .ok_or_else(|| tr!("Ta wiadomość nie jest ankietą"))?;
+    let answers = poll.vote(&answers)?;
+    net.send(
+        account,
+        Command::PollVote {
+            to: jid.clone(),
+            target: target.ids.mid.clone(),
+            answers: answers.clone(),
+        },
+    )?;
+    changed_line(&app, account, &jid, line, |l| {
+        if let Some(p) = &mut l.poll {
+            p.set_mine(&answers);
+        }
+    })
 }
 
 /// Zmiana wiersza w modelu i w oknie rozmów.

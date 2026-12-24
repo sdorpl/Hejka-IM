@@ -161,6 +161,9 @@ impl Session {
             their_reactions,
             my_reactions,
             reply: self.history_reply(v, room.is_some()),
+            // Zła ankieta nie gubi wiadomości – zostaje jej treść.
+            encrypted: v.get("encrypted").and_then(Value::as_bool) == Some(true),
+            poll: super::changes::message_poll(&self.cfg.plugin, v),
             ..Default::default()
         })
     }

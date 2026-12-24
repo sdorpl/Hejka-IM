@@ -388,7 +388,7 @@ pub(crate) async fn run(
                     // zdradzić obecności stanem „Połączony”.
                     s.emit(Event::Error(tr!("Konto Jabber nie ma stanu „Niewidoczny”")));
                 }
-                Some(Command::Plugin { .. }) => {}
+                Some(Command::Plugin { .. } | Command::PollVote { .. }) => {}
                 Some(Command::SetPresence { availability, status }) => {
                     s.own = (availability, contact::clean_status(&status));
                     if s.online {

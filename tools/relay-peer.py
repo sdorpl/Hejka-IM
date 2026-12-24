@@ -87,6 +87,10 @@ def square(rgb, size=32):
     data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
     return base64.b64encode(data).decode()
 
+POLL = {"question": "Kiedy wydanie?", "multi": False, "answers": [
+    {"id": 1, "text": "Dziś", "votes": 3}, {"id": 2, "text": "Jutro, razem z dodatkami", "votes": 1}]}
+
+
 def send(conn, action, args):
     conn.sendall((json.dumps({"action": action, "args": args}) + "\n").encode())
 
@@ -169,7 +173,7 @@ def main():
                     if msg.get("event") == "room-join":
                         room = msg["data"]["room"]
                         send(conn, "room-joined", {"room": room, "title": f"#{room} – Serwer testowy",
-                                                   "participants": [], "nick": "Ja na serwerze"})
+                                                   "participants": [], "nick": "Ja na serwerze", "typing": True})
                         send(conn, "room-message", {"room": room, "from": "bot", "nick": "Bot z serwera",
                                                     "body": "Witaj na kanale"})
                         if room == "c2":
@@ -198,6 +202,20 @@ def main():
                     if msg.get("event") == "emoji-get":
                         rgb = {"e1": (237, 66, 69), "e2": (254, 231, 92)}.get(msg["data"]["id"], (59, 165, 93))
                         send(conn, "emoji-image", {"id": msg["data"]["id"], "data": square(rgb, 48)})
+                    # Od 0.9.26: ankieta (głos wraca „poll-vote”), powód przy własnej wiadomości, kto pisze.
+                    if msg.get("event") == "room-send" and msg["data"].get("body") == "Ankieta":
+                        send(conn, "room-message", {"room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "an1",
+                                                    "body": "Ankieta: Kiedy wydanie?", "poll": POLL})
+                        send(conn, "message-error", {"room": "c2", "id": msg["data"]["id"],
+                                                     "text": "Brak uprawnień do pisania"})
+                        send(conn, "chat-state", {"room": "c2", "from": "ola", "nick": "Ola", "state": "composing"})
+                        continue
+                    if msg.get("event") == "poll-vote":
+                        poll = json.loads(json.dumps(POLL))
+                        for a in poll["answers"]:
+                            if a["id"] in msg["data"]["answers"]:
+                                a.update(votes=a["votes"] + 1, mine=True)
+                        send(conn, "poll-update", {"room": "c2", "id": msg["data"]["id"], "poll": poll})
                     if msg.get("event") == "room-send" and msg["data"].get("room") == "c2":
                         send(conn, "room-message", {
                             "room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "em1", "emojis": ["e1", "e2"],

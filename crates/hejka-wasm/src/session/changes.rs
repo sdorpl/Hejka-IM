@@ -65,6 +65,23 @@ pub(super) fn message_id(args: &Value, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("zły „{key}”"))
 }
 
+/// Pole `poll` wiadomości (od 0.9.26); zła ankieta nie gubi wiadomości – zostaje jej treść i wpis
+/// w dzienniku wtyczki.
+pub(super) fn message_poll(plugin: &str, args: &Value) -> Option<Box<hejka_core::poll::Poll>> {
+    poll_arg(args).unwrap_or_else(|e| {
+        hejka_core::plugin_log::push(plugin, &e);
+        None
+    })
+}
+
+/// Pole `poll` akcji (od 0.9.26).
+fn poll_arg(args: &Value) -> Result<Option<Box<hejka_core::poll::Poll>>, String> {
+    match args.get("poll") {
+        None | Some(Value::Null) => Ok(None),
+        Some(p) => hejka_core::poll::parse(p).map(|p| Some(Box::new(p))),
+    }
+}
+
 impl Session {
     /// Identyfikatory wiadomości z akcji `message` (`id`, API 3): zapamiętane przy wierszu –
     /// do poprawek, wycofań, reakcji i odpowiedzi.
@@ -155,6 +172,9 @@ impl Session {
             .map(|n| contact::clean_text(n, contact::MAX_NAME))
             .filter(|n| !n.is_empty());
         extra.silent = args.get("silent").and_then(Value::as_bool) == Some(true);
+        // Od 0.9.26: szyfrowana przez sieć wtyczki i ankieta.
+        extra.encrypted = args.get("encrypted").and_then(Value::as_bool) == Some(true);
+        extra.poll = message_poll(&self.cfg.plugin, args);
         if self.has("replies")
             && self.extras.replies
             && let Ok(id) = message_id(args, "reply_to")
@@ -200,6 +220,36 @@ impl Session {
         } else {
             Ok((self.jid(str_id(args, "from")?), true))
         }
+    }
+
+    /// Własna wiadomość z akcji (od 0.9.26): `to` albo `room` (konferencja, w której sesja jest) i `id`.
+    pub(super) fn own_message(&self, args: &Value) -> Result<(String, String), String> {
+        let id = message_id(args, "id")?;
+        let peer = match args.get("room") {
+            None | Some(Value::Null) => self.jid(str_id(args, "to")?),
+            Some(_) => {
+                let room = str_id(args, "room")?;
+                if !(self.rooms_on() && self.rooms.contains(room)) {
+                    return Err(format!("sesja nie jest w konferencji „{room}”"));
+                }
+                self.room_jid(room)
+            }
+        };
+        Ok((peer, id))
+    }
+
+    /// `poll-update` (od 0.9.26): nowy stan ankiety wiadomości `id` – adres jak w `message-correct`.
+    pub(super) fn poll_update(&self, args: &Value) -> Result<(), String> {
+        let (peer, incoming) = self.change_peer(args)?;
+        let id = message_id(args, "id")?;
+        let poll = poll_arg(args)?.ok_or("brak „poll”")?;
+        self.emit(Event::PollChanged {
+            peer,
+            incoming,
+            id,
+            poll,
+        });
+        Ok(())
     }
 
     pub(super) fn need(&self, feature: &str) -> Result<(), String> {

@@ -210,6 +210,13 @@ pub enum Command {
         id: Option<String>,
         kind: Outgoing,
     },
+    /// Głos w ankiecie wiadomości `target` (sieć wtyczki, od 0.9.26): cały zestaw odpowiedzi,
+    /// pusty – wycofanie. XMPP – nic.
+    PollVote {
+        to: String,
+        target: String,
+        answers: Vec<u32>,
+    },
     /// Włączone rozszerzenia wiadomości (ogłaszane rozmówcom w możliwościach klienta).
     SetExtras(Extras),
     /// Stan pisania dla rozmówcy (XEP-0085).
@@ -571,6 +578,8 @@ pub struct MessageExtra {
     /// Zaszyfrowana z urządzenia, któremu nie ufamy (odrzuconego albo niesprawdzonego, gdy
     /// kontakt ma sprawdzone urządzenie).
     pub untrusted: bool,
+    /// Ankieta (sieć wtyczki, pole `poll`, od 0.9.26) – okno pokazuje ją zamiast treści.
+    pub poll: Option<Box<hejka_core::poll::Poll>>,
 }
 
 /// Zaufanie do urządzenia OMEMO.
@@ -680,6 +689,9 @@ pub struct HistoryLine {
     pub moderated: Option<String>,
     /// Odpowiedź; pusty identyfikator – zwykła wiadomość.
     pub reply: ReplyTo,
+    /// Jak w [`MessageExtra`] (od 0.9.26).
+    pub encrypted: bool,
+    pub poll: Option<Box<hejka_core::poll::Poll>>,
 }
 
 /// Podpowiedź pola pisania od wtyczki sieci (akcja `suggestions`, od 0.9.8): `label` – co widać
@@ -959,6 +971,30 @@ pub enum Event {
     Attention { from: String },
     /// Rozmówca potwierdził doręczenie wiadomości o identyfikatorze `id` (XEP-0184).
     Delivered { from: String, id: String },
+    /// Własna wiadomość `id` nie została wysłana (sieć wtyczki, `message-error`, od 0.9.26);
+    /// `text` – powód, może być pusty.
+    NotSent {
+        peer: String,
+        id: String,
+        text: String,
+    },
+    /// Własna wiadomość `id` poszła zaszyfrowana (sieć wtyczki, `message-encrypted`, od 0.9.26).
+    SentEncrypted { peer: String, id: String },
+    /// Nowy stan ankiety w wiadomości `id` (sieć wtyczki, `poll-update`, od 0.9.26).
+    PollChanged {
+        peer: String,
+        incoming: bool,
+        id: String,
+        poll: Box<hejka_core::poll::Poll>,
+    },
+    /// Uczestnik `nick` konferencji sieci wtyczki pisze albo przestał (od 0.9.26).
+    RoomTyping {
+        room: String,
+        nick: String,
+        typing: bool,
+    },
+    /// Konferencja przyjmuje własny stan pisania (`room-joined` z `typing`, od 0.9.26).
+    RoomSendTyping { room: String, on: bool },
     /// Rozmówca pisze, przerwał pisanie, zamknął rozmowę…
     ChatState {
         from: String,

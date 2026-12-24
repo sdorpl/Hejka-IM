@@ -1551,6 +1551,20 @@ strona pliku ładuje ramkę `https://p.gg.pl/p/c/<id>/<nazwa>` (`edbox_cookie_pa
 (do 0.8.8 / 3.14.2) – od programu 0.8.9 odnośnik `media` może nieść `cookie` (jedna para `nazwa=wartość`, znaki
 tokenu, do 256 bajtów; test sesji `api3_message_media`), dodatek GG podaje `<id>=1`.
 
+### Braki Discorda w API wtyczek (od 0.9.26, 2026-12-24)
+
+Ponad wzór; bez nowych nazw w `protocol.features` (wtyczka patrzy na `host.version`), więc starszy program po prostu pomija pola
+albo odrzuca nieznaną akcję. Ankieta to **dane**, nie HTML: `hejka-core/src/poll.rs` sprawdza pytanie, odpowiedzi
+i liczniki (granice jak w tabeli SDK), a okno rysuje kartę w miejscu treści; treść wiadomości zostaje zwykłym tekstem, żeby
+archiwum, powiadomienia i starsze programy nie traciły wiadomości. Zła ankieta nie gubi wiadomości (wpis w dzienniku
+wtyczki). Głos wraca jako `poll-vote`, a własny głos okno zaznacza od razu. „Pisze…” w konferencji działa w obie strony,
+ale własny stan program wysyła tylko do pokoi, których `room-joined` miało `typing: true` – sieć bez takiej zdolności nie dostaje
+zbędnych zdarzeń. `open-file` z `transfer` zostawia plik w programie (wtyczka dostaje numer wysyłki, bez ścieżki i bez treści,
+a `http-request` użyje go jako `file`); okno wyboru nadal wolno otworzyć tylko do 60 s po poleceniu użytkownika i raz na
+polecenie – świadomie nie poluzowano, to ochrona przed wtyczkami, dlatego dodatek pyta o plik przed opisem i przed poleceniem
+bota. `forum` w drzewie kanałów wchodzi jak pokój (`room-join`); `room-left` bez `reason` to ciche wyjście. Prawdziwe konto
+i telefon niesprawdzone.
+
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 
 AQQ 3.0 obsługiwało GG wbudowaną wtyczką `GGNet.dll` (`System/Shared/Plugins64/`): protokół GG 11, program

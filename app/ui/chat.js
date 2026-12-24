@@ -172,8 +172,9 @@ function lineNode(c, line, prev, link, group) {
   const text = line.retracted
     ? [h("span", { class: "msg-retracted" }, goneText(line))]
     : group ? [galleryNode(group), reactionsNode(c, line)]
+    : line.poll ? [kindNode(line), quoteNode(c, line), pollNode(c, line), failedNode(line), reactionsNode(c, line)]
     : [kindNode(line), quoteNode(c, line), ...(SECRET_URL.test((line.body || "").trim()) && LONE_URL.test(line.body.trim()) ? [] : line.styles ? styledNodes(c, ...quoteless(line), line) : bodyNodes(c, line.reply && line.reply.text ? withoutQuote(line.body) : line.body, link, line)),
-      attachmentNode(c, line), reactionsNode(c, line)];
+      attachmentNode(c, line), failedNode(line), reactionsNode(c, line)];
   const el = fragment(next ? [nextName, ...names] : names, {
     values,
     data: { line: String(line.id) },
@@ -188,7 +189,7 @@ function lineNode(c, line, prev, link, group) {
     },
     cls: `msg ${dir}${line.kind ? ` kind-${line.kind}` : ""}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
       + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`
-      + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}`,
+      + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}${typeof line.failed === "string" ? " failed" : ""}`,
   });
   return el;
 }
@@ -2020,10 +2021,11 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) rend
 
 function renderStatus() {
   const c = current();
-  const typing = c && c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
+  const typing = c && c.room ? roomTypingText(c)
+    : c && c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
   $("#typing").textContent = typing || "";
   // Ikona stanu pisania (typing-active, typing-composing…), bez stanu – bez ikony.
-  if (typing) $("#typing").dataset.icon = `typing-${c.typing}`;
+  if (typing) $("#typing").dataset.icon = `typing-${c.room ? "composing" : c.typing}`;
   else delete $("#typing").dataset.icon;
   renderClock();
   // Wzór: „nick - JID - opis”. Na telefonie pasek widoku jest wąski – bez nicku, gdy to sam JID.
@@ -2108,7 +2110,7 @@ function renderHead() {
   if (room) {
     const n = Object.keys(room.occupants).length;
     sub = !room.joined ? tr("Nie jesteś w tym pokoju")
-      : [people(n), plugin ? "" : tr("pseudonim: {nick}", { nick: room.nick })].filter(Boolean).join(" · ");
+      : [people(n), plugin ? "" : tr("pseudonim: {nick}", { nick: room.nick }), roomTypingText(c)].filter(Boolean).join(" · ");
   } else {
     const typing = c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
     sub = [Hejka.stateName(c.availability), c.status ? `„${c.status}”` : "", c.typing === "composing" ? typing : ""]
@@ -2458,7 +2460,7 @@ function nodeMenu(account, n, ev, sub = "") {
 function spaceMenu(account, kids, sp, ev, pick) {
   ev.preventDefault();
   const channels = [];
-  const walk = (id) => { for (const n of kids.get(id) || []) { if (n.kind === "channel" || n.kind === "thread") channels.push(n); walk(n.id); } };
+  const walk = (id) => { for (const n of kids.get(id) || []) { if (["channel", "forum", "thread"].includes(n.kind)) channels.push(n); walk(n.id); } };
   walk(sp.id);
   const fresh = channels.filter((n) => n.mentions || (n.unread && !n.muted)).sort((a, b) => b.mentions - a.mentions);
   const cats = (kids.get(sp.id) || []).filter((n) => n.kind === "category");
@@ -2504,7 +2506,7 @@ function renderTree(account, tree, mobile, givenRail) {
     : mobile && chatAccounts.length > 1 ? Lit.repeat(chatAccounts, (x) => `konto ${x}`, accountRailItem) : null);
   $("#context").classList.toggle("with-rail", rail !== null);
   Lit.render(rail, $("#context-rail"));
-  const ICON = { channel: "#", thread: "🧵", voice: "🔊" };
+  const ICON = { channel: "#", forum: "💬", thread: "🧵", voice: "🔊" };
   const row = (n) => {
     const active = c && c.account === account && c.jid === nodeRoom(account, n);
     return html`<button type="button" ?disabled=${n.kind === "voice"}
@@ -2673,7 +2675,8 @@ async function closeTab(c) {
 
 function sendTyping(state) {
   const c = current();
-  if (!c || c.room || view.typingSent === state) return;
+  // Konferencja – tylko sieci wtyczki, która przyjmuje stan pisania.
+  if (!c || (c.room && !c.room.typing) || view.typingSent === state) return;
   view.typingSent = state;
   invoke("chat_typing", { account: c.account, jid: c.jid, typing: state }).catch(() => {});
 }
@@ -3047,6 +3050,7 @@ listen("chat-line", async ({ account, jid, line }) => {
   appendLine(c, line);
   if (line.incoming) {
     c.typing = null;
+    if (c.room && !line.system && !line.history) setTypist(key(c), line.resource, false);
     if (!line.system && !!c.no_reply !== !!line.no_reply) {
       c.no_reply = !!line.no_reply;
       if (c.no_reply) c.stranger = false;
@@ -3345,11 +3349,11 @@ Hejka.onTemplates(() => {
   renderRoom();
 });
 
-const started = Hejka.emoticons().then(load).then(() => { autoFocus(); takePrefill(); loadSending(); });
+const started = Hejka.emoticons().then(load).then(() => { autoFocus(); takePrefill(); takeGoto(); loadSending(); });
 // Telefon: strona wczytana zawczasu w ukrytej ramce (views.js, `prewarmChat`) – przy otwarciu widoku
 // rozmowy dociąga rozmowy z rdzenia (zdarzenia rozmów rdzeń wysyła tylko do otwartego widoku).
 // Otwierana rozmowa jest ostatnia (pokoje otwarte w tle są przed nią) – wybór z wczytania zawczasu nie obowiązuje.
-window.hejkaViewShown = () => started.then(() => { view.active = null; return load(); }).then(() => { autoFocus(); takePrefill(); });
+window.hejkaViewShown = () => started.then(() => { view.active = null; return load(); }).then(() => { autoFocus(); takePrefill(); takeGoto(); });
 
 // Pasek narzędzi w wąskim oknie: gdy przyciski z napisami (skórka z napisami) się nie mieszczą, zostają same
 // ikony – żaden przycisk nie jest ucięty (pełna nazwa w podpowiedzi).

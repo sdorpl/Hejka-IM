@@ -232,6 +232,13 @@ pub trait PluginHost: Send + Sync {
         let _ = (request, title);
         Err("pliki użytkownika niedostępne".into())
     }
+    /// Wybór pliku do wysłania (`open-file` z `transfer: true`, od 0.9.26): plik zostaje w programie,
+    /// wraca `open-file-reply` z numerem wysyłki (`transfer` ≥ [`FILE_OUT_BASE`], `name`, `size`).
+    /// `peer` – rozmowa albo konferencja, do której plik ma pójść (lista transferów).
+    fn pick_file(&self, request: u32, title: &str, peer: &str) -> Result<(), String> {
+        let _ = (request, title, peer);
+        Err("pliki użytkownika niedostępne".into())
+    }
     /// Prośba wtyczki o położenie użytkownika (API 3, `location-get`, od 0.9.25): program sprawdza sekcję
     /// `location` opisu i pyta o zgodę. Wynik wraca poleceniem [`Command::Plugin`] `location-reply`
     /// (`request` i `lat`, `lon` albo `error`; bez nich – odmowa).
@@ -525,6 +532,8 @@ struct Session {
     network_grant: Option<Instant>,
     /// Konferencje, w których sesja jest, i zaproszenia czekające na odpowiedź (identyfikatory).
     rooms: HashSet<String>,
+    /// Konferencje, w których sieć przyjmuje stan pisania (`room-joined` z `typing`, od 0.9.26).
+    typing_rooms: HashSet<String>,
     /// Pseudonimy w konferencjach (API 3 `nick`): pokój → (login → pseudonim); "" – własny.
     room_nicks: HashMap<String, HashMap<String, String>>,
     /// Lista pokoi sieci w widoku „Czaty” (`room-list`, API 3).
@@ -623,6 +632,7 @@ async fn run(
         typed_passwords: Vec::new(),
         network_grant: None,
         rooms: HashSet::new(),
+        typing_rooms: HashSet::new(),
         room_nicks: HashMap::new(),
         room_list: room_list::RoomList::default(),
         invites: HashSet::new(),
@@ -1063,6 +1073,20 @@ impl Session {
                 Some(ev) => ev,
                 None => return,
             },
+            // Głos w ankiecie (od 0.9.26) – sieć, która przysłała ankietę, zna to zdarzenie.
+            Command::PollVote {
+                to,
+                target,
+                answers,
+            } => {
+                let Some((key, to)) = self.send_target(&to).filter(|_| self.v3()) else {
+                    return;
+                };
+                self.event(
+                    "poll-vote",
+                    json!({ key: to, "id": target, "answers": answers }),
+                )
+            }
             // Po połączeniu – wiadomości z serwera sieci od ostatniej synchronizacji (`history`).
             Command::SyncArchive { after } => match self.history_sync(after) {
                 Some(ev) => ev,
@@ -1174,13 +1198,21 @@ impl Session {
                 )));
             }
             Command::SendChatState { to, state } => {
-                let Some(id) = self.local(&to) else { return };
+                // Konferencja (od 0.9.26) – tylko ta, której `room-joined` miało `typing: true`.
+                let room = self
+                    .room_local(&to)
+                    .filter(|r| self.rooms.contains(*r) && self.typing_rooms.contains(*r));
+                let (key, id) = match (room, self.local(&to)) {
+                    (Some(r), _) => ("room", r),
+                    (None, Some(id)) => ("to", id),
+                    _ => return,
+                };
                 let state = if state == ChatState::Composing {
                     "composing"
                 } else {
                     "paused"
                 };
-                self.event("chat-state", json!({ "to": id, "state": state }))
+                self.event("chat-state", json!({ key: id, "state": state }))
             }
             Command::Disconnect => {
                 let ev = self.event("disconnect", json!({}));
@@ -1887,14 +1919,18 @@ impl Session {
                 self.media_now(&peer, &marks);
             }
             "chat-state" => {
-                let id = str_id(args, "from")?;
+                let id = str_id(args, "from")?.to_owned();
                 let state = match args.get("state").and_then(Value::as_str) {
                     Some("composing") => ChatState::Composing,
                     Some("paused") => ChatState::Paused,
                     _ => return Err("zły „state”".into()),
                 };
+                // Od 0.9.26: uczestnik konferencji (`room`), w której sesja jest.
+                if args.get("room").is_some_and(|r| !r.is_null()) {
+                    return self.room_typing(args, &id, state == ChatState::Composing);
+                }
                 self.emit(Event::ChatState {
-                    from: self.jid(id),
+                    from: self.jid(&id),
                     resource: self.cfg.plugin.clone(),
                     state,
                 });
@@ -2227,15 +2263,27 @@ impl Session {
                 }
             }
             "message-error" => {
-                let to = str_id(args, "to")?;
                 let text = reason(args, "text");
-                // Na razie komunikat programu – okno rozmowy nie ma błędów przy pojedynczych wiadomościach.
+                // Od 0.9.26: z `id` – powód przy samej wiadomości w oknie rozmowy, także w konferencji.
+                let room = args.get("room").is_some_and(|r| !r.is_null());
+                if room || args.get("id").is_some_and(|i| !i.is_null()) {
+                    let (peer, id) = self.own_message(args)?;
+                    self.emit(Event::NotSent { peer, id, text });
+                    return Ok(());
+                }
+                let to = str_id(args, "to")?;
                 self.emit(Event::Error(if text.is_empty() {
                     format!("Wiadomość do {to} nie została wysłana")
                 } else {
                     format!("Wiadomość do {to} nie została wysłana: {text}")
                 }));
             }
+            // Od 0.9.26: własna wiadomość poszła zaszyfrowana (kłódka przy wierszu).
+            "message-encrypted" if self.v3() => {
+                let (peer, id) = self.own_message(args)?;
+                self.emit(Event::SentEncrypted { peer, id });
+            }
+            "poll-update" if self.v3() => self.poll_update(args)?,
             "attention" => {
                 let from = self.jid(str_id(args, "from")?);
                 self.emit(Event::Attention { from });

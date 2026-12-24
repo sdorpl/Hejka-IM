@@ -2351,6 +2351,11 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         Ok(())
     }
 
+    fn pick_file(&self, request: u32, title: &str, peer: &str) -> Result<(), String> {
+        crate::userfile::pick(&self.app, self.account, &self.name(), request, title, peer);
+        Ok(())
+    }
+
     fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
         crate::userfile::open(&self.app, self.account, &self.name(), request, title);
         Ok(())
@@ -2369,6 +2374,16 @@ impl hejka_wasm::PluginHost for ProtocolHost {
                 account,
                 jid: jid.clone(),
             },
+            Open::Message { jid, id, time } => {
+                let (app, plugin) = (self.app.clone(), self.id.clone());
+                let (jid, id, time) = (jid.clone(), id.clone(), *time);
+                tauri::async_runtime::spawn(async move {
+                    if let Err(e) = crate::net::chat_goto(app, account, jid, id, time).await {
+                        hejka_core::plugin_log::push(&plugin, &format!("okno: {e}"));
+                    }
+                });
+                return Ok(());
+            }
             Open::VCard(jid) => OpenTarget::VCard {
                 account,
                 jid: jid.clone(),

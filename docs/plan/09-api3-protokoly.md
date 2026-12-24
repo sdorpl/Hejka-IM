@@ -328,3 +328,21 @@ commit w programie, potem w `Hejka-GG`):
      - ✅ GG: „W pobliżu” w kryteriach losowania (`lat`, `lng` w zapytaniu), pociągnięcie karty losuje dalej.
      - ✅ Emulator Androida: gest, pytanie systemu, stała zgoda i nowe położenie po przeniesieniu.
      - ☐ Pomiar na prawdziwym urządzeniu (GeoClue, Windows, macOS, telefon) i losowanie w pobliżu na prawdziwym serwerze GG.
+   - ◐ **Braki Discorda w API (od 0.9.26, zlecenie 2026-12-24 z raportu braków; głos i wideo pominięte na życzenie
+     użytkownika)** – bez nowych nazw w `protocol.features`, wtyczka rozpoznaje po `host.version`:
+     - ✅ `message-error {id, to|room, text}` – powód pod niewysłaną wiadomością; `message-encrypted` i pole `encrypted`
+       (kłódka przy wierszu).
+     - ✅ Ankiety: pole `poll` w `message`, `room-message` i `history-page`, akcja `poll-update`, zdarzenie `poll-vote`.
+       Granica danych w `hejka-core/src/poll.rs` (pytanie 300 znaków, do 25 odpowiedzi po 100, liczniki do 9 999 999);
+       zła ankieta nie gubi wiadomości, trafia do dziennika wtyczki.
+     - ✅ `chat-state` z `room` + `from` + `nick` do programu; zdarzenie `chat-state {room, state}` tylko gdy
+       `room-joined` miało `typing: true`.
+     - ✅ `open` z `window: "message"` (`id` albo `room`, `message`, `time?`) – przejście do wiadomości.
+     - ✅ `open-file` z `transfer: true` → `open-file-reply {request, transfer, name, size}` (albo anulowano, albo `error`);
+       numer użyteczny w `http-request` jako `file`. Okno wyboru nadal tylko do 60 s po poleceniu użytkownika i raz na
+       polecenie – świadomie nie poluzowano (ochrona przed wtyczkami), więc dodatek Discord wybiera plik przed opisem
+       i przed poleceniem bota.
+     - ✅ Drzewo kanałów: rodzaj `forum` (klik = `room-join`; `room-left` bez `reason` = cicho).
+     - Testy: `hejka-wasm` `api3_` (74), `poll` i `channels` w `hejka-core`, `hejka-app` model (39), scenariusz okna
+       `siec-wtyczki` (ankieta widoczna, głos z okna dociera do wtyczki).
+     - ☐ Prawdziwe konto Discorda i telefon.

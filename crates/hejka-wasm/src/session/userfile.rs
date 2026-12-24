@@ -14,7 +14,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use hejka_core::{contact, media};
 use serde_json::{Value, json};
 
-use super::{MAX_NOTIFY_TITLE, MAX_REASON, Session, u32_arg};
+use super::{MAX_NOTIFY_TITLE, MAX_REASON, Session, str_id, u32_arg};
 
 /// Czas po poleceniu użytkownika, w którym wtyczka może poprosić o okno pliku.
 pub const GRANT: Duration = Duration::from_secs(60);
@@ -28,6 +28,8 @@ const MAX_NAME: usize = 128;
 pub(super) enum UserFile {
     Save(u32),
     Open(u32),
+    /// `open-file` z `transfer` – wybór pliku do wysłania.
+    Pick(u32),
 }
 
 impl Session {
@@ -72,8 +74,23 @@ impl Session {
                 .and_then(Value::as_str)
                 .map(|t| contact::clean_text(t, MAX_NOTIFY_TITLE))
                 .unwrap_or_default();
-            host.open_file(request, &title)?;
-            self.user_file = Some(UserFile::Open(request));
+            // Od 0.9.26: `transfer` – plik do wysłania zostaje w programie, wtyczka dostaje jego numer.
+            if args.get("transfer").and_then(Value::as_bool) == Some(true) {
+                if !self.files_on() {
+                    return Err(tr!("„transfer” tylko w sieci z funkcją „files”"));
+                }
+                let peer = match args.get("room") {
+                    None | Some(Value::Null) => self.jid(str_id(args, "to")?),
+                    Some(_) => self.room_jid(str_id(args, "room")?),
+                };
+                self.send_target(&peer)
+                    .ok_or_else(|| tr!("Nieprawidłowy adres odbiorcy pliku"))?;
+                host.pick_file(request, &title, &peer)?;
+                self.user_file = Some(UserFile::Pick(request));
+            } else {
+                host.open_file(request, &title)?;
+                self.user_file = Some(UserFile::Open(request));
+            }
         }
         self.file_grant = None;
         Ok(())
@@ -108,6 +125,20 @@ impl Session {
                     (Some(e), _) => json!({ "request": request, "error": e }),
                     (None, None) => json!({ "request": request }),
                     (None, Some(b64)) => self.opened(request, data, b64),
+                };
+                Some(self.event("open-file-reply", reply))
+            }
+            ("open-file-reply", UserFile::Pick(r)) if r == request => {
+                self.user_file = None;
+                let reply = match (error, u32_arg(data, "transfer")) {
+                    (Some(e), _) => json!({ "request": request, "error": e }),
+                    (None, None) => json!({ "request": request }),
+                    (None, Some(id)) => match self.picked(id, data) {
+                        Ok((name, size)) => {
+                            json!({ "request": request, "transfer": id, "name": name, "size": size })
+                        }
+                        Err(e) => json!({ "request": request, "error": e }),
+                    },
                 };
                 Some(self.event("open-file-reply", reply))
             }

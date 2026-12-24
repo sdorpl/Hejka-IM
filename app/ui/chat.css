@@ -94,6 +94,24 @@ body.chat-window { display: flex; flex-direction: column; }
   cursor: pointer;
 }
 .msg-quote.loading { opacity: 0.5; cursor: progress; }
+/* Sieci z wtyczek: powód niewysłanej wiadomości i karta ankiety. */
+.msg-failed { margin-top: 2px; color: var(--hk-error); font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
+.msg-poll { display: grid; gap: 4px; max-width: 420px; margin: 4px 0; padding: 8px; white-space: normal;
+  border: 1px solid var(--hk-card-border); border-radius: 6px; background: var(--hk-card); color: var(--hk-fg); }
+.poll-question { font-weight: bold; overflow-wrap: anywhere; }
+.poll-answer { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; padding: 5px 8px; font: inherit; text-align: left;
+  color: inherit; background: none; border: 1px solid var(--hk-line); border-radius: 4px; cursor: pointer; }
+.poll-answer:hover:enabled { background: var(--hk-hover); }
+.poll-answer:disabled { cursor: default; }
+.poll-answer.mine { border-color: var(--hk-accent); }
+.poll-answer.mine .poll-text::before { content: "✓ "; color: var(--hk-accent); }
+.poll-text { overflow-wrap: anywhere; }
+.poll-votes { color: var(--hk-muted); }
+.poll-answer progress { grid-column: 1 / -1; width: 100%; height: 4px; appearance: none; border: 0; border-radius: 2px;
+  overflow: hidden; background: var(--hk-line); }
+.poll-answer progress::-webkit-progress-bar { background: var(--hk-line); }
+.poll-answer progress::-webkit-progress-value { background: var(--hk-accent); }
+.poll-info { color: var(--hk-dim); font-size: 11px; }
 /* Wiadomość, do której przeszło kliknięcie cytatu – krótkie wyróżnienie. */
 .quoted { animation: hk-quoted 2s ease-out; }
 @media (prefers-reduced-motion: reduce) { .quoted { animation-timing-function: step-end; } }

@@ -69,7 +69,7 @@ function drawerRows() {
   for (const a of treeAccounts()) {
     const byId = new Map(trees[a].map((n) => [n.id, n]));
     for (const n of trees[a]) {
-      if (n.kind === "channel" || n.kind === "thread") nodes.set(rowKey(a, nodeRoom(a, n)), { n, space: spaceAbove(byId, n.id) });
+      if (["channel", "forum", "thread"].includes(n.kind)) nodes.set(rowKey(a, nodeRoom(a, n)), { n, space: spaceAbove(byId, n.id) });
     }
   }
   const nets = Object.keys(view.ownJids).map(accountNet);

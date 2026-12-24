@@ -23,6 +23,13 @@ pub enum Open {
     Url(String),
     /// Rozmowa z kontaktem sieci (adres `id@domena`), także spoza listy.
     Chat(String),
+    /// Wiadomość `id` w rozmowie albo konferencji (od 0.9.26): karta na wierzchu, przewinięta do niej;
+    /// `time` – czas wiadomości, gdy sieć go zna (okno wie wtedy, że trzeba wczytać starsze).
+    Message {
+        jid: String,
+        id: String,
+        time: Option<i64>,
+    },
     /// Wizytówka kontaktu.
     VCard(String),
     /// Okno „Dodaj kontakt” z wpisanym adresem – użytkownik zatwierdza sam.
@@ -49,13 +56,29 @@ impl Session {
                 ));
             }
             Open::Url(url.to_owned())
+        } else if args.get("window").and_then(Value::as_str) == Some("message") {
+            let jid = match args.get("room") {
+                None | Some(Value::Null) => self.jid(str_id(args, "id")?),
+                Some(_) => {
+                    let room = str_id(args, "room")?;
+                    if !(self.rooms_on() && self.rooms.contains(room)) {
+                        return Err(tr!("sesja nie jest w konferencji „{room}”", room = room));
+                    }
+                    self.room_jid(room)
+                }
+            };
+            Open::Message {
+                jid,
+                id: super::changes::message_id(args, "message")?,
+                time: super::sent_time(args)?,
+            }
         } else {
             let jid = self.jid(str_id(args, "id")?);
             match args.get("window").and_then(Value::as_str) {
                 Some("chat") => Open::Chat(jid),
                 Some("vcard") => Open::VCard(jid),
                 Some("add-contact") => Open::AddContact(jid),
-                _ => return Err(tr!("„window”: chat, vcard albo add-contact")),
+                _ => return Err(tr!("„window”: chat, message, vcard albo add-contact")),
             }
         };
         if !self.gesture.take().is_some_and(|t| t.elapsed() < GRANT) {

@@ -61,6 +61,7 @@ struct TestHost {
     saves: Mutex<Vec<(u32, String, String)>>,
     locations: Mutex<Vec<u32>>,
     opens: Mutex<Vec<(u32, String)>>,
+    picks: Mutex<Vec<(u32, String)>>,
     /// Strony i okna programu otwarte przez wtyczkę.
     shown: Mutex<Vec<Open>>,
     /// Pliki z odnośników `media`: od kogo, nazwa, treść.
@@ -179,6 +180,10 @@ impl PluginHost for TestHost {
     }
     fn location(&self, request: u32) -> Result<(), String> {
         self.locations.lock().unwrap().push(request);
+        Ok(())
+    }
+    fn pick_file(&self, request: u32, _title: &str, peer: &str) -> Result<(), String> {
+        self.picks.lock().unwrap().push((request, peer.into()));
         Ok(())
     }
     fn open_file(&self, request: u32, title: &str) -> Result<(), String> {
@@ -1172,7 +1177,11 @@ async fn api3_acks_and_attention() {
     );
     assert_eq!(
         next(&mut rx).await,
-        Event::Error("Wiadomość do bob nie została wysłana: brak kontaktu".into())
+        Event::NotSent {
+            peer: "bob@demo".into(),
+            id: "m-1".into(),
+            text: "brak kontaktu".into()
+        }
     );
     peer.act("attention", json!({ "from": "bob" }));
     assert_eq!(
@@ -5217,4 +5226,194 @@ async fn api3_history_media_is_lazy() {
     }
     assert_eq!(server.paths.lock().unwrap().len(), 12);
     assert!(server.most.load(std::sync::atomic::Ordering::SeqCst) <= media::MAX_FETCHES);
+}
+
+/// Od 0.9.26: błąd i szyfrowanie przy wierszu, pisanie w konferencji (własne – tylko po zgodzie sieci),
+/// ankieta z głosem, przejście do wiadomości, plik do wysłania wybrany przez użytkownika.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_conversation_additions() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = ["rooms", "files", "typing"].map(String::from).to_vec();
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let room = "k1@rooms.demo";
+
+    // Powód przy wiadomości: rozmowa i konferencja; bez `id` – komunikat programu jak dotąd.
+    peer.act(
+        "message-error",
+        json!({ "to": "bob", "id": "m1", "text": "Zablokowany" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::NotSent { .. })).await,
+        Event::NotSent {
+            peer: "bob@demo".into(),
+            id: "m1".into(),
+            text: "Zablokowany".into()
+        }
+    );
+    peer.act("message-error", json!({ "to": "bob", "id": null }));
+    assert!(matches!(
+        until(&mut rx, |e| matches!(e, Event::Error(_))).await,
+        Event::Error(e) if e.contains("bob")
+    ));
+    // Konferencja, w której sesji nie ma – odrzucona (bez zdarzenia).
+    peer.act("message-error", json!({ "room": "k1", "id": "r1" }));
+
+    let typing = |state| Command::SendChatState {
+        to: room.into(),
+        state,
+    };
+    // Bez `typing` w `room-joined` własne pisanie nie idzie do wtyczki.
+    peer.act("room-joined", json!({ "room": "k1" }));
+    until(&mut rx, |e| {
+        matches!(e, Event::RoomJoined { .. } | Event::NotSent { .. })
+    })
+    .await;
+    handle.send(typing(ChatState::Paused));
+    peer.act("room-joined", json!({ "room": "k1", "typing": true }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::RoomSendTyping { .. })).await,
+        Event::RoomSendTyping {
+            room: room.into(),
+            on: true
+        }
+    );
+    handle.send(typing(ChatState::Composing));
+    assert_eq!(
+        peer.event("chat-state").await,
+        json!({ "room": "k1", "state": "composing" })
+    );
+    peer.act(
+        "chat-state",
+        json!({ "room": "k1", "from": "ja", "state": "composing" }),
+    );
+    peer.act(
+        "chat-state",
+        json!({ "room": "k1", "from": "bob", "nick": "Robert", "state": "composing" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::RoomTyping { .. })).await,
+        Event::RoomTyping {
+            room: room.into(),
+            nick: "Robert".into(),
+            typing: true
+        }
+    );
+    peer.act("message-encrypted", json!({ "room": "k1", "id": "r1" }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::SentEncrypted { .. })).await,
+        Event::SentEncrypted {
+            peer: room.into(),
+            id: "r1".into()
+        }
+    );
+
+    // Ankieta: zła – zostaje sama wiadomość; głos wraca do wtyczki.
+    let poll =
+        json!({ "question": "Kiedy?", "answers": [{ "id": 1, "text": "Dziś", "votes": 2 }] });
+    for (id, p) in [("p0", json!({ "question": "?" })), ("p1", poll.clone())] {
+        peer.act(
+            "room-message",
+            json!({ "room": "k1", "from": "bob", "id": id, "body": "Ankieta", "poll": p, "encrypted": true }),
+        );
+        let Event::RoomMessage { extra, body, .. } =
+            until(&mut rx, |e| matches!(e, Event::RoomMessage { .. })).await
+        else {
+            unreachable!()
+        };
+        assert_eq!(body, "Ankieta");
+        assert!(extra.encrypted);
+        assert_eq!(extra.poll.is_some(), id == "p1");
+    }
+    handle.send(Command::PollVote {
+        to: room.into(),
+        target: "p1".into(),
+        answers: vec![1],
+    });
+    assert_eq!(
+        peer.event("poll-vote").await,
+        json!({ "room": "k1", "id": "p1", "answers": [1] })
+    );
+    peer.act(
+        "poll-update",
+        json!({ "room": "k1", "id": "p1", "poll": 5 }),
+    );
+    peer.act(
+        "poll-update",
+        json!({ "room": "k1", "id": "p1", "poll": poll }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::PollChanged { .. })).await;
+    assert!(
+        matches!(&ev, Event::PollChanged { peer, incoming: true, id, poll }
+            if peer == room && id == "p1" && poll.answers[0].votes == 2),
+        "{ev:?}"
+    );
+
+    // Przejście do wiadomości – po poleceniu; zły identyfikator i obca konferencja nie zużywają zgody.
+    let command = || Command::Plugin {
+        name: "command".into(),
+        data: json!({ "command": "x" }),
+    };
+    handle.send(command());
+    peer.event("command").await;
+    for bad in [
+        json!({ "window": "message", "room": "k9", "message": "p1" }),
+        json!({ "window": "message", "room": "k1", "message": "" }),
+        json!({ "window": "message", "room": "k1" }),
+    ] {
+        peer.act("open", bad);
+    }
+    peer.act(
+        "open",
+        json!({ "window": "message", "room": "k1", "message": "p1", "time": 1_700_000_000 }),
+    );
+    // Plik do wysłania: zostaje w programie, wtyczka dostaje numer transferu.
+    let pick = |request| json!({ "request": request, "transfer": true, "room": "k1", "title": "Załącznik" });
+    peer.act("open-file", pick(1));
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    assert_eq!(
+        *host.shown.lock().unwrap(),
+        vec![Open::Message {
+            jid: room.into(),
+            id: "p1".into(),
+            time: Some(1_700_000_000)
+        }]
+    );
+    assert_eq!(*host.picks.lock().unwrap(), vec![(1, room.to_owned())]);
+    let answer = |data| Command::Plugin {
+        name: "open-file-reply".into(),
+        data,
+    };
+    let transfer = crate::session::FILE_OUT_BASE + 5;
+    handle.send(answer(
+        json!({ "request": 1, "transfer": transfer, "name": "a.zip", "size": 10 }),
+    ));
+    assert_eq!(
+        peer.event("open-file-reply").await,
+        json!({ "request": 1, "transfer": transfer, "name": "a.zip", "size": 10 })
+    );
+    // Porcje jak w `file-send`.
+    peer.act("file-next", json!({ "transfer": transfer, "max": 4 }));
+    assert_eq!(peer.event("file-read").await["transfer"], transfer);
+    // Rezygnacja i zły rozmiar (program kończy transfer).
+    handle.send(command());
+    peer.event("command").await;
+    peer.act("open-file", pick(2));
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    handle.send(answer(
+        json!({ "request": 2, "transfer": transfer + 1, "name": "b", "size": 0 }),
+    ));
+    assert!(peer.event("open-file-reply").await["error"].is_string());
+    assert!(
+        host.ends
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(t, r)| *t == transfer + 1 && r.is_err())
+    );
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
 }
