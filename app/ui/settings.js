@@ -7,7 +7,7 @@ const { html, render, nothing, repeat, live, classMap } = Lit;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 
 const view = { settings: null, draft: null, accounts: [], picked: -1 };
-const PAGES = ["dashboard", "general", "chat", "media", "auto", "notify", "hotkeys", "skins", "emots", "sounds", "accounts", "proxy", "security", "addons", "links"];
+const PAGES = ["dashboard", "general", "chat", "media", "auto", "notify", "hotkeys", "language", "skins", "emots", "sounds", "accounts", "proxy", "security", "addons", "links"];
 
 function getPath(obj, path) {
   return path.split(".").reduce((o, k) => (o ? o[k] : undefined), obj);
@@ -35,8 +35,7 @@ async function load() {
     view.settings = await invoke("settings_get");
     view.draft = structuredClone(view.settings);
     const languages = await invoke("languages");
-    render(languages.map((l) => html`<option value=${l.code}>${l.name}</option>`), $("#language select"));
-    $("#language").hidden = languages.length < 2;
+    render(languages.map((l) => html`<option value=${l.code}>${l.name}</option>`), $("#page-language select"));
   } catch (e) {
     notice(e);
   }

@@ -66,7 +66,7 @@ pub struct LanguageItem {
     name: &'static str,
 }
 
-/// Języki do wyboru (Ustawienia → Ogólne); przy jednym okno chowa wybór.
+/// Języki do wyboru (Ustawienia → Język).
 #[tauri::command]
 pub fn languages() -> Vec<LanguageItem> {
     LANGUAGES

@@ -767,9 +767,10 @@ wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
   plików), `avatar` (Awatar), `system-look` (Wygląd systemowy), `room-add` (Utwórz (nowy pokój)), `room-list` (Lista
   (pokoi)), `sort` (Sortowanie), `group-add` (Dodaj grupę), `collapse` (Zwiń i rozwiń grupy), `import-export` (Import
   i eksport), `mark-read` (Oznacz jako przeczytane), `reopen` (Przywróć zamknięte), `timer` (Ustawienia: automatyka),
-  `notify` (Powiadomienia), `keyboard` (Skróty klawiaturowe), `link` (Powiązania, odnośniki), `account` (Konto),
-  `proxy` (Proxy, sieć), `skin` (Skórki), `sound` (Dźwięki), `settings-basic` (Ustawienia: podstawowe (32 px)),
-  `settings-accounts` (Ustawienia: obsługa kont (32 px)), `settings-look` (Ustawienia: wygląd (32 px)).
+  `language` (Ustawienia: język), `notify` (Powiadomienia), `keyboard` (Skróty klawiaturowe), `link` (Powiązania,
+  odnośniki), `account` (Konto), `proxy` (Proxy, sieć), `skin` (Skórki), `sound` (Dźwięki), `settings-basic`
+  (Ustawienia: podstawowe (32 px)), `settings-accounts` (Ustawienia: obsługa kont (32 px)), `settings-look`
+  (Ustawienia: wygląd (32 px)).
 <!-- kontrakt:koniec -->
 
 ## Zestaw emotikon (`"kind": "emoticons"`)

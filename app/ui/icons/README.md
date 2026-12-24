@@ -88,6 +88,7 @@ więc biorą barwę ze skórki; warstwa tła Duotone (krycie 20%) daje jaśniejs
 | `mark-read` | `checks` | Oznacz jako przeczytane |
 | `reopen` | `arrow-counter-clockwise` | Przywróć zamknięte |
 | `timer` | `timer` | Ustawienia: automatyka |
+| `language` | `translate` | Ustawienia: język |
 | `notify` | `bell` | Powiadomienia |
 | `keyboard` | `keyboard` | Skróty klawiaturowe |
 | `link` | `link` | Powiązania, odnośniki |

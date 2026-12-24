@@ -228,7 +228,7 @@ function setupPeer() {
     if (s === "connected") {
       connected();
     } else if (s === "failed") {
-      pairsText(pc).then((pairs) => finish(`${tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.")} ${diagText()}${pairs}`, true));
+      pairsText(pc).then((pairs) => finish(`${tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana.")} ${diagText()}${pairs}`, true, true));
     } else if (s === "disconnected") {
       status(tr("Połączenie przerwane – próba wznowienia…"));
     }
@@ -319,7 +319,7 @@ async function handle(ev) {
       default:
     }
   } catch (e) {
-    finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ({error})", { error: e.message || e }), true);
+    finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ({error})", { error: e.message || e }), true, true);
   }
 }
 
@@ -352,13 +352,13 @@ async function handleNative(ev) {
       if (ev.state === "connected") {
         connected();
       } else if (ev.state === "failed") {
-        finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana."), true);
+        finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana."), true, true);
       } else if (ev.state === "disconnected") {
         status(tr("Połączenie przerwane – próba wznowienia…"));
       }
       break;
     case "native-error":
-      finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ({error})", { error: ev.error }), true);
+      finish(tr("Błąd połączenia. Rozmowa głosowa nie mogła zostać nawiązana. ({error})", { error: ev.error }), true, true);
       break;
     case "ended":
       finish(ev.reason, false);
@@ -387,14 +387,15 @@ async function start() {
   for (const ev of view.queue.splice(0)) await handle(ev);
 }
 
-/** Koniec rozmowy: powód w oknie (wzór: „Zakończono.”), WebRTC i urządzenia zwolnione; zostaje „Zamknij”. */
-function finish(reason, hangup) {
+/** Koniec rozmowy: powód w oknie (wzór: „Zakończono.”), WebRTC i urządzenia zwolnione; zostaje „Zamknij”.
+ *  `failed` – połączenia nie udało się zestawić. */
+function finish(reason, hangup, failed) {
   if (view.ended) return;
   view.ended = true;
   // Nieudane zestawienie (nie odrzucenie ani rozłączenie) – propozycja zapasowego TURN, gdy jest w ustawieniach.
   // Także gdy rozmówca rozłączył w trakcie łączenia (jego strona pierwsza uznała połączenie za nieudane).
   view.retry = Boolean(view.fallback && view.call && !view.started && !view.userEnded
-    && ((hangup && /^Błąd połączenia/.test(reason || "")) || view.connecting));
+    && (failed || view.connecting));
   if (hangup && view.call) invoke("call_hangup", { id: view.call.id }).catch(() => {});
   if (view.retry) scheduleRetry();
   if (view.pc) view.pc.close();

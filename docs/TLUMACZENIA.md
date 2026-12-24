@@ -59,8 +59,8 @@ Tłumaczenie musi mieć te same pola `{…}` co polski tekst.
 3. Dopisać język do `LANGUAGES` (`crates/hejka-core/src/i18n.rs`) i katalog do `CATALOGS` (`app/src/i18n.rs`).
    Test pilnuje, żeby oba miejsca się zgadzały.
 
-Wybór „Język” w ustawieniach (strona „Ogólne”) pokazuje się sam, gdy języków jest więcej niż jeden. Nowy język
-działa od następnego uruchomienia. Ustawienie z nieznanym językiem wraca do polskiego.
+Język wybiera się na stronie „Język” w ustawieniach (lista z `LANGUAGES`). Nowy język działa
+od następnego uruchomienia. Ustawienie z nieznanym językiem wraca do polskiego.
 
 ## Sprawdzanie
 

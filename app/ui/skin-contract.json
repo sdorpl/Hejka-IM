@@ -1287,6 +1287,10 @@
       "kind": "action",
       "description": "Ustawienia: automatyka"
     },
+    "language": {
+      "kind": "action",
+      "description": "Ustawienia: język"
+    },
     "notify": {
       "kind": "action",
       "description": "Powiadomienia"

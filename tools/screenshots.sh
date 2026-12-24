@@ -578,16 +578,16 @@ wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 115 278                    # „Skórki”
+click 465 182                    # „Skórki”
 shot 29-ustawienia-skorki
 click 40 422                     # „Wszystkie ustawienia” (pulpit)
-click 115 302                    # „Emotikony”
+click 465 206                    # „Emotikony”
 shot 30-ustawienia-emotikony
 click 40 422
-click 115 326                    # „Dźwięki”
+click 465 230                    # „Dźwięki”
 shot 31-ustawienia-dzwieki
 click 40 422
-click 115 350                    # „Dodatki – instalacja i usuwanie”
+click 465 254                    # „Dodatki – instalacja i usuwanie”
 shot 31b-ustawienia-dodatki
 $X key Escape
 sleep 1
@@ -1217,6 +1217,9 @@ sleep 0.5
 click 172 384                    # „Przetestuj…” – podgląd (obraz próbny), mikrofon się zatrzymuje
 sleep 2
 shot 47e-ustawienia-podglad-kamery
+click 40 422
+click 100 226                    # „Język”
+shot 47f-ustawienia-jezyk
 $X key Escape
 sleep 1
 
@@ -3032,7 +3035,7 @@ shot 81-systemowy-jasny
 click 30 12
 click 60 65                      # „Ustawienia” – okno otwarte już w wyglądzie systemowym
 wait_window "Ustawienia"
-click 115 278                    # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
+click 465 182                    # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
 shot 82-systemowy-ustawienia-skorki
 $X key Escape
 sleep 1
@@ -3057,7 +3060,7 @@ wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 111 284                    # pulpit → „Skórki” – włączona „Nocny granat” nie ma zrzutów
+click 465 188                    # pulpit → „Skórki” – włączona „Nocny granat” nie ma zrzutów
 sleep 1
 shot 88a-skorki-bez-podgladu
 click 200 115                    # „Standardowy” (tylko szkic – Esc niżej nie zapisuje) – zrzut listy
@@ -3154,7 +3157,7 @@ wait_window "Hejka IM"
 click 30 14                      # „Program” (pasek skórki „Linie”)
 click 60 65                      # „Ustawienia”
 wait_window "Ustawienia"
-click 115 278                    # „Skórki”
+click 465 182                    # „Skórki”
 sleep 1
 click 711 57                     # „Dostosuj…”
 wait_window "Dostosuj wygląd"
@@ -3347,12 +3350,12 @@ echo "Telefon: okno ustawień – pulpit i strona „Skórki” (układ w jednej
 click 60 144                     # „Ustawienia”
 wait_window "Ustawienia"
 shot t02a-telefon-ustawienia
-click 120 501                    # „Bezpieczeństwo” (pozycje pulpitu ≥ 44 px)
+click 120 547                    # „Bezpieczeństwo” (pozycje pulpitu ≥ 44 px)
 sleep 1
 shot t02c-telefon-ustawienia-bezpieczenstwo
 click 30 651                     # „Wstecz” (sama ikona) – pulpit
 sleep 1
-click 120 601                    # „Skórki”
+click 120 647                    # „Skórki”
 sleep 1
 shot t02b-telefon-ustawienia-skorki
 $X key Escape                    # zamyka ustawienia bez zmian
@@ -3559,7 +3562,7 @@ wait_window "Hejka IM"
 echo "Telefon (nowy): Ustawienia → Proxy – pola ≥ 44 px na resztę wiersza"
 prog_item 258
 wait_window "Ustawienia"
-click 100 423                    # „Proxy”
+click 100 479                    # „Proxy”
 sleep 1
 shot w14-ustawienia-proxy
 $X key Escape                    # pulpit
@@ -3710,7 +3713,7 @@ shot v20-dodatki
 click 150 "${LOOKS_Y:-232}"      # „Skórki, emotikony i dźwięki” – Ustawienia
 wait_window "Ustawienia"
 sleep 1
-click 120 535                    # „Skórki”
+click 120 591                    # „Skórki”
 sleep 1.5
 shot v21-ustawienia-skorki
 # Bez menedżera okien (Xvfb) otwarte już okno nie wychodzi na wierzch – Ustawienia przy zamkniętych Dodatkach.
@@ -3722,7 +3725,7 @@ $X key Escape
 wait_window "Hejka IM"
 r2_prog_item 258                 # „Ustawienia”
 wait_window "Ustawienia"
-click 120 535                    # „Skórki”
+click 120 591                    # „Skórki”
 sleep 1.5
 wheel 180 640 20                 # koniec strony – przyciski instalacji i usuwania
 sleep 0.5
@@ -3916,10 +3919,15 @@ sleep 1.5
 $X key Escape                    # Wstecz – pulpit
 sleep 1
 shot x03-ustawienia-wstecz
+click 120 368                    # „Język”
+sleep 1
+shot x03a-ustawienia-jezyk
+$X key Escape
+sleep 1
 locate "Ustawienia" || fail "Wstecz ze strony zamknęło Ustawienia"
 echo "Telefon: Skórki – wybór z listy zapisuje się bez OK/Zastosuj"
 skin_now() { python3 -I -c 'import json,sys; s=json.load(open(sys.argv[1])); print(s.get("skin",""), s.get("appearance",{}).get("system",False))' "$HEJKA_DATA_DIR/settings.json"; }
-click 120 535                    # „Skórki”
+click 120 591                    # „Skórki”
 sleep 1.5
 shot x04-ustawienia-skorki
 $X move $((WX + 150)) $((WY + 200))   # fokus idzie za kursorem (Xvfb bez menedżera okien)

@@ -612,7 +612,7 @@
     });
   }
   $("#server-add").addEventListener("click", () => {
-    editor.servers.push({ name: "Serwer rozmów", host: "", account: "" });
+    editor.servers.push({ name: tr("Serwer rozmów"), host: "", account: "" });
     pickServer(editor.servers.length - 1);
     $("#server-host").focus();
   });

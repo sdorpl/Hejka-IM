@@ -265,6 +265,10 @@ const BUILTIN: &[(&str, &str)] = &[
     ),
     ("reopen", include_str!("../../../app/ui/icons/reopen.svg")),
     ("timer", include_str!("../../../app/ui/icons/timer.svg")),
+    (
+        "language",
+        include_str!("../../../app/ui/icons/language.svg"),
+    ),
     ("notify", include_str!("../../../app/ui/icons/notify.svg")),
     (
         "keyboard",

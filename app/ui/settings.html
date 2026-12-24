@@ -29,6 +29,7 @@
         <button type="button" class="link" data-page="hotkeys" data-icon="keyboard">Skróty klawiaturowe</button>
         <button type="button" class="link" data-page="links" data-icon="link">Powiązania</button>
         <button type="button" class="link" data-page="media" data-icon="call-video">Kamera i mikrofon</button>
+        <button type="button" class="link" data-page="language" data-icon="language">Język</button>
       </div>
       <div class="category">
         <h2 data-icon="settings-accounts">Obsługa kont</h2>
@@ -47,12 +48,6 @@
 
     <section id="page-general" class="page" hidden>
       <h1 data-icon="settings">Ogólne</h1>
-      <!-- Widoczne, gdy program ma więcej niż jeden język (settings.js). -->
-      <fieldset id="language" hidden>
-        <legend>Język</legend>
-        <label>Język programu <select data-setting="language"></select></label>
-        <p class="help">Zmiana działa po ponownym uruchomieniu programu.</p>
-      </fieldset>
       <fieldset>
         <legend>Lista kontaktów</legend>
         <label class="check"><input type="checkbox" data-setting="show_descriptions"> Pokazuj opisy kontaktów</label>
@@ -321,6 +316,15 @@
         <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
         <button type="button" class="button" data-page="addons">Dodatki…</button>
       </div>
+    </section>
+
+    <section id="page-language" class="page" hidden>
+      <h1 data-icon="language">Język</h1>
+      <fieldset>
+        <legend>Język programu</legend>
+        <label>Język <select data-setting="language"></select></label>
+        <p class="help">Zmiana działa po ponownym uruchomieniu programu.</p>
+      </fieldset>
     </section>
 
     <section id="page-media" class="page" hidden>
