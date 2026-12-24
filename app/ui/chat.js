@@ -189,7 +189,8 @@ function lineNode(c, line, prev, link, group) {
     },
     cls: `msg ${dir}${line.kind ? ` kind-${line.kind}` : ""}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
       + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`
-      + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}${typeof line.failed === "string" ? " failed" : ""}`,
+      + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}${typeof line.failed === "string" ? " failed" : ""}`
+      + `${!line.retracted && !line.reply && HejkaStickers.only(line.body) ? " sticker-only" : ""}`,
   });
   return el;
 }
@@ -287,7 +288,7 @@ function lastOwn(c) {
 
 const ownLive = (line) => !line.incoming && !line.system && !line.history && !line.retracted;
 /** Poprawić można tylko ostatnią własną wiadomość (XEP-0308; tak samo sprawdza `chat_correct`). */
-const canCorrect = (c, line) => chatOpt("corrections", c) && ownLive(line) && lastOwn(c) === line;
+const canCorrect = (c, line) => chatOpt("corrections", c) && ownLive(line) && !HejkaStickers.has(line.body) && lastOwn(c) === line;
 const canRetract = (c, line) => chatOpt("retraction", c) && ownLive(line);
 
 /** Wycofanie własnej wiadomości; `sure` – bez pytania. */
@@ -332,6 +333,14 @@ function lineMenu(c, line, ev) {
     if (items.length) items.push(null);
     items.push({ label: tr("Kopiuj treść"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
       action: () => navigator.clipboard.writeText(Hejka.emojiText(bodyWithLinks(line))).catch(() => {}) });
+  }
+  if (!line.retracted) {
+    const stickers = HejkaStickers.split(line.body).filter((p) => typeof p !== "string");
+    // Kilka naklejek w jednej wiadomości: pozycja dotyczy pierwszej.
+    if (stickers.length) {
+      const item = HejkaStickers.favoriteItem(c.account, stickers[0].id, notice);
+      if (item) items.push(item);
+    }
   }
   // API 3: polecenia wtyczek dla zaznaczonego tekstu wiadomości (bez zaznaczenia – cała treść).
   if (!line.retracted) {
@@ -1250,6 +1259,11 @@ function textNodes(c, text, line) {
 /** Treść wiadomości z emotikonami; w rozmowach sieci z obrazkami – znaczniki zamienione na obrazki
  *  (obrazki w drodze – kropla; `line` – wiersz, do sprawdzenia, czy nie za stary). */
 function bodyNodes(c, body, link, line) {
+  // Naklejki stoją w osobnych wierszach treści; reszta – jak zwykle.
+  const parts = HejkaStickers.split(body);
+  if (parts.some((p) => typeof p !== "string")) {
+    return parts.flatMap((p) => (typeof p === "string" ? bodyNodes(c, p, link, line) : [HejkaStickers.node(c.account, p)]));
+  }
   // Znacznik nadaje tylko rdzeń (plik w pamięci programu) – bez czekania na listę sieci z wtyczek: wiersz
   // wyrysowany przed jej wczytaniem (start, wtyczka uruchamiana od nowa) zostawał tekstem znacznika.
   const media = body ? MEDIA_MARK.exec(body.trim()) : null;
@@ -2991,6 +3005,7 @@ document.addEventListener("keydown", (ev) => {
 // znak na telefonie, kod na komputerze jak wzór).
 
 let pickerSet = 0;
+let pickerTab = "emots"; // ostatnio otwarta zakładka: „emots”, „stickers” albo „gifs”
 async function toggleEmoticonPicker() {
   const old = $("#emots");
   if (old) return old.remove();
@@ -3000,7 +3015,9 @@ async function toggleEmoticonPicker() {
   const c = current();
   const netSets = () => (c && netDomain(c) ? HejkaEmoji.setsOf(c.account, spaceOf[c.account]).filter((s) => s.items.length) : []);
   const count = () => e.sets.length + netSets().length;
-  if (!count()) return notice(tr("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony)."));
+  const stickers = () => (c ? HejkaStickers.setsOf(c.account, spaceOf[c.account]) : []);
+  const gifs = () => Boolean(c && HejkaGifs.of(c.account));
+  if (!count() && !stickers().length && !gifs()) return notice(tr("Nie ma włączonych zestawów emotikon (Ustawienia → Emotikony)."));
   const asChar = e.insert === "char" || (e.insert !== "code" && document.documentElement.classList.contains("mobile"));
   const layer = node(html`<div id="emots" role="dialog" aria-label=${tr("Wybierz emotkę")} @click=${(ev) => ev.stopPropagation()}></div>`);
   const ownGrid = (set) => set.items.map((item) => html`<button type="button"
@@ -3008,18 +3025,48 @@ async function toggleEmoticonPicker() {
       emoticonNode(item.codes[0], item)}</button>`);
   const netGrid = (set) => set.items.map((item) => html`<button type="button" class="emots-net"
       title=${`:${item.name}:`} @click=${() => insertCode(`:${item.name}:`)}>${HejkaEmoji.node(c.account, item, true)}</button>`);
+  const stickerPanel = c && HejkaStickers.panel(c.account, spaceOf[c.account], {
+    pick: (id) => sendSticker(c, id),
+    menu: (id, ev) => {
+      const item = HejkaStickers.favoriteItem(c.account, id, notice);
+      if (item) popup([item], ev.clientX, ev.clientY);
+    },
+    redraw: () => fill(),
+  });
+  const gifPanel = c && HejkaGifs.panel(c.account, {
+    pick: (gif) => sendPicked(c, (reply) => invoke("chat_send", { account: c.account, jid: c.jid, body: gif.url, reply })),
+    menu: (item, ev) => popup([item], ev.clientX, ev.clientY),
+    redraw: () => { if (layer.isConnected && pickerTab === "gifs") fill(); },
+    alive: () => layer.isConnected,
+    notice,
+  });
+  const mode = ([name, text]) => html`<button type="button" class=${pickerTab === name ? "active" : nothing}
+    aria-pressed=${String(pickerTab === name)} @click=${() => { pickerTab = name; fill(); }}>${text}</button>`;
   const fill = () => {
+    const tabs = [count() && ["emots", tr("Emotki")], stickers().length && ["stickers", tr("Naklejki")], gifs() && ["gifs", tr("GIF-y")]].filter(Boolean);
+    if (!tabs.length) return layer.remove();
+    if (!tabs.some(([name]) => name === pickerTab)) pickerTab = tabs[0][0];
+    // Stała wysokość przy kilku zakładkach – inaczej przyciski uciekałyby spod wskaźnika.
+    layer.classList.toggle("with-stickers", tabs.length > 1 || pickerTab !== "emots");
+    const modes = tabs.length > 1 ? html`<div class="emots-tabs emots-modes">${tabs.map(mode)}</div>` : nothing;
+    if (pickerTab !== "emots") {
+      return draw(html`${modes}${Lit.keyed(pickerTab, pickerTab === "gifs" ? gifPanel() : stickerPanel())}`, layer);
+    }
     const net = netSets();
     pickerSet = Math.min(pickerSet, count() - 1);
     const own = e.sets[pickerSet];
     const set = own || net[pickerSet - e.sets.length];
-    draw(html`<div class="emots-tabs"><span>${tr("Zestawy:")}</span>${[...e.sets, ...net].map((s, i) => html`<button type="button"
+    draw(html`${modes}<div class="emots-tabs"><span>${tr("Zestawy:")}</span>${[...e.sets, ...net].map((s, i) => html`<button type="button"
       class=${i === pickerSet ? "active" : nothing} @click=${() => { pickerSet = i; fill(); }}>${s.name || tr("Emoji sieci")}</button>`)}</div>
     ${Lit.keyed(own ? pickerSet : `net ${set.set}`, html`<div class="emots-grid">${own ? ownGrid(own) : netGrid(set)}</div>`)}`, layer);
   };
   // Zestawy sieci wczytały się (albo zmieniły) przy otwartej warstwie.
   const refill = () => (layer.isConnected ? fill() : document.removeEventListener("hejka-emoji", refill));
   document.addEventListener("hejka-emoji", refill);
+  const restick = () => (layer.isConnected ? fill() : document.removeEventListener("hejka-stickers", restick));
+  document.addEventListener("hejka-stickers", restick);
+  const regif = () => (layer.isConnected ? fill() : document.removeEventListener("hejka-gifs", regif));
+  document.addEventListener("hejka-gifs", regif);
   fill();
   const r = $("#input").getBoundingClientRect();
   layer.style.left = "0px";
@@ -3028,6 +3075,30 @@ async function toggleEmoticonPicker() {
   const modern = document.documentElement.classList.contains("touch-modern");
   layer.style.bottom = `${innerHeight - (modern ? r.top : r.bottom)}px`;
   document.body.append(layer);
+}
+
+const sendSticker = (c, id) => sendPicked(c, async (reply) => {
+  const line = await invoke("sticker_send", { account: c.account, jid: c.jid, id, reply });
+  HejkaStickers.record(c.account, id);
+  return line;
+});
+/** Wysyła naklejkę albo GIF z okna wyboru – od razu, także jako odpowiedź; tekst w polu pisania zostaje.
+ *  `send(odpowiedź)` – wysłanie, daje wiersz rozmowy. */
+async function sendPicked(c, send) {
+  if (view.sending) return;
+  const compose = view.compose;
+  if (compose && compose.mode === "edit") return notice(tr("Najpierw dokończ albo anuluj poprawianie wiadomości."));
+  view.sending = true;
+  $("#emots")?.remove();
+  try {
+    const line = await send(compose ? compose.line : null);
+    if (compose && view.compose === compose) cancelCompose();
+    if (line) appendLine(c, line);
+  } catch (e) {
+    notice(e);
+  } finally {
+    view.sending = false;
+  }
 }
 
 function insertCode(code) {

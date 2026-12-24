@@ -15,6 +15,7 @@ mod devices;
 mod emoji;
 mod files;
 mod filetype;
+mod gifs;
 mod i18n;
 mod impexp;
 #[cfg(target_os = "linux")]
@@ -43,6 +44,7 @@ mod share;
 mod skin_icons;
 mod splash;
 pub mod state;
+mod stickers;
 #[cfg(desktop)]
 mod sysnotify;
 mod tray;
@@ -169,6 +171,8 @@ pub fn run() {
             app.manage(impexp::Tasks::default());
             app.manage(files::Files::default());
             app.manage(emoji::Emoji::default());
+            app.manage(stickers::Stickers::default());
+            app.manage(gifs::Gifs::default());
             files::clean_temp(app.handle());
 
             // Okno główne z konfiguracji (`create: false`) – tworzone tutaj, żeby w teście okna mogło
@@ -505,6 +509,14 @@ pub fn run() {
             files::chat_image,
             emoji::emoji_sets,
             emoji::emoji_image,
+            stickers::sticker_sets,
+            stickers::sticker_file,
+            stickers::sticker_send,
+            stickers::sticker_favorite,
+            gifs::gif_support,
+            gifs::gif_search,
+            gifs::gif_file,
+            gifs::gif_favorite,
             files::chat_media,
             files::chat_media_load,
             files::chat_file_save,

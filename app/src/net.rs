@@ -352,6 +352,22 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     crate::emoji::on_event(&app, account.0, &ev);
                     continue;
                 }
+                hejka_xmpp::Event::StickerSet { .. } | hejka_xmpp::Event::StickerFile { .. } => {
+                    crate::stickers::on_event(&app, account.0, &ev);
+                    continue;
+                }
+                hejka_xmpp::Event::GifSupport { .. }
+                | hejka_xmpp::Event::GifResults { .. }
+                | hejka_xmpp::Event::GifFile { .. } => {
+                    crate::gifs::on_event(&app, account.0, &ev);
+                    continue;
+                }
+                hejka_xmpp::Event::MediaFilled {
+                    peer,
+                    incoming,
+                    id,
+                    mark,
+                } => archive_amend(&app, account, peer, *incoming, id, Amend::Media(mark)),
                 hejka_xmpp::Event::Corrected {
                     peer,
                     incoming,
@@ -686,6 +702,7 @@ enum OwnedAmend {
     Retract,
     Remove(Option<String>),
     Fill(Vec<(String, Option<String>)>),
+    Media(String),
 }
 
 /// Poprawka albo wycofanie wiadomości w archiwum (gdy włączone).
@@ -707,6 +724,7 @@ fn archive_amend(
         Amend::Retract => OwnedAmend::Retract,
         Amend::Remove(reason) => OwnedAmend::Remove(reason.map(str::to_owned)),
         Amend::Fill(images) => OwnedAmend::Fill(images.to_vec()),
+        Amend::Media(mark) => OwnedAmend::Media(mark.to_owned()),
     };
     archive_write(app, move |app, _, ar| {
         let change = match &change {
@@ -714,6 +732,7 @@ fn archive_amend(
             OwnedAmend::Retract => Amend::Retract,
             OwnedAmend::Remove(reason) => Amend::Remove(reason.as_deref()),
             OwnedAmend::Fill(images) => Amend::Fill(images),
+            OwnedAmend::Media(mark) => Amend::Media(mark),
         };
         if let Err(e) = ar.amend(account, &peer, incoming, &mid, change) {
             archive_error(
@@ -2936,7 +2955,7 @@ pub async fn chat_send(
             incoming: t.incoming,
             who: String::new(),
             given: String::new(),
-            text: hejka_core::format::hidden(&t.body, &t.styles)
+            text: hejka_core::sticker::as_text(&hejka_core::format::hidden(&t.body, &t.styles))
                 .chars()
                 .take(crate::model::QUOTE_LEN)
                 .collect(),
@@ -3364,7 +3383,10 @@ fn message_at(
                         known: true,
                         incoming: l.incoming,
                         who,
-                        text: l.body.chars().take(crate::model::QUOTE_LEN).collect(),
+                        text: hejka_core::sticker::as_text(&l.body)
+                            .chars()
+                            .take(crate::model::QUOTE_LEN)
+                            .collect(),
                         given: old.given,
                     }
                 }
@@ -3677,6 +3699,10 @@ fn shown_text(
     account: AccountId,
     clean: String,
 ) -> (String, Vec<hejka_core::format::Span>) {
+    // Nazwa naklejki bywa z gwiazdkami i podkreśleniami – to nie formatowanie.
+    if hejka_core::sticker::only(&clean).is_some() {
+        return (clean, Vec::new());
+    }
     match crate::protocols::features_of(app, account.0) {
         Some(f) if f.iter().any(|x| x == "formatting") => hejka_core::format::from_markup(&clean),
         // Jabber: znaki zostają w treści, okno tylko pokazuje style (XEP-0393) – jak u rozmówcy.

@@ -113,10 +113,11 @@ impl Session {
         };
         let body = v.get("body").and_then(Value::as_str).ok_or("brak „body”")?;
         let (body, _) = clean_message(body);
-        let body = hejka_core::media::plain_media_mark(&body).into_owned();
+        let body = super::stickers::defuse(hejka_core::media::plain_media_mark(&body));
         // Obrazki jak w `message`; wpisany przez rozmówcę znacznik obrazka staje się tekstem.
         let clean = body;
         let body = self.with_images(v, &super::emoji::listed(v, &clean)?)?;
+        let body = self.with_stickers(v, body)?;
         let has_media = v.get("media").is_some_and(|m| !m.is_null());
         if body.trim().is_empty() && !has_media {
             return Err("pusta wiadomość".into());

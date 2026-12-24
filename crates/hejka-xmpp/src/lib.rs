@@ -715,6 +715,25 @@ pub struct EmojiItem {
     pub name: String,
 }
 
+/// Naklejka zestawu do okna wyboru; `tags` – słowa do szukania.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct StickerItem {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tags: String,
+}
+
+/// GIF z wyszukiwarki konta: `url` – adres, który się wysyła.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct GifItem {
+    pub id: String,
+    pub url: String,
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Obrazek własnego awatara (sprawdzany przed wysłaniem: rodzaj i limit).
 #[derive(Debug, Clone)]
 pub struct AvatarImage {
@@ -1105,6 +1124,32 @@ pub enum Event {
     },
     /// Obrazek emoji na prośbę programu (`emoji-get`, od 0.9.23); `None` – sieć go nie ma.
     EmojiImage { id: String, data: Option<Vec<u8>> },
+    /// Zestaw naklejek konta do okna wyboru; bez pozycji – usunięty. `favorites` – ulubione konta.
+    StickerSet {
+        set: String,
+        name: String,
+        favorites: bool,
+        items: Vec<StickerItem>,
+    },
+    /// Plik naklejki na prośbę programu; `None` – sieć go nie ma.
+    StickerFile { id: String, data: Option<Vec<u8>> },
+    /// Konto ma wyszukiwarkę GIF-ów (`favorites` – także ulubione).
+    GifSupport { name: String, favorites: bool },
+    /// Odpowiedź na szukanie GIF-ów: pozycje albo powód błędu.
+    GifResults {
+        request: u64,
+        result: Result<Vec<GifItem>, String>,
+    },
+    /// Podgląd GIF-a na prośbę programu; `None` – sieć go nie ma.
+    GifFile { id: String, data: Option<Vec<u8>> },
+    /// Obrazek odnośnika, który sieć dosłała osobno: znacznik pliku zastępuje treść wiadomości `id`
+    /// (to nie poprawka – bez znaku „poprawiona”).
+    MediaFilled {
+        peer: String,
+        incoming: bool,
+        id: String,
+        mark: String,
+    },
     /// Konferencja sieci wtyczki tylko do odczytu (`Some` – powód, może być pusty) albo znów
     /// z pisaniem (`None`); akcja `room-joined` z polem `readonly` (od 0.9.8).
     RoomReadOnly {

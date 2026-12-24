@@ -126,8 +126,10 @@ function entryText(e, at) {
   const own = view.peers.find((p) => p.account === at.account);
   if (!own || !Hejka.netOf(own.account_jid)) return plain;
   const named = e.incoming ? null : (name) => HejkaEmoji.byName(at.account, name);
-  const nodes = () => HejkaEmoji.split(body, named)
+  const text = (s) => HejkaEmoji.split(s, named)
     .map((p) => (typeof p === "string" ? Hejka.emojiText(p) : HejkaEmoji.node(at.account, p, true)));
+  const nodes = () => HejkaStickers.split(body)
+    .flatMap((p) => (typeof p === "string" ? text(p) : [HejkaStickers.node(at.account, p)]));
   const el = h("span", {}, ...nodes());
   if (named) ownTexts.set(el, () => el.replaceChildren(...nodes()));
   return el;

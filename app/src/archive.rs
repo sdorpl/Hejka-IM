@@ -65,7 +65,10 @@ fn with_quotes(entries: Vec<Entry>, found: &HashMap<String, Entry>) -> Vec<DayEn
             time: q.time,
             incoming: q.incoming,
             sender: q.sender.clone(),
-            text: q.body.chars().take(crate::model::QUOTE_LEN).collect(),
+            text: hejka_core::sticker::as_text(&q.body)
+                .chars()
+                .take(crate::model::QUOTE_LEN)
+                .collect(),
             retracted: q.retracted,
             moderated: q.moderated.clone(),
         },

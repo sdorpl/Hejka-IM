@@ -134,8 +134,13 @@ impl Session {
 
     /// Zdarzenie `send-message`: treść i, w sieci z `formatting`, zakresy stylów.
     pub(super) fn send_message_event(&self, to: &str, body: &str, id: Option<&str>) -> Value {
-        let (body, styles) = self.outgoing_styles(body);
+        let sticker = self.sticker_out(body);
+        let (body, styles) = match &sticker {
+            Some(_) => (String::new(), Vec::new()),
+            None => self.outgoing_styles(body),
+        };
         let mut ev = json!({ "to": to, "body": body });
+        super::stickers::put(&mut ev, sticker);
         if let Some(id) = id {
             ev["id"] = json!(id);
         }
@@ -275,9 +280,12 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (clean, truncated) = clean_message(body);
-                let clean = hejka_core::media::plain_media_mark(&clean).into_owned();
-                let body = super::emoji::listed(args, &clean)?;
+                let clean = super::stickers::defuse(hejka_core::media::plain_media_mark(&clean));
+                let body = self.with_stickers(args, super::emoji::listed(args, &clean)?)?;
                 if body.trim().is_empty() {
+                    if self.v3() && args.get("media").is_some_and(|m| !m.is_null()) {
+                        return self.media_filled(peer, incoming, replaces, args);
+                    }
                     return Err("pusta poprawka".into());
                 }
                 // Od 0.9.24: formatowanie nowej treści (wcześniej wiersz tracił style).
@@ -353,12 +361,13 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (body, _) = clean_message(body);
+                let body = super::stickers::defuse(body.into());
+                // Archiwum programu trzyma sam tekst: style tylko sprawdzone (granica danych).
+                self.styles(args, &body, &body)?;
+                let body = self.with_stickers(args, super::emoji::listed(args, &body)?)?;
                 if body.trim().is_empty() {
                     return Ok(());
                 }
-                // Archiwum programu trzyma sam tekst: style tylko sprawdzone (granica danych).
-                self.styles(args, &body, &body)?;
-                let body = super::emoji::listed(args, &body)?;
                 let time = sent_time(args)?.ok_or("zły albo brak „time”")?;
                 let id = message_id(args, "id")?;
                 self.emit(Event::ArchivedMessage {

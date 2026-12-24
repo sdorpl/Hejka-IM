@@ -100,6 +100,9 @@ pub enum Amend<'a> {
     /// Obrazki doładowane przez sieć wtyczki (od 0.9.11): znaczniki `{image-wait:<nazwa>}` zamienione
     /// według [`crate::media::fill_waiting`]; to nie poprawka – bez znacznika `edited`.
     Fill(&'a [(String, Option<String>)]),
+    /// Obrazek odnośnika dosłany przez sieć zastępuje treść (znacznik pliku); nie poprawka, a treść
+    /// poprawiona wcześniej zostaje.
+    Media(&'a str),
 }
 
 /// Wiadomość do zapisania.
@@ -788,7 +791,7 @@ impl Archive {
                     && e.mid != mid
                     && e.reply_to == mid
                     && !e.reply_text.is_empty()
-                    && !matches!(change, Amend::Fill(_))
+                    && !matches!(change, Amend::Fill(_) | Amend::Media(_))
                 {
                     found = true;
                     e.reply_text.clear();
@@ -825,6 +828,12 @@ impl Archive {
                             e.moderated = Some(contact::clean_text(reason, contact::MAX_STATUS));
                         }
                         files_of = Some((e.time, e.incoming, e.sender.clone()));
+                    }
+                    // Treść poprawiona w międzyczasie zostaje.
+                    Amend::Media(_) if e.edited => {}
+                    Amend::Media(mark) => {
+                        e.body = mark.to_owned();
+                        e.rooms.clear();
                     }
                     Amend::Fill(filled) => {
                         e.body = crate::media::fill_waiting(&e.body, filled);
@@ -1718,6 +1727,11 @@ mod tests {
         let all = ar.messages(A, "ola@x").unwrap();
         let e = all.iter().find(|e| e.mid == "o1").unwrap();
         assert!(e.edited && e.body == "na żywo!");
+        // Obrazek odnośnika nie zastępuje poprawionej treści.
+        ar.amend(A, "ola@x", true, "o1", Amend::Media("{media:x}"))
+            .unwrap();
+        let all = ar.messages(A, "ola@x").unwrap();
+        assert!(all.iter().any(|e| e.mid == "o1" && e.body == "na żywo!"));
         // Doładowany obrazek: znacznik oczekujący zamieniony, bez zmiany `edited`.
         assert!(
             ar.amend(A, "ola@x", true, "o1", Amend::Edit("x {image-wait:k1}"))

@@ -3380,3 +3380,16 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
     w każdej sieci.
   - Pociągnięcie w dół działa tylko od góry przewiniętej treści, nie zaczyna się na polu ani suwaku i ma ten sam skutek
     co przycisk „Odśwież” i F5, żeby funkcja nie zależała od dotyku.
+- Naklejki (2026-12-24, etap 12f, zlecenie użytkownika; AQQ ich nie ma):
+  - Treść wiadomości niesie znacznik `{sticker:<id>:<nazwa>}` w osobnym wierszu, więc archiwum, historia i odpowiedzi działają
+    bez zmiany formatu danych. Znacznik stawia tylko program (`hejka_core::sticker`); wpisany przez rozmówcę zostaje
+    tekstem. Powiadomienia, cytaty i kopiowanie pokazują `[naklejka: nazwa]`.
+  - Plik sprawdza rdzeń po zawartości: obrazek do 1 MiB z limitem wymiarów, Lottie z limitem rozmiaru, warstw i klatek,
+    bez zasobów z sieci i czcionek. Kopie leżą w `naklejki/<źródło>/` z limitem miejsca.
+  - Lottie rysuje `lottie-web` 5.13.0 (`app/ui/vendor/`, MIT, odmiana `lottie_light_canvas` bez wyrażeń i `eval`), wczytywane dopiero przy
+    pierwszej takiej naklejce; animacja działa tylko, gdy naklejkę widać, i nie rusza przy `prefers-reduced-motion`.
+  - Okno, zdarzenia i pamięć plików nie znają wtyczek: źródło (dziś API 3, `sticker-set`) wybiera `app/src/stickers.rs`,
+    więc naklejki XMPP (XEP-0449) dołożą tylko swoje źródło.
+  - GIF-y: wyszukiwarka sieci w tym samym oknie wyboru. Wysyła się adres jako zwykła wiadomość. Odebrany GIF dostaje
+    obrazek zamiast adresu, gdy sieć dośle go osobno (`message-correct` z `media`), ale dopiero po pobraniu pliku.
+  - Sama naklejka nie ma dymku (klasa `sticker-only` wiersza) – także w skórkach.

@@ -4889,6 +4889,241 @@ async fn api3_emoji() {
     );
 }
 
+/// API 3: naklejki – pole `stickers` zamiast znacznika w treści, zestawy, plik tylko na prośbę
+/// programu, wysłanie identyfikatorem i ulubione.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_stickers() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    let kot = json!([{ "id": "55", "name": "Śpiący *kot*" }]);
+    // Sama naklejka, potem z treścią; znacznik wpisany przez rozmówcę zostaje tekstem.
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "", "stickers": kot }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::Message { .. })).await;
+    assert!(matches!(ev, Event::Message { body, .. } if body == "{sticker:55:Śpiący *kot*}"));
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "hej {sticker:9:x}", "stickers": kot }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::Message { .. })).await;
+    assert!(
+        matches!(&ev, Event::Message { body, .. } if body == "hej (sticker:9:x}\n{sticker:55:Śpiący *kot*}"),
+        "{ev:?}"
+    );
+    // Złe listy – wiadomość odrzucona.
+    let one = json!({ "id": "1", "name": "a" });
+    for bad in [
+        json!([{ "id": "../9", "name": "a" }]),
+        json!([one, one, one, one, one]),
+        json!("55"),
+    ] {
+        peer.act(
+            "message",
+            json!({ "from": "bob", "body": "zła", "stickers": bad }),
+        );
+    }
+    peer.act("message", json!({ "from": "bob", "body": "dobra" }));
+    let ev = until(&mut rx, |e| matches!(e, Event::Message { .. })).await;
+    assert!(matches!(ev, Event::Message { body, .. } if body == "dobra"));
+
+    let send = |body: &str| Command::SendMessage {
+        to: "bob@demo".into(),
+        body: body.into(),
+        id: None,
+    };
+    let ask = |name: &str, data: Value| Command::Plugin {
+        name: name.into(),
+        data,
+    };
+    // Bez zestawu znacznik jest zwykłym tekstem, a ulubionych nie ma.
+    handle.send(ask("sticker-favorite", json!({ "id": "55", "on": true })));
+    handle.send(send("{sticker:55:Śpiący *kot*}"));
+    let sent = peer.event("send-message").await;
+    assert!(sent.get("sticker").is_none(), "{sent}");
+    peer.act(
+        "sticker-set",
+        json!({ "set": "f", "name": "Ulubione", "favorites": true, "items": [
+            { "id": "55", "name": "Śpiący *kot*", "tags": "sen" }, { "id": "55", "name": "a" }, { "id": "X/", "name": "a" } ] }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::StickerSet { .. })).await;
+    assert_eq!(
+        ev,
+        Event::StickerSet {
+            set: "f".into(),
+            name: "Ulubione".into(),
+            favorites: true,
+            items: vec![hejka_xmpp::StickerItem {
+                id: "55".into(),
+                name: "Śpiący *kot*".into(),
+                tags: "sen".into(),
+            }],
+        }
+    );
+    handle.send(send("{sticker:55:Śpiący *kot*}"));
+    let sent = peer.event("send-message").await;
+    assert_eq!(
+        (&sent["sticker"], &sent["body"]),
+        (&json!("55"), &json!(""))
+    );
+    handle.send(ask("sticker-favorite", json!({ "id": "55" })));
+    handle.send(ask("sticker-favorite", json!({ "id": "55", "on": false })));
+    assert_eq!(
+        peer.event("sticker-favorite").await,
+        json!({ "id": "55", "on": false })
+    );
+
+    handle.send(ask("sticker-get", json!({ "id": "../9" })));
+    handle.send(ask("sticker-get", json!({ "id": "55" })));
+    assert_eq!(peer.event("sticker-get").await, json!({ "id": "55" }));
+    let gif = B64.encode(b"GIF89a\x40\x01\x40\x01");
+    // Bez prośby – odrzucone; zły plik liczy się jak brak.
+    peer.act("sticker-image", json!({ "id": "7", "data": gif }));
+    peer.act("sticker-image", json!({ "id": "55", "data": gif }));
+    let ev = until(&mut rx, |e| matches!(e, Event::StickerFile { .. })).await;
+    assert!(matches!(ev, Event::StickerFile { id, data: Some(_) } if id == "55"));
+    handle.send(ask("sticker-get", json!({ "id": "8" })));
+    peer.event("sticker-get").await;
+    peer.act(
+        "sticker-image",
+        json!({ "id": "8", "data": B64.encode(b"{}") }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::StickerFile { .. })).await;
+    assert_eq!(
+        ev,
+        Event::StickerFile {
+            id: "8".into(),
+            data: None
+        }
+    );
+    handle.send(Command::Disconnect);
+}
+
+/// `message-correct` z pustą treścią i `media`: plik zastępuje treść dopiero po pobraniu.
+#[tokio::test]
+async fn api3_correct_with_media() {
+    let mut cfg = config(3, None);
+    cfg.host = Some(Arc::new(TestHost::default()));
+    cfg.features = vec!["files".into(), "corrections".into()];
+    cfg.http = vec!["drive.example.com".into()];
+    let (addr, _server) = media_server().await;
+    cfg.http_test = Some(addr);
+    let (handle, mut rx, peer) = online(cfg).await;
+    handle.send(Command::SetExtras(hejka_xmpp::Extras {
+        corrections: true,
+        ..Default::default()
+    }));
+    let correct = |id: &str, body: &str, media: Value| {
+        peer.act(
+            "message-correct",
+            json!({ "from": "ala", "id": id, "body": body, "media": media }),
+        );
+    };
+    // Nieudane pobranie, zły host i pusta lista – treść wiersza zostaje.
+    correct("m1", "", json!([media_link("/przekierowanie")]));
+    correct(
+        "m2",
+        "",
+        json!([{ "url": "https://example.net/ok", "name": "a.png" }]),
+    );
+    correct("m3", "", json!([]));
+    correct("m4", "", json!([media_link("/ok")]));
+    let changed = |e: &Event| matches!(e, Event::MediaFilled { .. } | Event::Corrected { .. });
+    assert_eq!(
+        until(&mut rx, changed).await,
+        Event::MediaFilled {
+            peer: "ala@demo".into(),
+            incoming: true,
+            id: "m4".into(),
+            mark: file_mark("/ok"),
+        }
+    );
+    // Z treścią – zwykła poprawka.
+    correct("m4", "tekst", json!([media_link("/ok")]));
+    assert!(
+        matches!(until(&mut rx, changed).await, Event::Corrected { body, .. } if body == "tekst")
+    );
+}
+
+#[tokio::test]
+async fn api3_gifs() {
+    let (handle, mut rx, mut peer) = online(config(3, None)).await;
+    let ask = |name: &str, data: Value| Command::Plugin {
+        name: name.into(),
+        data,
+    };
+    // Bez zgłoszenia wtyczki prośby nie docierają.
+    handle.send(ask(
+        "gif-search",
+        json!({ "request": 1, "list": "trending", "query": "" }),
+    ));
+    peer.act("gif-support", json!({ "name": "Test" }));
+    let ev = until(&mut rx, |e| matches!(e, Event::GifSupport { .. })).await;
+    assert!(matches!(ev, Event::GifSupport { name, favorites: false } if name == "Test"));
+    for (n, list) in [(2, "favorites"), (3, "inne"), (4, "search")] {
+        handle.send(ask(
+            "gif-search",
+            json!({ "request": n, "list": list, "query": "kot" }),
+        ));
+    }
+    assert_eq!(
+        peer.event("gif-search").await,
+        json!({ "request": 4, "list": "search", "query": "kot" })
+    );
+    // Odpowiedź na inną prośbę – pominięta; złe pozycje wypadają.
+    peer.act("gif-results", json!({ "request": 1, "items": [] }));
+    peer.act(
+        "gif-results",
+        json!({ "request": 4, "items": [
+            { "id": "g1", "url": "https://gify.example/1", "name": "Kot", "width": 10.5, "height": -1 },
+            { "id": "g1", "url": "https://gify.example/2" },
+            { "id": "g2", "url": "http://gify.example/2" },
+            { "id": "g3", "url": "https://gify.example/a b" },
+            { "id": "../4", "url": "https://gify.example/4" } ] }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::GifResults { .. })).await;
+    assert_eq!(
+        ev,
+        Event::GifResults {
+            request: 4,
+            result: Ok(vec![hejka_xmpp::GifItem {
+                id: "g1".into(),
+                url: "https://gify.example/1".into(),
+                name: "Kot".into(),
+                width: 10,
+                height: 0,
+            }]),
+        }
+    );
+    // Podgląd tylko z wyników i na prośbę; ulubionych sieć nie ma.
+    handle.send(ask("gif-favorite", json!({ "id": "g1", "on": true })));
+    handle.send(ask("gif-get", json!({ "id": "g2" })));
+    handle.send(ask("gif-get", json!({ "id": "g1" })));
+    assert_eq!(peer.event("gif-get").await, json!({ "id": "g1" }));
+    let gif = B64.encode(b"GIF89a\x40\x01\x40\x01");
+    peer.act("gif-image", json!({ "id": "g2", "data": gif }));
+    peer.act("gif-image", json!({ "id": "g1", "data": gif }));
+    let ev = until(&mut rx, |e| matches!(e, Event::GifFile { .. })).await;
+    assert!(matches!(ev, Event::GifFile { id, data: Some(_) } if id == "g1"));
+    // Błąd sieci i ulubione po ponownym zgłoszeniu.
+    peer.act("gif-support", json!({ "name": "Test", "favorites": true }));
+    until(&mut rx, |e| matches!(e, Event::GifSupport { .. })).await;
+    handle.send(ask("gif-favorite", json!({ "id": "g1", "on": true })));
+    assert_eq!(
+        peer.event("gif-favorite").await,
+        json!({ "id": "g1", "on": true })
+    );
+    handle.send(ask(
+        "gif-search",
+        json!({ "request": 5, "list": "favorites" }),
+    ));
+    peer.event("gif-search").await;
+    peer.act("gif-results", json!({ "request": 5, "error": "brak" }));
+    let ev = until(&mut rx, |e| matches!(e, Event::GifResults { .. })).await;
+    assert!(matches!(ev, Event::GifResults { request: 5, result: Err(e) } if e == "brak"));
+    handle.send(Command::Disconnect);
+}
+
 /// Serwer plików testu `media`: `/ok…` – obrazek PNG (inny dla każdego adresu), `/duzy` – ponad
 /// limit, `/przekierowanie` – 302, `/tekst` – nie obrazek. Zlicza żądania i liczbę naraz.
 #[derive(Default)]

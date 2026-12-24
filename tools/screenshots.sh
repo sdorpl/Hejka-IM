@@ -2857,10 +2857,32 @@ shot 85d8-kanal-emoji
 click 20 431                     # „☺” – okno emotek: zakładki zestawów sieci za zestawami programu
 sleep 1
 shot 85d9-emotki-zestawy
-click 210 220                    # „Serwer testowy”
+click 210 172                    # „Serwer testowy”
 sleep 1.5
 shot 85d9b-emotki-sieci
 $X key Escape
+# Naklejki: zakładka w oknie emotek, wysłanie kliknięciem, odebrane (Lottie i obrazek), plik na prośbę `sticker-get`.
+click 20 431
+sleep 0.7
+click 89 152                     # „Naklejki”
+sleep 1.5
+shot 85d9d-naklejki-wybor
+click 45 255                     # pierwsza naklejka zestawu ulubionych
+sleep 2.5
+grep '"event": "room-send"' "$out/relay.log" | grep -q '"sticker": "s1"' || fail "naklejka nie wysłana"
+[ -f "$HEJKA_DATA_DIR/naklejki/przekaznik/s1" ] || fail "plik naklejki nie zapisany"
+grep '"event": "sticker-get"' "$out/relay.log" | grep -q '"id": "s2"' || fail "program nie poprosił o animację"
+shot 85d9e-naklejki-rozmowa
+# GIF-y: trzecia zakładka – popularne z podglądami; kliknięcie wysyła adres.
+click 20 431
+sleep 0.7
+click 142 152                    # „GIF-y”
+sleep 1.5
+shot 85d9f-gify-wybor
+click 60 270                     # pierwszy GIF
+sleep 1.5
+grep '"event": "room-send"' "$out/relay.log" | grep -q 'https://gify.pl/1' || fail "GIF nie wysłany"
+shot 85d9g-gify-rozmowa
 click 412 19                     # „Archiwum” – emoji sieci jako obrazki także w archiwum
 wait_window "Archiwum"
 sleep 1.5

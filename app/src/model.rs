@@ -1228,7 +1228,7 @@ impl Model {
                 } else {
                     String::new()
                 },
-                text: hejka_core::format::hidden(&l.body, &l.styles)
+                text: hejka_core::sticker::as_text(&hejka_core::format::hidden(&l.body, &l.styles))
                     .chars()
                     .take(QUOTE_LEN)
                     .collect(),
@@ -1889,6 +1889,11 @@ impl Model {
             | Event::HistoryPage { .. }
             | Event::EmojiSet { .. }
             | Event::EmojiImage { .. }
+            | Event::StickerSet { .. }
+            | Event::GifSupport { .. }
+            | Event::GifResults { .. }
+            | Event::GifFile { .. }
+            | Event::StickerFile { .. }
             | Event::Bookmarks { .. }
             | Event::PluginIq { .. }
             | Event::PluginIqResult { .. }
@@ -2146,6 +2151,22 @@ impl Model {
                 // Obrazki doładowane przez sieć wtyczki (od 0.9.11) – nie poprawka, bez „edited”.
                 let changed = self.change_line(account, &peer, true, &id, |l| {
                     l.body = hejka_core::media::fill_waiting(&l.body, &images);
+                });
+                ui.extend(changed);
+            }
+            Event::MediaFilled {
+                peer,
+                incoming,
+                id,
+                mark,
+            } => {
+                // Obrazek odnośnika dosłany przez sieć – nie poprawka; treść poprawiona albo wycofana
+                // w międzyczasie zostaje.
+                let changed = self.change_line(account, &peer, incoming, &id, |l| {
+                    if !l.edited && !l.retracted {
+                        l.body = mark;
+                        l.styles.clear();
+                    }
                 });
                 ui.extend(changed);
             }
@@ -3367,6 +3388,20 @@ mod tests {
             5,
         );
         assert!(none.is_empty());
+        // Obrazek odnośnika: treści już poprawionej nie zastępuje, niepoprawioną – bez „edited”.
+        let filled = || Event::MediaFilled {
+            peer: "ola@x".into(),
+            incoming: true,
+            id: "o1".into(),
+            mark: "{media:x}".into(),
+        };
+        let ui = m.apply(A, filled(), 5);
+        assert!(matches!(&ui[0], Ui::LineChanged { line, .. } if line.body == "też!"));
+        m.change_line(A, "ola@x", true, "o1", |l| l.edited = false);
+        let ui = m.apply(A, filled(), 5);
+        assert!(
+            matches!(&ui[0], Ui::LineChanged { line, .. } if line.body == "{media:x}" && !line.edited)
+        );
         // Obrazek doładowany (od 0.9.11): znacznik oczekujący zamieniony, bez „edited” na nowo.
         m.change_line(A, "ola@x", true, "o1", |l| {
             l.body = "{image-wait:k1}".into();

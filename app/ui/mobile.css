@@ -163,6 +163,9 @@ html.touch-modern .offer-actions .button { flex: 1 1 0; min-height: 44px; }
 html.touch-modern:where([data-hk-window="archive"], [data-hk-window="chat"]) #emots { height: min(260px, 45vh); border-radius: 12px 12px 0 0; }
 html.touch-modern .emots-tabs { height: 44px; overflow-x: auto; scrollbar-width: none; }
 html.touch-modern .emots-tabs button { flex: none; min-height: 36px; padding: 0 12px; }
+html.touch-modern #emots.with-stickers { height: min(420px, 60vh); }
+html.touch-modern .stickers-search { min-height: 44px; font-size: 16px; }
+html.touch-modern .stickers .reaction-set { min-height: 40px; }
 html.touch-modern .emots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; }
 html.touch-modern .emots-grid button { min-width: 44px; height: 44px; font-size: 24px; }
 /* Wiadomość głosowa w nowym interfejsie telefonu (etap 12d M3.7): nagrywanie – pasek nad polem pisania z czerwoną

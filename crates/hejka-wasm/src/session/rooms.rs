@@ -238,8 +238,13 @@ impl Session {
                 // a poprawki, wycofania i reakcje z okna pokoju go podają.
                 let mid = super::changes::new_message_id();
                 // Sieć z `formatting` (od 0.9.8): znaczniki pola pisania → tekst i zakresy.
-                let (body, styles) = self.outgoing_styles(body);
+                let sticker = self.sticker_out(body);
+                let (body, styles) = match &sticker {
+                    Some(_) => (body.clone(), Vec::new()),
+                    None => self.outgoing_styles(body),
+                };
                 let mut ev = json!({ "room": id, "body": body, "id": mid });
+                super::stickers::put(&mut ev, sticker);
                 if !styles.is_empty() {
                     ev["styles"] = hejka_core::format::to_json(&styles);
                 }
@@ -450,8 +455,9 @@ impl Session {
                     .and_then(Value::as_str)
                     .ok_or("brak „body”")?;
                 let (clean, truncated) = clean_message(body);
-                let clean = hejka_core::media::plain_media_mark(&clean).into_owned();
+                let clean = super::stickers::defuse(hejka_core::media::plain_media_mark(&clean));
                 let body = self.with_images(args, &super::emoji::listed(args, &clean)?)?;
+                let body = self.with_stickers(args, body)?;
                 let empty = body.trim().is_empty();
                 if empty && args.get("media").is_none_or(Value::is_null) {
                     return Ok(());

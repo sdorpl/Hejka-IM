@@ -102,6 +102,9 @@ i opisów tu nie dopisujemy.
 ### 12e – przypięte pokoje i widżet reakcji ◐ (zlecenie użytkownika 2026-12-23; wybrany wariant A2)
 [Punkty](plan/12e-przypiete-i-reakcje.md)
 
+### 12f – naklejki ◐ (zlecenie użytkownika 2026-12-24)
+[Punkty](plan/12f-naklejki.md)
+
 ## Android ◐
 [Punkty](plan/android.md)
 

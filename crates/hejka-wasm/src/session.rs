@@ -37,6 +37,7 @@ mod dialog;
 mod directory;
 mod emoji;
 mod files;
+mod gifs;
 mod history;
 mod httpreq;
 mod images;
@@ -48,6 +49,7 @@ mod open;
 mod profile;
 mod room_list;
 mod rooms;
+mod stickers;
 mod store;
 mod suggest;
 mod userfile;
@@ -550,6 +552,9 @@ struct Session {
     suggest_pending: Option<u32>,
     /// Emoji, o których obrazki program poprosił (`emoji-get`, od 0.9.23).
     emoji_pending: std::collections::HashSet<String>,
+    /// Naklejki: zestawy podane przez wtyczkę i prośby o pliki.
+    stickers: stickers::Stickers,
+    gifs: gifs::Gifs,
     /// Obrazki i nagrania z odnośników konferencji i historii (`media`, od 0.9.24).
     media: media::Media,
     /// Otwarte widoki wtyczki (`view-open`, od 0.9.8) – identyfikator → sprawdzona treść.
@@ -641,6 +646,8 @@ async fn run(
         file_grant: None,
         suggest_pending: None,
         emoji_pending: Default::default(),
+        stickers: Default::default(),
+        gifs: Default::default(),
         media: Default::default(),
         views,
         user_file: None,
@@ -1358,6 +1365,18 @@ impl Session {
                     None => return,
                 }
             }
+            Command::Plugin { name, data } if self.v3() && name.starts_with("sticker-") => {
+                match self.sticker_request(&name, &data) {
+                    Some(ev) => ev,
+                    None => return,
+                }
+            }
+            Command::Plugin { name, data } if self.v3() && name.starts_with("gif-") => {
+                match self.gif_request(&name, &data) {
+                    Some(ev) => ev,
+                    None => return,
+                }
+            }
             // Obrazek konferencji albo historii widoczny w oknie rozmowy (od 0.9.24).
             Command::Plugin { name, data } if self.v3() && name == "media-load" => {
                 return self.media_request(&data);
@@ -1856,9 +1875,10 @@ impl Session {
                 let (body, truncated) = clean_message(body);
                 // API 3: obrazki w wiadomości (`images`); od 0.9.11 w wiadomości od rozmówcy także
                 // obrazki doładowywane (`images_wait`, potem akcja `message-images`).
-                let clean = hejka_core::media::plain_media_mark(&body).into_owned();
+                let clean = stickers::defuse(hejka_core::media::plain_media_mark(&body));
                 let own = self.v2() && args.get("sent").and_then(Value::as_bool) == Some(true);
                 let body = self.with_images_wait(args, &emoji::listed(args, &clean)?, !own)?;
+                let body = self.with_stickers(args, body)?;
                 let empty = body.trim().is_empty();
                 // Od 0.9.24 (`host.message_media`): pliki `media` bez treści i we własnej wiadomości
                 // z innego klienta – wiersze samej wiadomości, jak w konferencji.
@@ -2310,6 +2330,11 @@ impl Session {
             "suggestions" => self.suggestions(args)?,
             "emoji-set" if self.v3() => self.emoji_set(args)?,
             "emoji-image" if self.v3() => self.emoji_image(args)?,
+            "sticker-set" if self.v3() => self.sticker_set(args)?,
+            "sticker-image" if self.v3() => self.sticker_image(args)?,
+            "gif-support" if self.v3() => self.gif_support(args)?,
+            "gif-results" if self.v3() => self.gif_results(args)?,
+            "gif-image" if self.v3() => self.gif_image(args)?,
             "view-open" | "view-patch" | "view-close" => self.view_action(name, args)?,
             "read-elsewhere" => {
                 let peer = match (args.get("from"), args.get("room")) {
@@ -2570,6 +2595,10 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             // Od 0.9.25: akcja `location-get` (sekcja `location` opisu) i odświeżanie widoków (`refresh`).
             "location": true,
             "view_refresh": true,
+            // Naklejki: `stickers` w wiadomościach, `sticker-set`, `sticker-get`, wysyłanie.
+            "stickers": stickers::host(),
+            // Wyszukiwarka GIF-ów (`gif-support`, `gif-search`) i `media` w `message-correct`.
+            "gifs": gifs::host(),
         },
     })
 }

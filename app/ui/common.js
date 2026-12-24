@@ -1296,13 +1296,16 @@ const Hejka = (() => {
   /** Znaczniki emoji sieci wtyczek (`{emoji:<id>:<nazwa>}`, od 0.9.23) jako `:nazwa:` – tam, gdzie jest sam tekst. */
   const plainEmoji = (s) => (s && s.includes("{emoji:")
     ? s.replace(/\{emoji:[a-z0-9_-]{1,32}:([A-Za-z0-9_~-]{1,32})\}/g, ":$1:") : s);
+  /** Znaczniki naklejek (`{sticker:<id>:<nazwa>}`) jako napis – jak `sticker::as_text` w rdzeniu. */
+  const stickerText = (s) => (s && s.includes("{sticker:")
+    ? s.replace(/\{sticker:[a-z0-9_-]{1,64}:([^{}\n]{1,64})\}/g, (_, name) => tr("[naklejka: {name}]", { name })) : s);
   /** Sam odnośnik do zaszyfrowanego pliku (`aesgcm://…#klucz`) – nazwa pliku, bez klucza. */
   const secretText = (s) => {
     const m = /^\s*aesgcm:\/\/[^\s#?]*\/([^\s#?/]+)(?:\?[^\s#]*)?#\S+\s*$/i.exec(s);
     return m ? `🔒 ${m[1]}` : s;
   };
-  /** Treść wiersza jako sam tekst: bez znaczników emoji i plików. */
-  const emojiText = (text) => plainEmoji(text && secretText(mediaText(text)));
+  /** Treść wiersza jako sam tekst: bez znaczników emoji, naklejek i plików. */
+  const emojiText = (text) => stickerText(plainEmoji(text && secretText(mediaText(text))));
 
   /** Adres sieci z wtyczki (`protocol.uri`, API 3), np. `gg:12345` – otwiera program (rdzeń sprawdza login). */
   const NET_SCHEME = /^[a-z][a-z0-9+.-]{1,31}$/;
