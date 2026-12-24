@@ -66,9 +66,6 @@ input.small { width: 56px; padding: 2px 4px; font: inherit; color: var(--hk-fg);
 .addon-name { white-space: nowrap; }
 .addon-meta { color: var(--hk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-list.sounds { max-height: none; }
-.pick-list.addons.all { max-height: none; }
-.pick-list.addons.all li.kind { color: var(--hk-muted); font-weight: bold; padding-top: 8px; cursor: default; }
-.pick-list.addons.all li > .button, .pick-list.addons.all li > .builtin { margin-left: auto; flex: none; }
 .pick-list.sounds li { display: flex; justify-content: space-between; align-items: center; padding: 2px 8px; }
 .pick-list.sounds .check { margin: 0; }
 .button.small { padding: 1px 8px; min-width: 0; }
@@ -136,3 +133,70 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
 }
 .ice-provider { display: flex; gap: 8px; align-items: center; margin: 0 0 4px; }
 .ice-provider-fields { grid-template-columns: 1fr 1fr; margin: 0 0 6px; }
+
+/* Dodatki: szukanie i instalacja, zakładki rodzajów z liczbą, wiersze otwierające stronę dodatku. */
+.addon-tools { display: flex; gap: 8px; margin-bottom: 8px; }
+.addon-tools input { flex: 1; min-width: 0; padding: 3px 6px; font: inherit; color: var(--hk-fg); background: var(--hk-bg-deep);
+  border: 1px solid var(--hk-card-border); border-radius: 2px; }
+#addon-tabs { display: flex; gap: 2px; }
+#addon-tabs button { padding: 4px 12px; font: inherit; border: 1px solid var(--hk-card-border); border-bottom: 0; background: var(--hk-bg); color: var(--hk-muted); cursor: pointer; }
+#addon-tabs button[aria-selected=true] { background: var(--hk-card); color: var(--hk-fg); }
+#addon-tabs .count { color: var(--hk-dim); }
+#addon-all { max-height: none; margin: 0 0 8px; }
+#addon-all li { display: flex; align-items: center; gap: 8px; padding: 0 8px 0 0; }
+#addon-all li + li { border-top: 1px solid var(--hk-line, var(--hk-card-border)); }
+#addon-all li.empty { padding: 10px; color: var(--hk-dim); }
+#addon-all .addon-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; font: inherit; text-align: left;
+  color: inherit; background: none; border: 0; cursor: pointer; }
+#addon-all .addon-name { max-width: 100%; font-weight: bold; overflow: hidden; text-overflow: ellipsis; }
+#addon-all .addon-meta { max-width: 100%; font-size: 11px; }
+#addon-all li.broken .addon-name, #addon-all li.broken .addon-meta { color: var(--hk-error); }
+#addon-all .addon-chevron { flex: none; color: var(--hk-dim); }
+#addons-home :is(button, input):focus-visible, #addon-page :is(button, input, summary):focus-visible { outline: 1px solid var(--hk-accent); outline-offset: -1px; }
+
+/* Strona dodatku w kartach: nagłówek z przełącznikiem, stan, ustawienia z grupami (zapis od razu), działania,
+   szczegóły i dziennik zwinięte, „Usuń” na dole. */
+#addon-page:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+#addon-page .addon-back { align-self: flex-start; padding: 1px 4px; margin-left: -4px; }
+#addon-page .buttons { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+#addon-page .title { color: var(--hk-fg); font-weight: bold; }
+#addon-page .facts { margin: 2px 0; display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; white-space: normal; }
+#addon-page .facts dt { color: var(--hk-muted); }
+#addon-page .facts dd { margin: 0; color: var(--hk-fg); word-break: break-all; }
+#addon-page .desc { margin: 0; white-space: pre-wrap; }
+#addon-page .plugin-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#addon-page .plugin-head .title { font-size: 14px; }
+#addon-page .plugin-head .ver { color: var(--hk-dim); font-weight: normal; }
+#addon-page .card { margin: 0; background: var(--hk-card); border: 1px solid var(--hk-card-border); border-radius: 6px; padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 6px; }
+#addon-page .card h2 { margin: 0; font-size: 12px; color: var(--hk-accent); text-transform: uppercase; letter-spacing: .04em; }
+#addon-page .group { margin-top: 2px; color: var(--hk-accent-muted); font-weight: bold; }
+#addon-page .rows { display: flex; flex-direction: column; gap: 2px; }
+#addon-page .row { display: flex; flex-wrap: nowrap; margin: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--hk-fg); }
+#addon-page .row + .row { border-top: 1px solid var(--hk-card-border); }
+#addon-page .row .label { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+#addon-page .row .help { color: var(--hk-dim); font-size: 11px; }
+#addon-page .row.field input { width: 45%; min-width: 120px; padding: 3px 6px; font: inherit; color: var(--hk-fg);
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); border-radius: 2px; }
+#addon-page .account .facts { margin-left: 4px; }
+#addon-page .button.action { align-self: flex-start; min-width: 220px; text-align: left; }
+#addon-page details.more summary { cursor: pointer; color: var(--hk-accent-muted); font-weight: bold; }
+#addon-page details.more[open] summary { margin-bottom: 4px; }
+#addon-page .error { color: var(--hk-error); white-space: pre-wrap; }
+#addon-page .meta { color: var(--hk-muted); }
+#addon-page .log { margin: 0; padding: 4px 6px; list-style: none; max-height: 220px; overflow: auto; overscroll-behavior: contain;
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); color: var(--hk-fg); font-size: 11px;
+  overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+#addon-page .log li + li { margin-top: 2px; }
+#addon-page #plugin-log .buttons { margin-top: 6px; justify-content: flex-start; }
+#addon-page .perms { margin: 0; padding: 0; list-style: none; }
+#addon-page label.check { display: flex; gap: 6px; align-items: center; color: var(--hk-fg); }
+/* Przełącznik zamiast pola wyboru (wtyczki). */
+.addon-switches input.switch { appearance: none; flex: none; width: 34px; height: 18px; margin: 0; border-radius: 9px; position: relative;
+  background: var(--hk-bg); border: 1px solid var(--hk-card-border); cursor: pointer; transition: background .15s; }
+.addon-switches input.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--hk-muted); transition: left .15s, background .15s; }
+.addon-switches input.switch:checked { background: var(--hk-accent); border-color: var(--hk-accent); }
+.addon-switches input.switch:checked::after { left: 18px; background: var(--hk-card); }
+.addon-switches input.switch:disabled { opacity: .5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .addon-switches input.switch, .addon-switches input.switch::after { transition: none; } }

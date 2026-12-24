@@ -2329,7 +2329,7 @@ mod tests {
             (f.resizable, f.minimizable, f.maximizable)
         };
         assert_eq!(f("main"), (true, false, false));
-        for l in ["chat", "archive", "console", "search", "addons", "plugin-x"] {
+        for l in ["chat", "archive", "console", "search", "plugin-x"] {
             assert_eq!(f(l), (true, true, true), "{l}");
         }
         for l in ["settings", "disco"] {

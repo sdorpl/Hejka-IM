@@ -14,6 +14,7 @@
   <script src="common.js" defer></script>
   <script src="mobile.js" defer></script>
   <script src="forms.js" defer></script>
+  <script src="settings-addons.js" defer></script>
   <script src="settings.js" defer></script>
 </head>
 <body class="settings-window">
@@ -42,7 +43,7 @@
         <button type="button" class="link" data-page="skins" data-icon="skin">Skórki</button>
         <button type="button" class="link" data-page="emots" data-icon="emoticons">Emotikony</button>
         <button type="button" class="link" data-page="sounds" data-icon="sound">Dźwięki</button>
-        <button type="button" class="link" data-page="addons" data-icon="addons">Dodatki – instalacja i usuwanie</button>
+        <button type="button" class="link" data-page="addons" data-icon="addons">Dodatki</button>
       </div>
     </section>
 
@@ -264,7 +265,7 @@
       </fieldset>
       <div class="row">
         <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
-        <button type="button" class="button" data-page="addons">Dodatki…</button>
+        <button type="button" class="button" data-page="addons:skin">Szczegóły i usuwanie…</button>
       </div>
     </section>
 
@@ -293,7 +294,7 @@
           <button type="button" class="button" data-emot="up" title="Wyżej">▲</button>
           <button type="button" class="button" data-emot="down" title="Niżej">▼</button>
           <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
-          <button type="button" class="button" data-page="addons">Dodatki…</button>
+          <button type="button" class="button" data-page="addons:emoticons">Szczegóły i usuwanie…</button>
         </div>
       </fieldset>
     </section>
@@ -314,7 +315,7 @@
       </fieldset>
       <div class="row">
         <button type="button" class="button" data-addon="install">Zainstaluj z pliku…</button>
-        <button type="button" class="button" data-page="addons">Dodatki…</button>
+        <button type="button" class="button" data-page="addons:sounds">Szczegóły i usuwanie…</button>
       </div>
     </section>
 
@@ -404,13 +405,8 @@
 
     <section id="page-addons" class="page" hidden>
       <h1 data-icon="addons">Dodatki</h1>
-      <div class="row">
-        <button type="button" class="button" data-addon="install">Zainstaluj dodatek z pliku…</button>
-      </div>
-      <p class="help">Paczka dodatku (<code>.hjk</code>) – skórka, zestaw emotikon, dźwięków albo wtyczka. Plik wybiera się
-        w oknie wyboru plików systemu, więc instalacja działa także w programie z Flatpaka, AppImage i na Androidzie,
-        bez dostępu programu do katalogów. Instalator pokaże zawartość paczki przed zapisaniem.</p>
-      <ul id="addon-all" class="pick-list addons all"></ul>
+      <div id="addons-home" class="addon-switches"></div>
+      <div id="addon-page" class="addon-switches" hidden></div>
     </section>
 
     <section id="page-accounts" class="page" hidden>

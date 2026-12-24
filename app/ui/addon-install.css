@@ -1,0 +1,21 @@
+/* Instalator dodatków (wzór okna 321×427): opis paczki, „Włącz po instalacji”, Zainstaluj/Anuluj. */
+body.install-window { display: flex; flex-direction: column; padding: 8px; gap: 8px; }
+#bar { display: flex; align-items: center; gap: 6px; }
+#head { padding: 8px; background: var(--hk-card); border: 1px solid var(--hk-card-border); }
+#head .kind { color: var(--hk-accent-muted); }
+#head h1 { margin: 2px 0; font-size: 15px; color: var(--hk-accent); word-break: break-word; }
+#head #version { color: var(--hk-dim); }
+#facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; }
+#facts dt { color: var(--hk-muted); }
+#facts dd { margin: 0; word-break: break-all; }
+#description { flex: 1; min-height: 0; overflow-y: auto; white-space: pre-wrap; padding: 6px 8px; background: var(--hk-card); border: 1px solid var(--hk-card-border); }
+.warn { margin: 0; color: var(--hk-muted); font-size: 11px; }
+#replace { color: var(--hk-accent-muted); }
+.install-window .check { display: flex; gap: 6px; align-items: center; }
+#bar .spacer { flex: 1; }
+
+/* Instalator: uprawnienia wtyczki (instalacja = zgoda). */
+#permissions { margin: 0; padding: 6px 8px 6px 22px; background: var(--hk-card); border: 1px solid var(--hk-card-border); }
+#permissions-title { margin: 0; color: var(--hk-accent-muted); }
+.install-window #permissions { max-height: 92px; overflow-y: auto; font-size: 11px; padding: 4px 6px 4px 20px; }
+.install-window #description { min-height: 2.6em; }

@@ -18,6 +18,18 @@ function setPath(obj, path, value) {
   keys.reduce((o, k) => o[k], obj)[last] = value;
 }
 
+/** Przejście do miejsca w Ustawieniach (adres okna, `settings-page`, przyciski): strona, a dla dodatków także
+ * rodzaj i dodatek – „addons:plugin:id”. Telefon podmienia `goPage` na otwarcie poziomu widoku. */
+let goPage = showPage;
+function goTo(target) {
+  const [page, kind, id] = String(target).split(":");
+  goPage(page);
+  if (page !== "addons") return;
+  AddonsPage.close();
+  if (kind) AddonsPage.setKind(kind);
+  if (id) AddonsPage.open(kind, id);
+}
+
 function showPage(name) {
   if (!PAGES.includes(name)) name = "dashboard";
   // Próba kamery albo mikrofonu trwa tylko na swojej stronie.
@@ -106,7 +118,7 @@ async function apply() {
 
 document.addEventListener("click", async (ev) => {
   const page = ev.target.closest("[data-page]");
-  if (page && !page.disabled) return showPage(page.dataset.page);
+  if (page && !page.disabled) return goTo(page.dataset.page);
   const bar = ev.target.closest("[data-bar]");
   if (!bar) return;
   if (bar.dataset.bar === "apply") await apply();
@@ -448,15 +460,15 @@ $("#fluent").addEventListener("change", (ev) => {
   if (view.draft) view.draft.appearance.fluent = ev.target.value;
 });
 
-const addons = { skin: [], emoticons: [], sounds: [], plugin: [], events: [], emotPicked: null };
+const addons = { skin: [], emoticons: [], sounds: [], events: [], emotPicked: null };
 
 async function loadAddons() {
   try {
     const [skin, emoticons, sounds, sv, pl] = await Promise.all([
       invoke("addon_list", { kind: "skin" }), invoke("addon_list", { kind: "emoticons" }),
       invoke("addon_list", { kind: "sounds" }), invoke("sounds_view"), invoke("plugin_list")]);
-    const plugin = pl.plugins.map((p) => ({ ...p.info, enabled: p.enabled }));
-    Object.assign(addons, { skin, emoticons, sounds, plugin, events: sv.events, skinSounds: sv.skin_sounds === true });
+    Object.assign(addons, { skin, emoticons, sounds, events: sv.events, skinSounds: sv.skin_sounds === true });
+    AddonsPage.update({ skin, emoticons, sounds, plugins: pl });
   } catch (e) {
     notice(e);
   }
@@ -466,35 +478,47 @@ async function loadAddons() {
 const addonLine = (a) => html`<span class="addon-name">${a.name}${a.version ? ` ${a.version}` : ""}</span>
   <span class="addon-meta">${a.error || [a.author, a.description].filter(Boolean).join(" – ")}</span>`;
 
-const ADDON_KINDS = [["skin", tr("Skórki")], ["emoticons", tr("Emotikony")], ["sounds", tr("Dźwięki")], ["plugin", tr("Wtyczki")]];
+// Strona „Dodatki” (settings-addons.js): „Użyj” zapisuje wybór od razu, bez pozostałych zmian czekających w szkicu
+// na OK; „w użyciu” – według zapisanych ustawień, nie szkicu.
+AddonsPage.init({
+  inUse(kind, a) {
+    const s = view.settings;
+    if (!s) return false;
+    if (kind === "skin") return !s.appearance.system && s.skin === a.id;
+    return kind === "emoticons" ? s.emoticons.sets.includes(a.id) : s.sounds.set === a.id;
+  },
+  async use(kind, a) {
+    if (kind === "skin") {
+      await saveAddons({ skin: a.id });
+      const want = await suggestedSets(a, view.settings);
+      if (want) await saveAddons(want);
+    } else await saveAddons(kind === "emoticons" ? { sets: firstSet(a.id, view.settings.emoticons.sets) } : { sound: a.id });
+  },
+});
 
-/** Strona „Dodatki”: wszystkie zainstalowane dodatki według rodzaju, z usuwaniem (bez osobnego okna). */
-function renderAllAddons() {
-  const setEnabled = (a, ev) => invoke("plugin_set_enabled", { id: a.id, enabled: ev.currentTarget.checked }).catch(notice);
-  const row = (kind, a) => html`<li class=${a.error ? "broken" : nothing}>
-    ${kind === "plugin" ? html`<input type="checkbox" title=${tr("Włączona")} .checked=${live(!!a.enabled)} ?disabled=${!!a.error}
-      @change=${(ev) => setEnabled(a, ev)}>` : nothing}
-    ${addonLine(a)}
-    ${kind === "plugin" ? html`<button type="button" class="button small"
-      @click=${() => invoke("open_addons", { kind: "plugin" }).catch(notice)}>${tr("Ustawienia…")}</button>` : nothing}
-    ${a.builtin ? html`<span class="addon-meta builtin">${tr("wbudowany")}</span>`
-      : html`<button type="button" class="button small" @click=${() => removeAddon(kind, a)}>${tr("Usuń")}</button>`}</li>`;
-  render(ADDON_KINDS.map(([kind, title]) => html`<li class="kind">${title}</li>
-    ${kind === "plugin" && !addons.plugin.length ? html`<li class="addon-meta">${tr("Brak wtyczek.")}</li>` : nothing}
-    ${repeat(addons[kind], (a) => a.id, (a) => row(kind, a))}`), $("#addon-all"));
-}
+/** Zestaw emotikon na początek kolejności. */
+const firstSet = (id, sets) => [id, ...sets.filter((x) => x !== id)];
 
-async function removeAddon(kind, a) {
-  if (!await confirm(tr("Usuń dodatek"), tr("Czy na pewno usunąć „{name}”?", { name: a.name }))) return;
-  try {
-    await invoke("addon_remove", { kind, id: a.id });
-  } catch (e) {
-    notice(e);
+/** Zapis wyboru dodatków {skin, sets, sound} z pominięciem szkicu; szkic dostaje te same wartości. */
+async function saveAddons({ skin, sets, sound }) {
+  const now = await invoke("settings_get");
+  const patch = {};
+  if (skin) {
+    patch.appearance = { ...now.appearance, system: false };
+    if (skin !== now.skin) patch.skin = skin;
   }
+  if (sets) patch.emoticons = { ...now.emoticons, sets };
+  if (sound) patch.sounds = { ...now.sounds, set: sound };
+  view.settings = await invoke("settings_update", { patch });
+  const d = view.draft;
+  if (d && skin) { d.skin = skin; d.appearance.system = false; }
+  if (d && sets) d.emoticons.sets = [...sets];
+  if (d && sound) d.sounds.set = sound;
+  renderAddons();
 }
 
 function renderAddons() {
-  renderAllAddons();
+  AddonsPage.render();
   if (!view.draft) return;
   const d = view.draft;
   // Pierwsza pozycja – wygląd systemowy (bez skórki); wybrana skórka zostaje zapamiętana pod spodem.
@@ -560,23 +584,29 @@ document.addEventListener("click", (ev) => {
   renderAddons();
 });
 
-/** Polecane zestawy skórki (`skin.suggests`): zainstalowane i jeszcze nie wybrane – pytanie, czy
- * włączyć je razem ze skórką (zmiana w szkicu, zapis z OK / Zastosuj). */
-async function offerSuggested(skin) {
-  const d = view.draft;
+/** Polecane zestawy skórki (`skin.suggests`): zainstalowane i jeszcze nie wybrane w `now` (ustawienia albo
+ * szkic) – pytanie, czy włączyć je razem ze skórką. Zwraca {sets, sound} do ustawienia albo `null`. */
+async function suggestedSets(skin, now) {
   const want = skin.suggests || {};
   const pick = (list, id) => id && list.find((x) => x.id === id && !x.error);
   const emot = pick(addons.emoticons, want.emoticons);
   const snd = pick(addons.sounds, want.sounds);
-  const sets = [
-    emot && d.emoticons.sets[0] !== emot.id ? tr("emotikony „{name}”", { name: emot.name }) : null,
-    snd && d.sounds.set !== snd.id ? tr("dźwięki „{name}”", { name: snd.name }) : null,
+  const names = [
+    emot && now.emoticons.sets[0] !== emot.id ? tr("emotikony „{name}”", { name: emot.name }) : null,
+    snd && now.sounds.set !== snd.id ? tr("dźwięki „{name}”", { name: snd.name }) : null,
   ].filter(Boolean);
-  if (!sets.length) return;
+  if (!names.length) return null;
   if (!await confirm(tr("Polecane zestawy"), tr("Skórka „{skin}” poleca {sets}. Czy włączyć je też?", { skin: skin.name,
-    sets: sets.length > 1 ? tr("{first} i {second}", { first: sets[0], second: sets[1] }) : sets[0] }))) return;
-  if (emot) d.emoticons.sets = [emot.id, ...d.emoticons.sets.filter((x) => x !== emot.id)];
-  if (snd) d.sounds.set = snd.id;
+    sets: names.length > 1 ? tr("{first} i {second}", { first: names[0], second: names[1] }) : names[0] }))) return null;
+  return { sets: emot ? firstSet(emot.id, now.emoticons.sets) : null, sound: snd ? snd.id : null };
+}
+
+/** Skórka wybrana na stronie „Skórki”: polecane zestawy trafiają do szkicu (zapis z OK / Zastosuj). */
+async function offerSuggested(skin) {
+  const want = await suggestedSets(skin, view.draft);
+  if (!want) return;
+  if (want.sets) view.draft.emoticons.sets = want.sets;
+  if (want.sound) view.draft.sounds.set = want.sound;
   renderAddons();
 }
 
@@ -910,7 +940,7 @@ document.addEventListener("click", async (ev) => {
   }
 });
 
-listen("settings-page", showPage);
+listen("settings-page", goTo);
 listen("accounts-changed", loadAccounts);
 
 // ------------------------------------------------------------------ powiązania xmpp:
@@ -967,22 +997,24 @@ listen("settings-changed", () => loadBackground());
 $("#background-request").addEventListener("click", () => invoke("background_request").catch(notice));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) loadBackground(); });
 
-showPage(location.hash.slice(1) || "dashboard");
+AddonsPage.render();
+goTo(location.hash.slice(1) || "dashboard");
 load();
 loadAssociations();
 loadBackground();
 
 document.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && !document.querySelector("dialog[open]")) appWindow.close();
+  if (ev.key !== "Escape" || document.querySelector("dialog[open]")) return;
+  // Ze strony dodatku najpierw do listy.
+  if (!$("#page-addons").hidden && AddonsPage.close()) return;
+  appWindow.close();
 });
 
 
 // ------------------------------------------------------------------ układ telefonu (etap 12d R3)
 // Pulpit kategorii jako lista (K2), strona – poziom wyżej (Wstecz wraca do pulpitu). Na telefonie każda zmiana
 // opcji zapisuje się od razu (bez OK/Zastosuj); strony tylko komputerowe (skróty klawiaturowe, powiązania) ukryte.
-// „Dodatki” są w menu okna głównego; ze stron skórek, emotikon i dźwięków przechodzi się do listy ich rodzaju.
-const PHONE_HIDDEN_PAGES = new Set(["hotkeys", "links", "addons"]);
-const PHONE_ADDON_KINDS = { "page-skins": "skin", "page-emots": "emoticons", "page-sounds": "sounds" };
+const PHONE_HIDDEN_PAGES = new Set(["hotkeys", "links"]);
 function mobileLayout() {
   const M = Hejka.m;
   let timer = 0;
@@ -1031,11 +1063,11 @@ function mobileLayout() {
     const b = ev.target.closest(".m-level [data-page]");
     if (!b || b.disabled) return;
     ev.stopImmediatePropagation();
-    const kind = b.dataset.page === "addons" && PHONE_ADDON_KINDS[b.closest(".page")?.id];
-    if (kind) invoke("open_addons", { kind }).catch(notice);
-    else openPage(b.dataset.page);
+    goTo(b.dataset.page);
   }, true);
-  document.querySelectorAll(".page .button[data-page=addons]").forEach((b) => { b.textContent = tr("Szczegóły i usuwanie…"); });
   mv.push({ title: tr("Ustawienia"), body: [list.el] });
+  AddonsPage.mobile(mv);
+  goPage = openPage;
+  if (location.hash.length > 1) goTo(location.hash.slice(1));
 }
 Hejka.m.whenActive(mobileLayout);

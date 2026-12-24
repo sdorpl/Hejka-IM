@@ -229,7 +229,7 @@ fn write_template(
     Ok(dir)
 }
 
-/// „Zapisz szablon ikon…” na stronie skórki w oknie „Dodatki”: wszystkie bieżące ikony pod nazwami,
+/// „Zapisz szablon ikon…” na stronie skórki w Ustawieniach → Dodatki: wszystkie bieżące ikony pod nazwami,
 /// których szuka `skin.icon_set`.
 #[tauri::command]
 pub fn skin_icons_template(app: AppHandle) -> Result<(), String> {

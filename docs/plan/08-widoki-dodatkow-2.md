@@ -33,7 +33,8 @@ tylko ze zmiennych `--hk-*`.
   `icon` (1 znak / emoji), `badge` (do 8 znaków, np. „5”, „18/50”) i `danger` (czerwona pozycja, np. „Usuń serwer”).
   Komputer: nagłówki grup w pasku z boku. Telefon (`touch-modern`): zamiast rzędu „chipów” – poziom 0 z listą działów
   w grupach (wiersze K2 z ikoną, licznikiem i „›”), dział jako poziom K1, „‹” w pasku K0 wraca (własna
-  `mobileLayout()` okna przez `Hejka.m.whenActive`, wzór `addons.js`).
+  `mobileLayout()` okna przez `Hejka.m.whenActive`, wzór `addons.js`; od 2026-12-24 strona
+  w Ustawieniach, `settings-addons.js`).
 - ✅ **A2 – podstrony z zakładkami (P2):** widok może mieć `back` (tytuł powrotu, do 40 znaków) i `tabs`
   (`[{title, blocks}]`, do 8 zakładek; bloki wszystkich zakładek liczą się do limitu bloków widoku). Komputer:
   okruszki „‹ Role / Redakcja” i zakładki; telefon: poziom K1 z rzędem zakładek przyklejonym u góry. „‹” wysyła
@@ -102,7 +103,7 @@ tylko ze zmiennych `--hk-*`.
   `busy: "<hook>"` wskazuje hook wtyczki z jej szablonem i CSS.
 - ✅ **B5 – otwieranie z programu:** polecenie z manifestu może wskazać widok (`opens: "<view>"`) – program od razu
   pokazuje okno ze szkieletem (B6) i `busy`, wtyczka dostaje `command` i wypełnia treść. Strona dodatku w oknie
-  „Dodatki” może mieć przycisk „Otwórz…” do widoku (zamiast samych pól ustawień).
+  „Dodatki” (od 2026-12-24 strona w Ustawieniach) może mieć przycisk „Otwórz…” do widoku (zamiast samych pól ustawień).
   Zrobione: `opens` jest sekcją najwyższego poziomu `addon.json` (polecenie → widok albo `{view, window}`), nie polem
   polecenia – starszy program odrzuciłby dodatek z nieznanym polem w `plugin.commands`, a nieznane sekcje pomija.
 - ✅ **B6 – komunikat przy przekroczeniu `MAX_VIEWS`** (z listy błędów wyżej) – zamiast cichego odrzucenia: zamknięcie

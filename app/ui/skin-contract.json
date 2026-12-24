@@ -32,14 +32,9 @@
       "alias": "vcard-window",
       "description": "wizytówka"
     },
-    "addons": {
-      "file": "addons.html",
-      "alias": "addons-window",
-      "description": "Dodatki"
-    },
     "install": {
       "file": "addon-install.html",
-      "alias": "install-window",
+      "alias": "install-window addons-window",
       "description": "instalacja dodatku"
     },
     "popup": {

@@ -1,4 +1,4 @@
-//! Dodatki w aplikacji: skórki, emotikony, dźwięki, okno „Dodatki” i „Instalator dodatków”
+//! Dodatki w aplikacji: skórki, emotikony, dźwięki, strona „Dodatki” Ustawień i „Instalator dodatków”
 //! (wzór `frmInstallAddon`, 321×427) dla paczek `.hjk`. Paczka przychodzi z pliku podanego
 //! w wierszu poleceń, upuszczonego na okno albo wybranego w oknie (bajty w treści wywołania) –
 //! zawsze przez [`Package::read`] z limitami, a instalacja dopiero po potwierdzeniu.
@@ -1030,56 +1030,36 @@ pub fn sound_test(app: AppHandle, event: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-/// Okno „Dodatki” (lista skórek, emotikon, dźwięków i wtyczek; instalacja z pliku, usuwanie);
-/// `kind` – zakładka do pokazania (np. „Wtyczki” z odnośnika w Ustawieniach).
+/// Strona „Dodatki” w Ustawieniach (skórki, emotikony, dźwięki i wtyczki; instalacja z pliku, usuwanie);
+/// `kind` – zakładka do pokazania.
 #[tauri::command]
 pub async fn open_addons(app: AppHandle, kind: Option<Kind>) -> Result<(), String> {
-    let url = match kind {
-        Some(k) => format!(
-            "addons.html#{}",
-            serde_json::to_value(k)
-                .ok()
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .unwrap_or_default()
-        ),
-        None => "addons.html".into(),
-    };
-    if let Some(k) = kind {
-        let _ = crate::platform::emit_to(&app, "addons", "addons-tab", k);
-    }
-    crate::platform::open(
-        &app,
-        crate::platform::Win {
-            label: "addons",
-            title: &tr!("Dodatki"),
-            url,
-            size: (560.0, 600.0),
-            min_size: (420.0, 360.0),
-        },
-        true,
-    )
-    .map(|_| ())
+    crate::net::open_settings_at(&app, Some(&addons_target(kind, None)?))
 }
 
-/// Strona wtyczki w oknie „Dodatki” (zakładka „Wtyczki”, wtyczka wybrana) – akcja `open`
-/// z `settings` (API 3).
+/// Strona wtyczki w Ustawieniach → Dodatki – akcja `open` z `settings` (API 3).
 pub async fn open_plugin_page(app: AppHandle, id: &str) -> Result<(), String> {
-    if !is_valid_addon_id(id) {
-        return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
+    crate::net::open_settings_at(&app, Some(&addons_target(Some(Kind::Plugin), Some(id))?))
+}
+
+/// Miejsce na stronie „Dodatki”: „addons”, „addons:rodzaj” albo „addons:rodzaj:id” (czyta je `goTo`
+/// w settings.js). Identyfikator trafia do adresu okna, więc musi być poprawny.
+fn addons_target(kind: Option<Kind>, id: Option<&str>) -> Result<String, String> {
+    let mut target = "addons".to_owned();
+    let Some(kind) = kind else {
+        return Ok(target);
+    };
+    let kind = serde_json::to_value(kind).map_err(|e| e.to_string())?;
+    target.push(':');
+    target.push_str(kind.as_str().unwrap_or_default());
+    if let Some(id) = id {
+        if !is_valid_addon_id(id) {
+            return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
+        }
+        target.push(':');
+        target.push_str(id);
     }
-    let _ = crate::platform::emit_to(&app, "addons", "addons-pick", id.to_owned());
-    crate::platform::open(
-        &app,
-        crate::platform::Win {
-            label: "addons",
-            title: &tr!("Dodatki"),
-            url: format!("addons.html#plugin:{id}"),
-            size: (560.0, 600.0),
-            min_size: (420.0, 360.0),
-        },
-        true,
-    )
-    .map(|_| ())
+    Ok(target)
 }
 
 /// Strona wtyczki z okien programu (np. „Ustawienia sieci GG…” w menu ikony sieci).
@@ -1092,6 +1072,30 @@ pub async fn open_plugin_settings(app: AppHandle, id: String) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn addon_places_in_settings_have_checked_ids() {
+        assert_eq!(addons_target(None, None).unwrap(), "addons");
+        for (kind, name) in [
+            (Kind::Skin, "skin"),
+            (Kind::Emoticons, "emoticons"),
+            (Kind::Sounds, "sounds"),
+            (Kind::Plugin, "plugin"),
+        ] {
+            let target = addons_target(Some(kind), None).unwrap();
+            assert_eq!(target, format!("addons:{name}"));
+        }
+        assert_eq!(
+            addons_target(Some(Kind::Plugin), Some("gadu-gadu")).unwrap(),
+            "addons:plugin:gadu-gadu"
+        );
+        for bad in ["", "a:b", "a#b", "../x", "a b", "<b>"] {
+            assert!(
+                addons_target(Some(Kind::Plugin), Some(bad)).is_err(),
+                "{bad}"
+            );
+        }
+    }
 
     #[test]
     fn names_and_paths() {

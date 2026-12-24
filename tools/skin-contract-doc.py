@@ -54,7 +54,7 @@ def render(c):
     out.append("| Okno | `data-hk-window` | Dawna klasa `body` |")
     out.append("|---|---|---|")
     for name, w in c["windows"].items():
-        alias = f"`.{w['alias']}`" if w["alias"] else "–"
+        alias = ", ".join(f"`.{a}`" for a in w["alias"].split()) or "–"
         out.append(f"| {w['description']} | `{name}` | {alias} |")
     out.append("")
     out.append("**Części:**")

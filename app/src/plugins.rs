@@ -1320,7 +1320,7 @@ pub enum Action {
 /// Okno programu otwierane przez wtyczkę (`open`, API 3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OpenTarget {
-    /// Strona wtyczki w oknie „Dodatki” (jej ustawienia).
+    /// Strona wtyczki w Ustawieniach → Dodatki (jej ustawienia).
     Settings,
     /// Historia rozmów z kontaktem (pokojem).
     Archive { account: u32, jid: String },
@@ -4754,7 +4754,7 @@ fn disabled_reason(saved: &str, name: &str) -> String {
         )
 }
 
-/// Wtyczka w menedżerze (okno „Dodatki” → Wtyczki).
+/// Wtyczka w menedżerze (Ustawienia → Dodatki → Wtyczki).
 #[derive(Serialize)]
 pub struct PluginView {
     info: AddonInfo,

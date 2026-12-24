@@ -82,7 +82,7 @@
     "Pobierz z GitHuba <span data-latest></span>": "Download from GitHub <span data-latest></span>",
     "Wszystkie wydania": "All releases",
     "Do każdego wydania dołączamy sumy SHA-256.": "Every release comes with SHA-256 checksums.",
-    "Dodatek to jeden plik <code>.hjk</code>. Otwierasz go albo wybierasz w oknie „Dodatki”, a program najpierw pokazuje, o jakie uprawnienia prosi.": "An add-on is a single <code>.hjk</code> file. Open it or pick it in the add-ons window, and Hejka IM first shows which permissions it asks for.",
+    "Dodatek to jeden plik <code>.hjk</code>. Otwierasz go albo wybierasz w Ustawieniach → Dodatki, a program najpierw pokazuje, o jakie uprawnienia prosi.": "An add-on is a single <code>.hjk</code> file. Open it or pick it under Settings → Add-ons, and Hejka IM first shows which permissions it asks for.",
     "Zmieniają kolory, grafiki i układ okien.": "Change the colours, graphics and layout of windows.",
     "Emotikony i dźwięki": "Emoticons and sounds",
     "Zestawy obrazków i animacji oraz dźwięki zdarzeń.": "Sets of images and animations, and event sounds.",

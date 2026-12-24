@@ -269,7 +269,7 @@ pub enum Place {
     /// API 3: menu pola pisania i wiadomości w oknie rozmowy – tekst w zdarzeniu `command`
     /// (wzór `OnMsgContent/Popup`).
     Text,
-    /// API 3 (program 0.8.5): przycisk na stronie wtyczki w oknie „Dodatki” – działania
+    /// API 3 (program 0.8.5): przycisk na stronie wtyczki w Ustawieniach → Dodatki – działania
     /// konfiguracyjne, które nie zaśmiecają menu programu (`group` – nagłówek grupy przycisków).
     Settings,
     /// API 3 (program 0.9.6), tylko wtyczki sieci: menu wiadomości w rozmowie albo konferencji
@@ -361,7 +361,7 @@ pub enum FieldType {
     Number,
 }
 
-/// Pole ustawień wtyczki – program rysuje je na stronie wtyczki w oknie „Dodatki”.
+/// Pole ustawień wtyczki – program rysuje je na stronie wtyczki w Ustawieniach → Dodatki.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Field {
     pub id: String,

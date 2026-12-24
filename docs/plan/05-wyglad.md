@@ -13,7 +13,8 @@ Spis etapów: [PLAN.md](../PLAN.md)
   Emotikony / Dźwięki, opis, instalacja, usuwanie (używany dodatek → wbudowany). Ustawienia → Dodatki (pulpit
   i przyciski „Dodatki…” stron Skórki / Emotikony / Dźwięki): instalacja z pliku i lista wszystkich dodatków
   z usuwaniem, bez osobnego okna – dla Flatpaka, AppImage i Androida (plik z okna wyboru systemu, bez dostępu do
-  katalogów; na Androidzie bez filtra typu `.hjk`). Nowa zależność `flate2`
+  katalogów; na Androidzie bez filtra typu `.hjk`). Od 2026-12-24 okna „Dodatki” nie ma – całość jest stroną
+  w Ustawieniach ([etap 8](08-wtyczki.md)). Nowa zależność `flate2`
   (decyzja użytkownika 2026-12-06), `base64` z zatwierdzonej listy.
 - ✅ Własny format skórek: zmienne `--hk-*` i arkusz CSS (bez `@import`, `\` i adresów z sieci; obrazki z katalogu
   skórki jako `data:`), nakładane w każdym oknie jako arkusz konstruowany (CSP okien bez zmian dla stylów).

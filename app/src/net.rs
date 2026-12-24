@@ -3995,8 +3995,13 @@ pub fn close_all_chats(app: &AppHandle) {
 /// Okno ustawień (791×490 jak we wzorze).
 #[tauri::command]
 pub async fn open_settings(app: AppHandle, page: Option<String>) -> Result<(), String> {
-    let page = page.as_deref().and_then(settings_page);
-    let url = match page {
+    open_settings_at(&app, page.as_deref().and_then(settings_page))
+}
+
+/// Ustawienia na podanej stronie; `target` – nazwa strony albo miejsce na stronie „Dodatki”
+/// (`addons::addons_target`), już sprawdzone. Otwarte okno przechodzi do niej zdarzeniem.
+pub fn open_settings_at(app: &AppHandle, target: Option<&str>) -> Result<(), String> {
+    let url = match target {
         Some(p) => format!("settings.html#{p}"),
         None => "settings.html".to_owned(),
     };
@@ -4007,8 +4012,8 @@ pub async fn open_settings(app: AppHandle, page: Option<String>) -> Result<(), S
         size: (791.0, 490.0),
         min_size: (600.0, 400.0),
     };
-    if crate::platform::open(&app, win, true)?
-        && let Some(p) = page
+    if crate::platform::open(app, win, true)?
+        && let Some(p) = target
     {
         let _ = app.emit("settings-page", p);
     }

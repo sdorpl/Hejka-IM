@@ -27,6 +27,7 @@ Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md`
     Znajdź na liście, Dołącz do pokoju, Czaty – lista pokoi, Zainstaluj dodatek z pliku).
   - „Dodatki” = wtyczki i instalacja; skórki, emotikony i dźwięki tylko w Ustawieniach, a z ich stron „Szczegóły
     i usuwanie…” otwiera listę tego rodzaju. Strona „Dodatki” Ustawień na telefonie ukryta.
+    Od 2026-12-24 wszystkie rodzaje są na stronie w Ustawieniach, także na telefonie ([etap 8](08-wtyczki.md)).
   - Nowe widoki: „Czaty → Przeglądaj” (`browsePhone` w `rooms-view.js`: wybór serwera arkuszem, szukanie, filtr, postęp,
     pokoje, foldery i drzewo kanałów jako lista K2, 200 wierszy naraz), Serwery rozmów, Dołącz do pokoju, Nowy pokój,
     Konfiguracja pokoju (powiązania poziom niżej, zapis powiązania od razu).

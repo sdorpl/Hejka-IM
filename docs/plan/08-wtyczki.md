@@ -23,8 +23,21 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   wtyczek…” usunięte 2026-12-07 – powtarzało „Dodatki…”, wzór AQQ 3.0 ma jedną pozycję), pozycje na końcu menu kontaktu,
   przyciski na pasku okna rozmów, pola ustawień na stronie wtyczki – rysowane przez program, tylko tekst.
 - ✅ Menedżer wtyczek: zakładka „Wtyczki” okna „Dodatki” (stan, włącz/wyłącz, uprawnienia do odebrania,
-  ustawienia, ostatni komunikat, usuwanie) i wtyczki w Ustawienia → Dodatki. Instalator (wzór `frmInstallAddon`)
+  ustawienia, ostatni komunikat, usuwanie) i wtyczki w Ustawienia → Dodatki (od 2026-12-24 strona w Ustawieniach,
+  osobnego okna nie ma – punkt niżej). Instalator (wzór `frmInstallAddon`)
   pokazuje uprawnienia; instalacja = zgoda, „Włącz wtyczkę po instalacji”.
+- ◐ **Dodatki jako strona Ustawień** (2026-12-24, prośba użytkownika: jedno miejsce zamiast dwóch powtarzających
+  się list). Okno „Dodatki” (`addons.html`/`.js`/`.css`) usunięte, całość w Ustawienia → Dodatki
+  (`app/ui/settings-addons.js`): zakładki Wtyczki / Skórki / Emotikony / Dźwięki z liczbą (przy szukaniu – trafień),
+  szukanie po nazwie, autorze, opisie i identyfikatorze, dodatki z błędem na górze, przełącznik wtyczki w wierszu,
+  „Zainstaluj z pliku…”; wiersz otwiera stronę dodatku (powrót „‹ Dodatki” albo Esc). Włączanie, „Użyj”
+  i usuwanie zapisują się od razu. Na telefonie strona nie jest już ukryta. API wtyczek bez zmian; kontrakt skórek
+  bez okna `addons` (klasa `.addons-window` – alias okna instalatora). Sprawdzone: testy
+  `addon_places_in_settings_have_checked_ids`, `window_frames_follow_the_pattern`, `every_window_loads_i18n_first`,
+  przebieg w przeglądarce z atrapą mostu (komputer, telefon, po angielsku), pełna bramka i zrzuty programu na Linuksie
+  (`dodatki`, `wtyczki`, `wtyczki-polozenie`, `telefon-okna`, `telefon-widoki`). Scenariusz `wtyczki-otwieranie`:
+  strona wtyczki otwiera się dobrze, dalej staje na oknie Archiwum, które nie zamyka się klawiszem Esc – tak samo
+  w wydanym 0.9.27. ☐ Prawdziwy telefon, Windows.
 - ✅ Tryb awaryjny (wzór `frmFix`): `--bez-wtyczek` i znacznik `plugins-start.json` po przerwanym starcie
   wtyczek → „Wykryto problem” z wyłącz [zalecane] / usuń / pozostaw i „Zakończ program”.
 - ✅ SDK: `docs/WTYCZKI.md` (format, cykl życia, zdarzenia, akcje, uprawnienia, limity, protokół) i przykład

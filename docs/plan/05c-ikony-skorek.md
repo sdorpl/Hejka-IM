@@ -38,7 +38,7 @@ programu bez osobnego pliku.
 - ✅ **C. Format GIF** (biblioteka `gif`; przy wyłączonych animacjach pierwsza klatka)**.** Obok PNG i SVG także GIF (z animacją – wzór: animowane „Łączenie” w kompozycjach AQQ):
   rozpoznanie po zawartości, limit jak PNG (64 KiB), limit klatek i wymiarów (np. do 64×64 px, do 100 klatek), test
   na uszkodzonym i zbyt dużym pliku. Gdy są dwa pliki o tej samej nazwie – wygrywa SVG, potem PNG, potem GIF.
-- ✅ **D. Wygoda autora** (poza podglądem skórki: pokazuje ikony ze spisu, ikon dodatków nie)**.** Polecenie „Zapisz szablon ikon…” na stronie skórki w oknie „Dodatki” – zapisuje do
+- ✅ **D. Wygoda autora** (poza podglądem skórki: pokazuje ikony ze spisu, ikon dodatków nie)**.** Polecenie „Zapisz szablon ikon…” na stronie skórki w oknie „Dodatki” (od 2026-12-24 strona w Ustawieniach) – zapisuje do
   wybranego katalogu wszystkie bieżące ikony programu i zainstalowanych dodatków pod właściwymi nazwami (punkt
   wyjścia do rysowania); `tools/icon-sheet.py` pokazuje też ikony dodatków; podgląd skórki pokazuje podmienione
   ikony.

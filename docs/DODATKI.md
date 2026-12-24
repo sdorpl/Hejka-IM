@@ -10,7 +10,7 @@ Paczkę instaluje się z menu Program → „Zainstaluj dodatek z pliku…”, w
 okno programu albo podając przy uruchomieniu (`hejka-im paczka.hjk`). Ustawienia → Dodatki działają wszędzie,
 także w programie z Flatpaka, AppImage i na Androidzie: plik wybiera się w oknie wyboru plików systemu.
 Instalator pokazuje opis paczki i instaluje ją dopiero po potwierdzeniu. Paczka o tym samym identyfikatorze
-zastępuje poprzednią wersję. Dodatki usuwa się w Ustawienia → Dodatki albo w oknie Program → „Dodatki…”.
+zastępuje poprzednią wersję. Dodatki usuwa się w Ustawienia → Dodatki (tam prowadzi też Program → „Dodatki…”).
 
 Przykłady: `docs/przyklady/nocny-granat/` (skórka – same zmienne), `docs/przyklady/standard-2-6-modern/`
 (skórka z pełnym arkuszem: kompozycja Standard „2.6-modern” z AQQ-RS na klasach okien Hejki, od wersji 1.1
@@ -102,7 +102,7 @@ Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
   - **ikonę okien i zasobnika** (tylko komputer) – `app.png` i `tray.png`: kwadratowy PNG o boku 16–512 pikseli,
     do 64 KiB. Bez `tray.png` zasobnik ma ikonę z `app.png`. Ikona aplikacji na Androidzie się nie zmienia.
 
-  Punkt wyjścia do rysowania: okno „Dodatki” → strona skórki → **„Zapisz szablon ikon…”** (komputer) zapisuje
+  Punkt wyjścia do rysowania: Ustawienia → Dodatki → strona skórki → **„Zapisz szablon ikon…”** (komputer) zapisuje
   bieżące ikony programu i zainstalowanych dodatków pod nazwami, których szuka zestaw.
 - **`icons`** – pojedyncze ikony (także obok `icon_set` – nadpisują zestaw): nazwa ze spisu „Ikony” → plik PNG (do 64 KiB), SVG
   (do 16 KiB) albo – od 0.9.22, starszy program taką skórkę odrzuca – GIF (do 64 KiB, 64×64 pikseli i 100 klatek)
@@ -272,7 +272,7 @@ Standard „2.6-modern” AQQ-RS – `Contacts/Body.htm`, `Item.htm`, `Group.htm
 ### Okna wtyczek w skórkach (od programu 0.9.20)
 
 Wtyczka może wystawić **kontrakt swoich okien** (`ui-contract.json`): zmienne, części, stany i hooki – fragmenty, które
-skórka może zbudować po swojemu. Zobaczysz go w oknie „Dodatki” na stronie wtyczki, „Dla twórców skórek”; „Zapisz
+skórka może zbudować po swojemu. Zobaczysz go w Ustawienia → Dodatki → strona wtyczki, „Dla twórców skórek”; „Zapisz
 kontrakt…” daje plik. Skórka odpowiada sekcją najwyższego poziomu `plugins` – **obok** `skin`, bo starszy program
 nieznane sekcje pomija, a nieznane pole w `skin` odrzuca:
 
@@ -333,8 +333,7 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
 | Archiwum rozmów | `archive` | `.archive-window` |
 | konsola XML | `console` | `.console-window` |
 | wizytówka | `vcard` | `.vcard-window` |
-| Dodatki | `addons` | `.addons-window` |
-| instalacja dodatku | `install` | `.install-window` |
+| instalacja dodatku | `install` | `.install-window`, `.addons-window` |
 | dymek powiadomienia | `popup` | `.toast` |
 | lista zablokowanych | `blocked` | `.blocked-window` |
 | przeglądarka usług | `disco` | `.room-window` |

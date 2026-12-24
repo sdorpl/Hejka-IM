@@ -231,7 +231,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   ikona). Pulpit na telefonie zawsze w jednej kolumnie (także gdy skórka ustala własną siatkę – wcześniej dwie
   kolumny wychodziły poza ekran). Strona „Skórki”: lista i podgląd tej samej wysokości, pozycja listy – nazwa
   pogrubiona, pod nią opis w dwóch wierszach (wcześniej jeden wiersz ucięty w pół zdania); wybór efektu
-  przezroczystości w jednym rzędzie z opisem; „Zainstaluj z pliku…” i „Dodatki…” do prawej.
+  przezroczystości w jednym rzędzie z opisem; „Zainstaluj z pliku…” i „Dodatki…” (od 2026-12-24 „Szczegóły i usuwanie…”) do prawej.
 - Opcje stron czekają na OK/Zastosuj; zmiany kont zapisują się od razu (osobne okna edycji, jak we wzorze).
 - Edycja połączonego konta je rozłącza – nowe dane obowiązują od następnego połączenia.
 - Szyfrowanie: „Wybierane samo” (domyślnie), TLS od początku albo bez szyfrowania. Wybierane samo: rekordy SRV
@@ -327,12 +327,18 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   plik, liczbę plików i rozmiar, opis oraz wersję, którą zastąpi; „Włącz po instalacji” domyślnie zaznaczone.
   Enter instaluje, Esc anuluje; zamknięcie okna porzuca paczkę. Gdy zapis się nie uda, paczka zostaje
   w instalatorze.
-- Ustawienia → Dodatki (dodatek względem wzoru): „Zainstaluj dodatek z pliku…” i lista wszystkich dodatków
-  według rodzaju (nazwa, wersja, autor, opis; wbudowane bez „Usuń”), bo w pakietach z piaskownicą (Flatpak,
-  Android) i bez menu „Dodatki…” w osobnym oknie to jedyna wygodna droga. Plik wybiera okno wyboru plików
-  WebView (w Flatpaku – portal systemu), program dostaje jego bajty, nie ścieżkę; na Androidzie bez filtra
-  `.hjk` (system nie zna tego typu – paczkę i tak sprawdza rdzeń). Przyciski „Dodatki…” na stronach Skórki,
-  Emotikony i Dźwięki prowadzą do tej strony.
+- Ustawienia → Dodatki (od 2026-12-24 jedyne miejsce; dodatek względem wzoru): osobne okno „Dodatki” usunięte,
+  bo powtarzało listę ze strony Ustawień (prośba użytkownika). Zakładki Wtyczki, Skórki, Emotikony i Dźwięki
+  z liczbą dodatków (przy szukaniu – trafień), szukanie po nazwie, autorze, opisie i identyfikatorze, dodatki
+  z błędem na górze, przełącznik wtyczki w wierszu i „Zainstaluj z pliku…”. Wiersz otwiera stronę dodatku: opis
+  i stan, u wtyczki także ustawienia, działania, uprawnienia i dziennik; skórki i zestawy mają „Użyj”; na dole
+  „Usuń dodatek…” (nie przy wbudowanych). Powrót – „‹ Dodatki” albo Esc. Włączanie, „Użyj” i usuwanie zapisują
+  się od razu, bez OK; „Użyj” nie zapisuje przy okazji innych zmian czekających na OK, a o polecane zestawy skórki
+  pyta. Plik wybiera okno wyboru plików WebView (w Flatpaku – portal systemu), program dostaje jego bajty, nie
+  ścieżkę; na Androidzie bez filtra `.hjk` (system nie zna tego typu – paczkę i tak sprawdza rdzeń).
+- Do strony „Dodatki” prowadzą Program → „Dodatki…”, „Ustawienia sieci …”, akcja `open: settings` wtyczki
+  i przyciski „Szczegóły i usuwanie…” na stronach Skórki, Emotikony i Dźwięki. Miejsce to `addons`,
+  `addons:rodzaj` albo `addons:rodzaj:id`; identyfikator sprawdza rdzeń (`addons_target`), bo trafia do adresu okna.
 - Okno instalatora otwierane z wiersza poleceń powstaje dopiero po starcie pętli zdarzeń – utworzone w trakcie
   `setup` zostawało puste (WebKitGTK).
 - Skórka działa we wszystkich oknach naraz (zdarzenie `skin-changed`). Zmienne nakładane na `:root`, arkusz –
@@ -990,7 +996,8 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   wtyczki zużywającej pamięć), wtyczki nie są uruchamiane, a okno listy pokazuje warstwę „Wykryto problem” z nazwą
   podejrzanych wtyczek i tymi samymi trzema rozwiązaniami oraz „Zakończ program”. `hejka-im --bez-wtyczek` – start
   bez wtyczek bez pytania (komunikat; menedżer pokazuje tryb awaryjny).
-- **Okna.** Menedżer wtyczek to zakładka „Wtyczki” okna „Dodatki” (Program → „Dodatki…”; do 2026-12-07 także
+- **Okna.** Menedżer wtyczek to zakładka „Wtyczki” strony Ustawienia → Dodatki (Program → „Dodatki…”; do
+  2026-12-24 zakładka osobnego okna „Dodatki”, do 2026-12-07 także
   podmenu Program → Wtyczki → „Menedżer wtyczek…” – usunięte jako powtórzenie „Dodatków”, wzór AQQ 3.0 ma w menu
   Program jedną pozycję „Dodatki dla AQQ”):
   lista ze stanem (działa, wyłączona, błąd, błąd przy starcie, zawieszona), na stronie wtyczki (od 0.8.5 w kartach) nagłówek
@@ -1002,7 +1009,7 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   „Szczegóły i uprawnienia” (autor, licencja, opis, uprawnienia z polami do odebrania, serwery, polecenia
   w innych oknach) – rysuje je program, tylko tekst. Menu ikony sieci z wtyczki ma „Ustawienia sieci …”
   (strona wtyczki). Odstępstwo od wzoru: wtyczka GG AQQ ma działania konta i listy w menu programu i ikony –
-  Hejka trzyma je na stronie dodatku (zlecenie użytkownika 2026-12-12), w menu zostaje losowanie rozmówcy. Ustawienia → Dodatki: wtyczki z polem „włączona”, „Ustawienia…” i „Usuń”. Instalator
+  Hejka trzyma je na stronie dodatku (zlecenie użytkownika 2026-12-12), w menu zostaje losowanie rozmówcy. Na liście wtyczek przełącznik w wierszu; usuwanie na dole strony wtyczki. Instalator
   pokazuje uprawnienia („instalacja oznacza zgodę”) i „Włącz wtyczkę po instalacji”; nowa wersja wtyczki sieci
   łączy jej połączone konta od nowa (sesja działa na module wczytanym przy łączeniu). Polecenia: menu Program
   wprost (nad „Dodatki…”, jak pozycje wtyczek w AQQ), koniec menu kontaktu, przyciski na końcu paska okna rozmów.
@@ -3227,7 +3234,7 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
 - Nagłówek pokoju (nowy widok rozmowy, wszędzie – 2026-12-17): nazwa pokoju z ulubionych, a bez niej – z serwera
   (disco#info pokoju, tożsamość „conference”, jedno zapytanie na pokój i okno), ta sama nazwa na karcie; do
   odpowiedzi i gdy nazwa to sam adres – „#adres” (karta – nazwa rozmowy) jak dotąd.
-- Dziennik wtyczki (2026-12-22): karta „Dziennik” na stronie wtyczki z modułem WASM w oknie Dodatki, zwinięta. Wpisy
+- Dziennik wtyczki (2026-12-22): karta „Dziennik” na stronie wtyczki z modułem WASM w Ustawienia → Dodatki (do 2026-12-24 – w oknie „Dodatki”), zwinięta. Wpisy
   akcji `log`, błędy (`error`), start i nieudany start sesji, zbyt długa obsługa zdarzenia. Trzymane tylko w pamięci
   (`hejka_core::plugin_log`): do 200 wpisów na wtyczkę i 500 znaków na wpis, powtórzenia liczone w jednym wierszu;
   znikają po zamknięciu programu i po usunięciu wtyczki. Otwarta karta odświeża się co 2 s; „Kopiuj” i „Wyczyść”.
@@ -3304,10 +3311,10 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   - Sortowanie (Kontakty → Sortowanie…): na cały ekran zamiast okna pytania – „Sortuj kontakty według” i
     „Kolejność grup” jako listy przestawiane, grupa z „Usuń z kolejności” w „⋮”, „Dodaj grupę…” jako akcja główna
     (arkusz z wyborem grupy); każda zmiana zapisuje się od razu i od razu przestawia listę kontaktów, bez OK.
-  - Dodatki: lista wtyczek; skórki, emotikony i dźwięki tylko w Ustawieniach (od 2026-12-24), a „Szczegóły i usuwanie…”
-    na ich stronach otwiera listę tego rodzaju (wersja i autor albo „wbudowany”; wtyczka – stan i przełącznik „Włączona” w wierszu; „⋮” Szczegóły/Usuń) → strona dodatku (ta sama
+  - Dodatki (od 2026-12-24 strona Ustawień ze wszystkimi rodzajami w zakładkach, strona dodatku to kolejny poziom
+    widoku; „Szczegóły i usuwanie…” na stronach Skórki, Emotikony i Dźwięki otwiera zakładkę ich rodzaju): lista (wersja i autor albo „wbudowany”; wtyczka – stan i przełącznik „Włączona” w wierszu; „⋮” Szczegóły/Usuń) → strona dodatku (ta sama
     co na komputerze – opis, a dla wtyczki stan, ustawienia, działania, źródła powiadomień, uprawnienia; „Usuń”
-    w „⋮” paska). „Zainstaluj z pliku…” – akcja główna list. Strona wtyczki otwierana poleceniem wtyczki („open”)
+    w „⋮” paska). „Zainstaluj z pliku…” – przycisk nad listą. Strona wtyczki otwierana poleceniem wtyczki („open”)
     albo z menu ikony sieci – od razu na poziomie wtyczki; usunięty dodatek – powrót do listy z komunikatem.
   - Instalator dodatku: opis paczki na cały ekran (nagłówek, dane, opis, ostrzeżenia), „Włącz po instalacji” jako
     przełącznik, uprawnienia wtyczki jako lista czytelnym pismem (z serwerami przy sieci, https i XMPP) pod

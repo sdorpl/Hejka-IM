@@ -262,7 +262,7 @@ pub trait PluginHost: Send + Sync {
         let _ = (name, args);
         Err("widok powiadomień niedostępny".into())
     }
-    /// Stan konta tej sesji na stronie wtyczki w oknie „Dodatki” (API 3, `info`, program 0.8.5):
+    /// Stan konta tej sesji na stronie wtyczki w Ustawieniach → Dodatki (API 3, `info`, program 0.8.5):
     /// pary napis – wartość, sprawdzone przez sesję; pusta lista – bez stanu.
     fn info(&self, rows: &[(String, String)]) -> Result<(), String> {
         let _ = rows;

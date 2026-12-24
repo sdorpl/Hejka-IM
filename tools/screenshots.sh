@@ -188,6 +188,9 @@ click() {
     sleep 0.5
 }
 
+# Ustawienia → Dodatki na komputerze (791×490): n-ty wiersz listy; dodatki z błędem są na górze.
+addon_row() { click 300 $((125 + ($1 - 1) * 44)); }
+
 # Zrzut okna; puste (jeszcze nienarysowane) okno – ponów do 15 s.
 shot() {
     tries=0
@@ -588,8 +591,15 @@ click 40 422
 click 465 230                    # „Dźwięki”
 shot 31-ustawienia-dzwieki
 click 40 422
-click 465 254                    # „Dodatki – instalacja i usuwanie”
+click 465 254                    # „Dodatki”
 shot 31b-ustawienia-dodatki
+click 141 91                     # zakładka „Skórki”
+addon_row 1
+sleep 0.5
+shot 31c-ustawienia-dodatki-skorka
+$X key Escape                    # do listy
+sleep 0.5
+wait_window "Ustawienia – Dodatki"
 $X key Escape
 sleep 1
 }
@@ -1862,9 +1872,13 @@ shot 68-menu-kontaktu-wtyczka
 $X key Escape
 click 30 12
 click 60 203                     # „Dodatki…” (pod poleceniem wtyczki)
-wait_window "Dodatki"
-click 255 18                     # zakładka „Wtyczki” – menedżer wtyczek
+wait_window "Ustawienia – Dodatki"
+shot 69a-lista-wtyczek
+addon_row 1
+sleep 0.5
 shot 69-menedzer-wtyczek
+$X key Escape
+sleep 0.5
 $X key Escape
 sleep 1
 
@@ -1924,10 +1938,12 @@ sleep 4
 grep -q 'wtyczka wyjatek: .*zepsuta wtyczka' "$out/app.log" || fail "wyjątek przy starcie wtyczki bez komunikatu"
 click 30 12
 click 60 203                     # „Dodatki…” – stan wtyczki z wyjątkiem
-wait_window "Dodatki"
-click 255 18                     # zakładka „Wtyczki”
+wait_window "Ustawienia – Dodatki"
+addon_row 1                      # wtyczka z błędem na górze listy
 sleep 0.5
 shot 70a-wyjatek-przy-starcie
+$X key Escape
+sleep 0.5
 $X key Escape
 sleep 1
 kill "$pid"
@@ -1943,11 +1959,13 @@ wait_window "Hejka IM"
 shot 70-petla-wylaczona
 click 30 12
 click 60 203                     # „Dodatki…” – stan zawieszonej wtyczki
-wait_window "Dodatki"
-click 255 18                     # zakładka „Wtyczki”
-click 60 67                      # „Pętla” na liście
+wait_window "Ustawienia – Dodatki"
+shot 71a-lista-z-bledami
+addon_row 1                      # „Pętla” – wyłączona po zawieszeniu, na górze listy
 sleep 0.5
 shot 71-menedzer-petla
+$X key Escape
+sleep 0.5
 $X key Escape
 sleep 1
 kill "$pid"
@@ -2321,16 +2339,17 @@ sleep 1
 wait_window "Hejka IM"
 click 30 10
 click 60 200                     # „Dodatki…”
-wait_window "Dodatki"
-click 255 18                     # zakładka „Wtyczki”
-sleep 0.5
-click 60 67                      # „Gdzie jestem”
+wait_window "Ustawienia – Dodatki"
+shot 79j0-polozenie-lista
+addon_row 1      # „Gdzie jestem”
 sleep 0.5
 shot 79j-polozenie-strona-dodatku
-click 490 443                    # „Cofnij zgodę”
+click 639 332                    # „Cofnij zgodę”
 sleep 1
 python3 -I -c 'import json,sys; sys.exit("location" in json.load(open(sys.argv[1]))["plugins"]["polozenie"])' \
     "$HEJKA_DATA_DIR/plugins.json" || fail "„Cofnij zgodę” nie usunęło położenia"
+$X key Escape
+sleep 0.5
 $X key Escape
 sleep 1
 wait_window "Hejka IM"
@@ -2380,9 +2399,11 @@ logged 'otwarto: pomoc' || fail "open-url po poleceniu nie zadziałał"
 grep -q 'https://hejka.example/pomoc' "$out/xdg-open.log" 2>/dev/null || fail "przeglądarka nie dostała adresu"
 click 30 10
 sleep 0.5
-click 100 177                    # „Ustawienia …” – strona wtyczki w oknie „Dodatki”
-wait_window "Dodatki"
+click 100 177                    # „Ustawienia …” – strona wtyczki w Ustawieniach
+wait_window "Ustawienia – Dodatki"
 shot 78b-otwieranie-ustawienia
+$X key Escape
+sleep 0.5
 $X key Escape
 sleep 1
 wait_window "Hejka IM"
@@ -3566,10 +3587,15 @@ sc_telefon_okna() {
 # Pozycja zakładki „Program” arkusza menu przewiniętego do końca (y): okno otwiera dotknięcie pozycji.
 prog_item() { nav menu; sleep 0.8; wheel 180 500 10; click 120 "$1"; }
 phone_start true false true
-echo "Telefon (nowy): Dodatki – wtyczki, przejście do Ustawień (skórki, emotikony, dźwięki)"
+echo "Telefon (nowy): Dodatki – strona Ustawień z zakładkami rodzajów"
 prog_item 498
-wait_window "Dodatki"
+wait_window "Ustawienia – Dodatki"
 shot w01-dodatki
+click 105 185                    # zakładka „Skórki”
+sleep 0.5
+shot w01b-dodatki-skorki
+$X key Escape                    # pulpit ustawień
+sleep 0.8
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Transfery plików – stopka zawijana, bez „Zamknij” (Wstecz paska widoku)"
@@ -3603,13 +3629,6 @@ sleep 1
 shot w14-ustawienia-proxy
 $X key Escape                    # pulpit
 sleep 0.8
-$X key Escape
-wait_window "Hejka IM"
-echo "Telefon (nowy): Dodatki – Wtyczki"
-prog_item 498
-wait_window "Dodatki"
-sleep 0.5
-shot w01b-dodatki-wtyczki
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (nowy): Dodaj kontakt – okno pytania jako arkusz"
@@ -3741,42 +3760,28 @@ sleep 0.8
 shot v17-kreator-wstecz
 $X key Escape                    # Wstecz na pierwszym kroku – Anuluj
 sleep 0.8
-echo "Telefon (układ telefonu, R2): Dodatki – wtyczki; skórki przez Ustawienia → Skórki → „Szczegóły i usuwanie…”"
+echo "Telefon (układ telefonu, R2): Dodatki – lista; skórki przez Ustawienia → Skórki → „Szczegóły i usuwanie…”"
 r2_prog_item() { nav menu; sleep 0.8; wheel 180 500 10; click 120 "$1"; }
 r2_prog_item 498                 # „Dodatki…”
-wait_window "Dodatki"
+wait_window "Ustawienia – Dodatki"
 shot v20-dodatki
-click 150 "${LOOKS_Y:-232}"      # „Skórki, emotikony i dźwięki” – Ustawienia
-wait_window "Ustawienia"
-sleep 1
-click 120 591                    # „Skórki”
+$X key Escape                    # pulpit ustawień
+sleep 0.8
+wheel 180 400 10
+click 120 "${SKINS_Y:-478}"      # „Skórki”
 sleep 1.5
 shot v21-ustawienia-skorki
-# Bez menedżera okien (Xvfb) otwarte już okno nie wychodzi na wierzch – Ustawienia przy zamkniętych Dodatkach.
-$X key Escape
-sleep 0.8
-$X key Escape
-sleep 0.8
-$X key Escape
-wait_window "Hejka IM"
-r2_prog_item 258                 # „Ustawienia”
-wait_window "Ustawienia"
-click 120 591                    # „Skórki”
-sleep 1.5
 wheel 180 640 20                 # koniec strony – przyciski instalacji i usuwania
 sleep 0.5
 click "${MANAGE_X:-250}" "${MANAGE_Y:-640}"   # „Szczegóły i usuwanie…”
-wait_window "Dodatki"
+wait_window "Ustawienia – Dodatki"
 shot v21a-dodatki-skorki
-click 150 88                     # pierwsza skórka – strona dodatku
+click 150 243                    # pierwsza skórka – strona dodatku
 sleep 1
 shot v22-dodatki-skorka
 $X key Escape                    # Wstecz – lista
 sleep 0.8
-$X key Escape                    # Wstecz – zamyka listę skórek
-sleep 0.8
-wait_window "Ustawienia"
-$X key Escape
+$X key Escape                    # Wstecz – pulpit
 sleep 0.8
 $X key Escape
 wait_window "Hejka IM"
@@ -3861,17 +3866,19 @@ sleep 2
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu, R2): Dodatki – Wtyczki z przełącznikiem, wyłączenie, strona wtyczki"
 r2_prog_item 498
-wait_window "Dodatki"
+wait_window "Ustawienia – Dodatki"
 shot v34-dodatki-wtyczki
-click 249 90                     # przełącznik pierwszej wtyczki – wyłącza
+click 236 242                    # przełącznik pierwszej wtyczki – wyłącza
 sleep 1.5
 python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1]))["plugins"]; sys.exit(0 if not p["autoodpowiedz"]["enabled"] else 1)' \
     "$HEJKA_DATA_DIR/plugins.json" || fail "przełącznik w wierszu nie wyłączył wtyczki"
-click 150 88                     # strona wtyczki
+click 100 243                    # strona wtyczki
 sleep 1
 shot v35-dodatki-wtyczka
 $X key Escape
-sleep 0.5
+sleep 0.8
+$X key Escape
+sleep 0.8
 $X key Escape
 wait_window "Hejka IM"
 echo "Telefon (układ telefonu): dwa konta – poziomy w widoku, Wstecz cofa poziom"
