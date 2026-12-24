@@ -1551,6 +1551,15 @@ strona pliku ładuje ramkę `https://p.gg.pl/p/c/<id>/<nazwa>` (`edbox_cookie_pa
 (do 0.8.8 / 3.14.2) – od programu 0.8.9 odnośnik `media` może nieść `cookie` (jedna para `nazwa=wartość`, znaki
 tokenu, do 256 bajtów; test sesji `api3_message_media`), dodatek GG podaje `<id>=1`.
 
+### Odnośniki do konferencji i odczyt poza programem (od 0.9.27, 2026-12-24)
+
+- Zakres `room` w `styles` podaje identyfikator konferencji, nie adres: program dokleja domenę sieci konta, więc wtyczka
+  nie skieruje kliknięcia do innej sieci ani na inne konto. `message` i `time` są dozwolone tylko razem z `room`.
+- Archiwum dalej trzyma sam tekst; wyjątkiem są zakresy `room` (`Entry.rooms`), bo bez nich nazwa po ponownym otwarciu
+  rozmowy przestawałaby prowadzić do konferencji. Zmiana albo wycofanie wiadomości usuwa je.
+- Akcja `news-read` oznacza tylko wpisy tej samej wtyczki, źródła i konta; program nie odsyła zdarzenia, więc nie ma
+  pętli między dwoma klientami sieci.
+
 ### Braki Discorda w API wtyczek (od 0.9.26, 2026-12-24)
 
 Ponad wzór; bez nowych nazw w `protocol.features` (wtyczka patrzy na `host.version`), więc starszy program po prostu pomija pola

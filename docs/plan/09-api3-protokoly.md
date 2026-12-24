@@ -328,6 +328,11 @@ commit w programie, potem w `Hejka-GG`):
      - ✅ GG: „W pobliżu” w kryteriach losowania (`lat`, `lng` w zapytaniu), pociągnięcie karty losuje dalej.
      - ✅ Emulator Androida: gest, pytanie systemu, stała zgoda i nowe położenie po przeniesieniu.
      - ☐ Pomiar na prawdziwym urządzeniu (GeoClue, Windows, macOS, telefon) i losowanie w pobliżu na prawdziwym serwerze GG.
+   - ✅ **Odnośnik do konferencji i przeczytany wpis (od 0.9.27, 2026-12-24, za zgodą użytkownika; ogólne, nie dla jednej
+     sieci):**
+     - ✅ Zakres `styles` z `room` (i `message`, `time`), na liście `host.styles`: klik przechodzi do konferencji albo
+       wysyła `room-join`, potem do wiadomości. Granica danych: `hejka-core/src/format.rs`; sieć bez `rooms` – błąd akcji.
+     - ✅ Akcja `news-read {source, key}` – wpis „Powiadomień” przeczytany w innym kliencie sieci.
    - ◐ **Braki Discorda w API (od 0.9.26, zlecenie 2026-12-24 z raportu braków; głos i wideo pominięte na życzenie
      użytkownika)** – bez nowych nazw w `protocol.features`, wtyczka rozpoznaje po `host.version`:
      - ✅ `message-error {id, to|room, text}` – powód pod niewysłaną wiadomością; `message-encrypted` i pole `encrypted`

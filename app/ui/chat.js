@@ -213,11 +213,26 @@ const chatOpt = (name, c) => {
 /** Treść bez wiersza cytatu od wtyczki (`↪ kto: początek`) – gdy cytat rysuje program. */
 const withoutQuote = (body) => body.replace(/^↪ [^\n]*(?:\n|$)/, "");
 
+/** Wiadomość, do której należy wiersz: plik wiadomości z treścią albo kilkoma obrazkami jest osobnym wierszem bez
+ *  identyfikatora, tuż pod jej wierszem (`media_line` w rdzeniu) – reakcje, odpowiedź i polecenia dotyczą jej. */
+function messageOf(c, line) {
+  if (line.has_id || line.system || !(line.silent || line.history) || !isMediaMark(line.body)) return line;
+  for (let i = c.lines.findIndex((l) => l.id === line.id) - 1; i >= 0; i -= 1) {
+    const l = c.lines[i];
+    if (l.system || l.time !== line.time || l.incoming !== line.incoming || (l.resource || "") !== (line.resource || "")) break;
+    if (l.has_id) return l;
+    if (!isMediaMark(l.body)) break;
+  }
+  return line;
+}
+
 /** Reakcje pod wiadomością: rozmówcy i własne (własne – zaznaczone; kliknięcie wycofuje). „☺+” stoi w każdym dymku,
  *  na który można zareagować; bez reakcji – na końcu treści (klasa `add-only`), żeby nie dokładać wiersza. */
 function reactionsNode(c, line) {
+  // Plik wiadomości: sam „☺+”; reakcje stoją przy jej treści.
+  const whole = messageOf(c, line);
   const all = [...(line.their_reactions || []), ...(line.my_reactions || [])];
-  const can = reactable(c, line);
+  const can = reactable(c, whole);
   if (!all.length && !can) return null;
   const counts = new Map();
   for (const r of all) counts.set(r, (counts.get(r) || 0) + 1);
@@ -230,7 +245,7 @@ function reactionsNode(c, line) {
   // Szybkie dodanie innej reakcji (wzór: Discord) – okno wyboru. Znak „☺+” jest z arkusza: nie trafia do
   // kopiowanego tekstu ani do wyszukiwania w rozmowie.
   can ? h("button", { type: "button", class: "react-add", title: tr("Dodaj reakcję"), "aria-label": tr("Dodaj reakcję"),
-    onclick: () => pickReaction(c, line) }) : null);
+    onclick: () => pickReaction(c, whole) }) : null);
 }
 
 /** Reakcja do pokazania: emoji sieci wtyczki – obrazek, reszta – tekst. */
@@ -296,21 +311,22 @@ async function moderateLine(c, line) {
 function lineMenu(c, line, ev) {
   if (line.system) return;
   ev.preventDefault();
+  const whole = messageOf(c, line);
   // Szybkie reakcje (wzór: Discord): rząd najczęściej używanych emoji nad pozycjami menu (komputer i telefon),
   // na końcu „☺+” – okno wyboru z wyszukiwaniem (także `:nazwa:` własnego emoji serwera sieci wtyczki).
   const reactions = [...frequentReactions(c, 5).map((r) => ({
-    label: reactionLabel(c, r), checked: (line.my_reactions || []).includes(r), action: () => react(c, line, r),
-  })), { label: "☺+", title: tr("Inna reakcja"), action: () => pickReaction(c, line) }];
-  const other = { label: tr("Inna reakcja…"), action: () => pickReaction(c, line) };
+    label: reactionLabel(c, r), checked: (whole.my_reactions || []).includes(r), action: () => react(c, whole, r),
+  })), { label: "☺+", title: tr("Inna reakcja"), action: () => pickReaction(c, whole) }];
+  const other = { label: tr("Inna reakcja…"), action: () => pickReaction(c, whole) };
   const items = [
-    canReply(c, line) ? { label: tr("Odpowiedz"), icon: "message", quick: true,
-      action: () => startCompose(c, line, "reply") } : undefined,
+    canReply(c, whole) ? { label: tr("Odpowiedz"), icon: "message", quick: true,
+      action: () => startCompose(c, whole, "reply") } : undefined,
     canCorrect(c, line)
       ? { label: tr("Popraw"), icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
-    canRetract(c, line) ? { label: tr("Wycofaj…"), danger: true, action: () => retractLine(c, line) } : undefined,
-    canModerate(c, line) ? { label: tr("Usuń wiadomość…"), danger: true, action: () => moderateLine(c, line) } : undefined,
+    canRetract(c, whole) ? { label: tr("Wycofaj…"), danger: true, action: () => retractLine(c, whole) } : undefined,
+    canModerate(c, whole) ? { label: tr("Usuń wiadomość…"), danger: true, action: () => moderateLine(c, whole) } : undefined,
     // Telefon (nowy interfejs): ten sam wybór otwiera „☺+” w rzędzie nad pozycjami arkusza.
-    reactable(c, line) && !modernUi() ? other : undefined,
+    reactable(c, whole) && !modernUi() ? other : undefined,
   ].filter(Boolean);
   if (!line.retracted) {
     if (items.length) items.push(null);
@@ -320,13 +336,13 @@ function lineMenu(c, line, ev) {
   // API 3: polecenia wtyczek dla zaznaczonego tekstu wiadomości (bez zaznaczenia – cała treść).
   if (!line.retracted) {
     const sel = String(window.getSelection() || "").trim();
-    items.push(...pluginTextItems(sel || Hejka.emojiText(line.body)), ...pluginMessageItems(c, line));
+    items.push(...pluginTextItems(sel || Hejka.emojiText(line.body)), ...pluginMessageItems(c, whole));
   }
   items.push(null, c.room ? null : loadPreviousItem(c), { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() });
   popup(items.filter((x, i) => x !== null || items[i - 1] !== null), ev.clientX, ev.clientY, {
     head: { name: c.room ? roomName(c, line.resource) || "?" : line.incoming ? c.name || c.jid : tr("Ja"), sub: `${smartDate(line.time)} ${time(line.time)}`.trim(),
       desc: line.retracted ? "" : Hejka.emojiText(hiddenBody(line)) || "" },
-    chips: reactable(c, line) ? reactions : null,
+    chips: reactable(c, whole) ? reactions : null,
   });
 }
 
@@ -483,10 +499,11 @@ const canReply = (c, l) => chatOpt("replies", c) && !l.system && (!l.history || 
 Hejka.touch.swipe($("#messages"), {
   item: "[data-line]",
   through: true,
-  enabled: (el) => { const x = lineOf(el); return Boolean(x && canReply(x.c, x.l)); },
+  enabled: (el) => { const x = lineOf(el); return Boolean(x && canReply(x.c, messageOf(x.c, x.l))); },
   right: { label: tr("Odpowiedz"), icon: "message", run: (el) => {
     const x = lineOf(el);
-    if (x && canReply(x.c, x.l)) startCompose(x.c, x.l, "reply");
+    const l = x && messageOf(x.c, x.l);
+    if (l && canReply(x.c, l)) startCompose(x.c, l, "reply");
   } },
 });
 
@@ -3118,6 +3135,7 @@ listen("chat-tab-closed", ({ account, jid }) => {
 listen("chat-focus", async ({ account, jid }) => {
   await load();
   activate(`${account}|${jid}`);
+  roomLinkOpened(`${account}|${jid}`);
 });
 
 /** Częste zdarzenia: pierwsze od razu, następne razem najwcześniej `ms` po poprzednim przebiegu (bez nakładania). */

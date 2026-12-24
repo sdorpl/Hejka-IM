@@ -647,6 +647,7 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
     let line = line.clone();
     // Archiwum trzyma sam tekst – adres odnośnika z napisem obok napisu.
     let body = hejka_core::format::with_links(&line.body, &line.styles);
+    let rooms = hejka_core::format::room_links(&line.body, &line.styles);
     archive_write(app, move |app, net, ar| {
         let (reply_to, reply_text) = line
             .reply
@@ -663,6 +664,7 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
             encrypted: line.encrypted && !line.untrusted,
             reply_to,
             reply_text,
+            rooms: &rooms,
         };
         match ar.append(account, &peer, msg) {
             Ok(_) => {
@@ -787,6 +789,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
             encrypted,
             reply_to: &reply.id,
             reply_text: &reply.text,
+            rooms: &[],
         };
         match store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
             Ok(added) if !network => {
@@ -992,6 +995,7 @@ fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
         time: e.time,
         incoming: e.incoming,
         encrypted: e.encrypted && !e.retracted,
+        styles: if e.retracted { Vec::new() } else { e.rooms },
         reply: if e.retracted {
             Default::default()
         } else {
@@ -1451,7 +1455,9 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
             Ui::ChannelsChanged { account } => app.emit("channels-changed", account),
-            Ui::ReadElsewhere { .. } => {
+            Ui::ReadElsewhere { account, jid } => {
+                // Powiadomienie systemu o rozmowie przeczytanej w innym programie też znika (telefon).
+                crate::platform::message_seen(app, account, &jid);
                 crate::platform::emit_to(app, "chat", "chat-tabs-changed", ())
             }
             u @ (Ui::RoomJoined { .. }
@@ -3265,6 +3271,7 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
                     body: l.body,
                     ids: l.ids,
                     reply: l.reply,
+                    styles: l.styles,
                     ..Default::default()
                 }
             })

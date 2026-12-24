@@ -175,7 +175,7 @@ def main():
                         send(conn, "room-joined", {"room": room, "title": f"#{room} – Serwer testowy",
                                                    "participants": [], "nick": "Ja na serwerze", "typing": True})
                         send(conn, "room-message", {"room": room, "from": "bot", "nick": "Bot z serwera",
-                                                    "body": "Witaj na kanale"})
+                                                    "id": f"w-{room}", "body": "Witaj na kanale"})
                         if room == "c2":
                             # Własne emoji sieci (API 3, od 0.9.23): dwa zestawy do okna wyboru.
                             send(conn, "emoji-set", {"set": "srv2", "name": "Gry", "items": [
@@ -209,6 +209,14 @@ def main():
                         send(conn, "message-error", {"room": "c2", "id": msg["data"]["id"],
                                                      "text": "Brak uprawnień do pisania"})
                         send(conn, "chat-state", {"room": "c2", "from": "ola", "nick": "Ola", "state": "composing"})
+                        continue
+                    # Od 0.9.27: nazwa konferencji w treści prowadzi do niej i do wskazanej wiadomości.
+                    if msg.get("event") == "room-send" and msg["data"].get("body") == "Kanaly":
+                        send(conn, "room-message", {
+                            "room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "od1",
+                            "body": "Zapraszam na #gry wieczorem",
+                            "styles": [{"start": 13, "end": 17, "room": "c3", "message": "w-c3",
+                                        "time": int(time.time())}]})
                         continue
                     if msg.get("event") == "poll-vote":
                         poll = json.loads(json.dumps(POLL))

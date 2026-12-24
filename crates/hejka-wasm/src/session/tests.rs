@@ -3071,7 +3071,7 @@ fn start_gives_host_utc_offset() {
     // Rodzaje stylów ponad pierwszy zestaw (od 0.9.24).
     assert_eq!(
         m["host"]["styles"],
-        json!(["code", "spoiler", "link", "block"])
+        json!(["code", "spoiler", "link", "block", "room"])
     );
     assert_eq!(
         m["host"]["media"],
@@ -3661,6 +3661,41 @@ async fn api3_news_read_goes_to_plugin() {
     }
     let ev = peer.event("news-read").await;
     assert_eq!(ev, json!({ "source": "mentions", "key": "70:81" }));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Wpis przeczytany w innym programie (od 0.9.27) – akcja `news-read`; złe pola odrzucone.
+/// Zakres `room` tylko w sieci z konferencjami.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_news_read_action_and_room_span() {
+    let host = std::sync::Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = ["formatting", "rooms"].map(String::from).to_vec();
+    let (handle, mut rx, peer) = online(cfg).await;
+    peer.act("news-read", json!({ "source": "Złe", "key": "1" }));
+    peer.act("news-read", json!({ "source": "mentions", "key": "a b" }));
+    peer.act(
+        "news-read",
+        json!({ "source": "mentions", "key": "81", "x": 1 }),
+    );
+    let styles = json!([{ "start": 0, "end": 5, "room": "k-1", "message": "m1", "time": 5 }]);
+    peer.act(
+        "message",
+        json!({ "from": "bob", "body": "#film", "styles": styles }),
+    );
+    let ev = until(&mut rx, |e| matches!(e, Event::Message { .. })).await;
+    let Event::Message { extra, .. } = ev else {
+        unreachable!()
+    };
+    assert_eq!(extra.styles[0].room.as_deref(), Some("k-1"));
+    let notes = host.notes.lock().unwrap().clone();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].1.contains("81") && !notes[0].1.contains("\"x\""),
+        "{notes:?}"
+    );
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }

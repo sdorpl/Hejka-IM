@@ -150,6 +150,8 @@ pub struct OldLine {
     pub encrypted: bool,
     /// Odpowiedź; pusty identyfikator – zwykła wiadomość.
     pub reply: hejka_xmpp::ReplyTo,
+    /// Wzmianki konferencji (innych stylów archiwum nie trzyma).
+    pub styles: Vec<hejka_core::format::Span>,
 }
 
 impl From<(i64, bool, String)> for OldLine {
@@ -172,6 +174,7 @@ impl From<OldLine> for ChatLine {
             body: l.body,
             ids: l.ids,
             encrypted: l.encrypted,
+            styles: l.styles,
             history: true,
             ..Self::default()
         }
@@ -2112,7 +2115,11 @@ impl Model {
                 if self
                     .chat_index(account, &peer)
                     .is_some_and(|i| self.chats[i].unread > 0)
-                    || self.recent.unread(account, &peer) > 0
+                    // Pokój bez wzmianki ma sam znak „nowe”, bez licznika.
+                    || self
+                        .recent
+                        .get(account, &peer)
+                        .is_some_and(|e| e.is_unread())
                 {
                     self.mark_read_everywhere(account, &peer);
                     ui.push(Ui::ReadElsewhere {
@@ -4118,6 +4125,36 @@ mod tests {
         assert!(m.apply(A, peer("obcy@x"), 6).is_empty());
     }
 
+    /// Pokój bez wzmianki: znak „nowe” (bez licznika) też znika po przeczytaniu w innym programie.
+    #[test]
+    fn read_elsewhere_clears_room_mark() {
+        let room = "k1@rooms.discord";
+        let mut m = Model::default();
+        let joined = Event::RoomJoined {
+            room: room.into(),
+            nick: "Jan".into(),
+            created: false,
+        };
+        m.apply(A, joined, 1);
+        let msg = Event::RoomMessage {
+            room: room.into(),
+            nick: "Ola".into(),
+            body: "bez wzmianki".into(),
+            time: None,
+            truncated: false,
+            ids: Default::default(),
+            extra: Default::default(),
+        };
+        m.apply(A, msg, 2);
+        let unread = |m: &Model| m.recent.get(A, room).is_some_and(|e| e.is_unread());
+        assert!(unread(&m) && m.recent.unread(A, room) == 0);
+        let read = || Event::ReadElsewhere { peer: room.into() };
+        let ui = m.apply(A, read(), 3);
+        assert!(matches!(&ui[..], [Ui::ReadElsewhere { jid, .. }] if jid == room));
+        assert!(!unread(&m));
+        assert!(m.apply(A, read(), 4).is_empty());
+    }
+
     #[test]
     fn reply_and_carbon_copy_mark_read() {
         let mut m = Model::default();
@@ -4593,6 +4630,7 @@ mod tests {
                     ids: ids("program-1"),
                     encrypted: false,
                     reply: Default::default(),
+                    styles: Vec::new(),
                 },
                 OldLine {
                     time: 101,
@@ -4601,6 +4639,7 @@ mod tests {
                     ids: ids("n-5"),
                     encrypted: false,
                     reply: Default::default(),
+                    styles: Vec::new(),
                 },
             ],
         );

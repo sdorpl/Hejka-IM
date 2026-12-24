@@ -2213,6 +2213,24 @@ impl Drop for ProtocolHost {
 
 impl hejka_wasm::PluginHost for ProtocolHost {
     fn news(&self, name: &str, args: &Value) -> Result<(), String> {
+        // Wpis z kluczem przeczytany w innym programie (od 0.9.27; pola sprawdziła sesja).
+        if name == "news-read" {
+            self.need(Permission::News)?;
+            let source = args["source"].as_str().unwrap_or_default().to_owned();
+            let key = hejka_core::events::NewsKey {
+                account: self.account,
+                key: args["key"].as_str().unwrap_or_default().to_owned(),
+            };
+            let (app, id) = (self.app.clone(), self.id.clone());
+            // Tą samą drogą co `news-item`, żeby odczyt nie wyprzedził dodania wpisu.
+            tauri::async_runtime::spawn(async move {
+                app.state::<crate::net::Net>()
+                    .model()
+                    .edit_events(|e| e.mark_news_read(&id, &source, &key));
+                crate::recent::touch(&app);
+            });
+            return Ok(());
+        }
         let req = json!({ "api": 3, "name": name, "args": args });
         let mut action = parse_action(&self.granted, &req)?;
         // Cel w programie ustala sesja (`target` z adresem pokoju tej sieci) – konto tej sesji.

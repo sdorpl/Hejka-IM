@@ -81,6 +81,9 @@ pub struct Entry {
     /// Początek cytowanej wiadomości według nadawcy odpowiedzi – gdy samej wiadomości nie ma w archiwum.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reply_text: String,
+    /// Wzmianki konferencji sieci wtyczki w treści (zakresy z `room`, [`crate::format::room_links`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rooms: Vec<crate::format::Span>,
 }
 
 /// Zmiana zapisanej wiadomości.
@@ -116,6 +119,8 @@ pub struct Message<'a> {
     /// Jak w [`Entry`]; tekst do [`MAX_REPLY_TEXT`] znaków, tylko z prawidłowym `reply_to`.
     pub reply_to: &'a str,
     pub reply_text: &'a str,
+    /// Jak w [`Entry`].
+    pub rooms: &'a [crate::format::Span],
 }
 
 /// Najdłuższy zapisywany początek cytowanej wiadomości (znaki).
@@ -420,6 +425,7 @@ impl Archive {
             encrypted,
             reply_to,
             reply_text,
+            rooms,
         } = msg;
         let _writing = lock(&self.write);
         let key = file_key(jid);
@@ -450,6 +456,7 @@ impl Archive {
             } else {
                 String::new()
             },
+            rooms: rooms.to_vec(),
         };
         let mut line = Vec::new();
         let mut f = OpenOptions::new()
@@ -807,10 +814,12 @@ impl Archive {
                     Amend::Edit(body) => {
                         let (body, _) = contact::clean_message(body);
                         e.body = body;
+                        e.rooms.clear();
                         e.edited = true;
                     }
                     Amend::Retract | Amend::Remove(_) => {
                         e.body.clear();
+                        e.rooms.clear();
                         e.retracted = true;
                         if let Amend::Remove(Some(reason)) = change {
                             e.moderated = Some(contact::clean_text(reason, contact::MAX_STATUS));
@@ -913,6 +922,7 @@ impl Archive {
                     encrypted: e.encrypted,
                     reply_to: &e.reply_to,
                     reply_text: &e.reply_text,
+                    rooms: &e.rooms,
                 });
             },
         )?;
@@ -1533,6 +1543,7 @@ mod tests {
             encrypted: false,
             reply_to: "",
             reply_text: "",
+            rooms: &[],
         }
     }
 

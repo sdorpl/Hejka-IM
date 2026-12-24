@@ -138,6 +138,16 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   zaległy i własny cicho, ten sam `id` drugi raz się nie pokazuje. Wiadomość z treścią i `media` od rozmówcy (GG) bez zmian.
   Testy: `api3_message_media_empty_and_sent`, `private_picture_is_a_message`. Dodatek Discord 1.31.2.
 
+## Odnośniki do konferencji i reakcje przy obrazkach (od 0.9.27, 2026-12-24)
+
+- ✅ Nazwa konferencji w treści i w cytacie jest odnośnikiem (`roomLink` w `chat-net.js`, styl `room`); archiwum trzyma
+  tylko te zakresy (`rooms` we wpisie), więc odnośnik działa też po ponownym otwarciu rozmowy.
+- ✅ Obrazek bez treści (osobny wiersz pod wiadomością) ma „☺+”, pasek szybkich reakcji, menu z „Odpowiedz” i odpowiedź
+  przeciągnięciem – działają na wiadomości, do której należy (`messageOf` w `chat.js`).
+- ✅ Przeczytanie w innym kliencie sieci zdejmuje też znak „nowe” bez licznika i powiadomienie telefonu, a przeczytanie
+  z listy ostatnich – powiadomienie telefonu.
+- ☐ Sprawdzenie na telefonie i na prawdziwym koncie.
+
 ## Ankieta, „pisze…” w pokoju i forum (od 0.9.26, 2026-12-24)
 
 - ✅ Ankieta sieci wtyczki w dymku: karta w miejscu treści (pytanie, odpowiedzi z licznikami, własny głos zaznaczony,

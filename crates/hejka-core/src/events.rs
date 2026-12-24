@@ -515,6 +515,21 @@ impl Events {
         }
     }
 
+    /// Wpis wtyczki sieci z kluczem przeczytany w innym programie na tym koncie (akcja `news-read`,
+    /// od 0.9.27); `true` – zmiana. Tylko wpisy tej wtyczki, źródła i konta.
+    pub fn mark_news_read(&mut self, plugin: &str, source: &str, key: &NewsKey) -> bool {
+        let mut changed = false;
+        for e in self.items.iter_mut().filter(|e| !e.read) {
+            if e.news.as_ref().is_some_and(|n| {
+                n.plugin == plugin && n.source == source && n.notify.as_ref() == Some(key)
+            }) {
+                e.read = true;
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// Zdarzenie obsłużone gdzie indziej (np. autoryzacja z paska, połączone konto) – przeczytane.
     pub fn mark_read_where(&mut self, account: AccountId, kind: EventKind, jid: &str) -> bool {
         let mut changed = false;
@@ -586,6 +601,39 @@ mod tests {
             notify: None,
             open: None,
         }
+    }
+
+    /// Od 0.9.27: wpis z kluczem przeczytany w innym programie – tylko tej wtyczki, źródła i konta.
+    #[test]
+    fn news_read_elsewhere_marks_only_its_entry() {
+        let key = |account: u32, key: &str| NewsKey {
+            account,
+            key: key.into(),
+        };
+        let mut ev = Events::default();
+        for (title, k) in [
+            ("a", Some(key(1, "7"))),
+            ("b", Some(key(2, "7"))),
+            ("c", None),
+        ] {
+            let n = News {
+                notify: k,
+                ..news("rss", title, "https://x.pl/1")
+            };
+            ev.add_news(&n, "", NOW, NOW).unwrap();
+        }
+        assert!(!ev.mark_news_read("obca", "rss", &key(1, "7")));
+        assert!(!ev.mark_news_read("kanal", "inne", &key(1, "7")));
+        assert!(!ev.mark_news_read("kanal", "rss", &key(1, "8")));
+        assert!(ev.mark_news_read("kanal", "rss", &key(1, "7")));
+        assert!(!ev.mark_news_read("kanal", "rss", &key(1, "7")));
+        let read: Vec<&str> = ev
+            .items()
+            .iter()
+            .filter(|e| e.read)
+            .map(|e| e.news.as_ref().unwrap().title.as_str())
+            .collect();
+        assert_eq!(read, ["a"]);
     }
 
     /// Od 0.9.9: wpis wtyczki sieci otwiera pokój na koncie; zły cel znika, cel z usuniętego

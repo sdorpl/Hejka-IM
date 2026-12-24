@@ -762,6 +762,8 @@
     "{name} pisze…": "",
     "{first} i {second} piszą…": "",
     "Kilka osób pisze…": "",
+    "Przejdź do wiadomości w tej konferencji": "Go to the message in this conference",
+    "Przejdź do tej konferencji": "Go to this conference",
     "{n} głos|{n} głosy|{n} głosów": {
       "other": ""
     },
@@ -2245,6 +2247,9 @@
     "zakres stylu: „{key}” – true albo false": "style range: “{key}” – true or false",
     "zakres stylu: „color” – #rrggbb": "style range: “color” – #rrggbb",
     "zakres stylu: „link” – adres http(s)": "style range: “link” – an http(s) address",
+    "zakres stylu: „{key}” – zły identyfikator": "style range: “{key}” – invalid identifier",
+    "zakres stylu: „time” – sekundy od 1970 r.": "style range: “time” – seconds since 1970",
+    "zakres stylu: „message” i „time” tylko z „room”": "style range: “message” and “time” only with “room”",
     "zakres stylu: „block” – code, quote, h1, h2, h3 albo small": "style range: “block” – code, quote, h1, h2, h3 or small",
     "Identyfikator nie może zawierać zasobu („/”)": "The ID cannot contain a resource (“/”)",
     "Identyfikator musi mieć postać nazwa@serwer": "The ID must look like name@server",

@@ -259,6 +259,8 @@ img.net-emoji { width: 1.5em; height: 1.5em; object-fit: contain; }
 /* Odnośniki w treści (otwierane w przeglądarce systemu) */
 .msg-body a.link { color: var(--hk-accent); text-decoration: underline; cursor: pointer; }
 .msg-body a.link:hover { color: var(--hk-fg); }
+.msg-body a.room-link { text-decoration: none; font-weight: 600; }
+.msg-body a.room-link:hover, .msg-body a.room-link:focus-visible { text-decoration: underline; }
 
 /* Opcje „Dostosuj wygląd”: pasek stanu rozmowy, przycisk listy zakładek, podświetlanie przycisków. */
 html[data-hk-opt-chat-statusbar="off"] #chatbar { display: none; }

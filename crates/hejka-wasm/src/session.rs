@@ -252,7 +252,8 @@ pub trait PluginHost: Send + Sync {
         let _ = target;
         Err("okna programu niedostępne".into())
     }
-    /// Wpis albo źródło w widoku „Powiadomienia” (API 3, `news-source`, `news-item`, od 0.9.3) –
+    /// Wpis albo źródło w widoku „Powiadomienia” (API 3, `news-source`, `news-item`, od 0.9.3;
+    /// `news-read`, od 0.9.27) –
     /// argumenty i uprawnienie `news` sprawdza program (te same zasady co dla wtyczek JS).
     fn news(&self, name: &str, args: &Value) -> Result<(), String> {
         let _ = (name, args);
@@ -2093,6 +2094,22 @@ impl Session {
                     .clone()
                     .ok_or("widok powiadomień niedostępny")?;
                 host.news(name, &self.news_args(name, args)?)?;
+            }
+            // Wpis przeczytany w innym programie na tym koncie (od 0.9.27) – odwrotność zdarzenia.
+            "news-read" if self.v3() => {
+                let arg = |k: &str| args.get(k).and_then(Value::as_str);
+                let source = arg("source")
+                    .filter(|s| hejka_core::events::valid_news_source(s))
+                    .ok_or("zły „source”")?;
+                let key = arg("key")
+                    .filter(|k| hejka_core::events::valid_news_key(k))
+                    .ok_or("zły „key”")?;
+                let host = self
+                    .cfg
+                    .host
+                    .clone()
+                    .ok_or("widok powiadomień niedostępny")?;
+                host.news(name, &json!({ "source": source, "key": key }))?;
             }
             "info" => {
                 let rows = info_rows(args)?;

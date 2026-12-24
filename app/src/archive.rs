@@ -321,6 +321,7 @@ mod tests {
             encrypted: false,
             reply_to: to.into(),
             reply_text: text.into(),
+            rooms: Vec::new(),
         };
         let found = HashMap::from([("m1".to_owned(), entry(1, "Kiedy?", "", ""))]);
         let day = with_quotes(

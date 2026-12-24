@@ -112,6 +112,9 @@ impl Session {
             return Err("sieć bez funkcji „formatting” w protocol.features".into());
         }
         let spans = hejka_core::format::from_json(args.get("styles"), clean)?;
+        if !self.rooms_on() && spans.iter().any(|s| s.room.is_some()) {
+            return Err("zakres stylu „room”: sieć bez funkcji „rooms”".into());
+        }
         Ok(if body.starts_with(clean) {
             spans
         } else {

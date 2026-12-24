@@ -2691,7 +2691,7 @@ cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
-   "limits": {"message": 20, "description": 30}, "features": ["rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history", "subject"],
+   "limits": {"message": 20, "description": 30}, "features": ["formatting", "rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history", "subject"],
    "conversation": ["spaces", "threads", "voice", "mentions", "mute"],
    "uri": "demo", "copy": "login"},
   "commands": [{"id": "przypnij", "label": "Przypnij wiadomość", "place": "message", "icon": "favorite"}]}}
@@ -2879,6 +2879,19 @@ shot 85d9d-ankieta
 click 410 192                    # głos „Dziś” – cały zestaw odpowiedzi wraca do wtyczki
 sleep 0.5
 grep '"event": "poll-vote"' "$out/relay.log" | grep -q '"answers": \[1\]' || fail "głos w ankiecie nie dotarł do wtyczki"
+# Od 0.9.27: nazwa konferencji w treści jest odnośnikiem – klik otwiera „#gry” i wskazaną wiadomość.
+click 450 385                    # pole pisania (fokus)
+$X type "Kanaly"
+$X key Return
+sleep 1.5
+shot 85d9e-odnosnik-do-konferencji
+click 362 296                    # „#gry” w treści
+wait_window "Konferencja Przekaźnik: #c3 – Serwer testowy"
+grep '"event": "room-join"' "$out/relay.log" | grep -q '"room": "c3"' || fail "klik nazwy konferencji nie dotarł do wtyczki"
+sleep 1
+shot 85d9f-konferencja-z-odnosnika
+$X key ctrl+w                    # z powrotem w „#pomoc”
+wait_window "Konferencja Przekaźnik: #c2 – Serwer testowy"
 $X move $((WX + 300)) $((WY + 150))   # wskaźnik w oknie także po zmniejszeniu – fokus zostaje
 $X resize "$WID" 460 336
 sleep 0.5

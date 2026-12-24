@@ -1,5 +1,6 @@
 // Rozmowy sieci z wtyczek (od 0.9.26): ankieta w wiadomości, kto pisze w konferencji, powód niewysłanej
-// wiadomości i przejście do wiadomości wskazanej przez wtyczkę (przypięte, wyniki szukania).
+// wiadomości i przejście do wiadomości wskazanej przez wtyczkę (przypięte, wyniki szukania); od 0.9.27 wzmianki
+// konferencji w treści (zakres `room`).
 "use strict";
 
 // ------------------------------------------------------------------ ankieta
@@ -74,3 +75,64 @@ async function takeGoto() {
   await goToMessage(current(), g.message, g.time);
 }
 Hejka.listen("chat-goto", takeGoto);
+
+// ------------------------------------------------------------------ wzmianka konferencji w treści
+
+/** Wiadomość, do której przejdziemy, gdy sieć wpuści do konferencji ze wzmianki. */
+let roomLinkWait = null;
+const ROOM_LINK_MS = 30000;
+
+/** Odnośnik do konferencji tej samej sieci: zakres `s` z `room` i opcjonalną wiadomością. */
+const roomLink = (c, s, nodes) => h("a", { href: "#", class: "link room-link",
+  title: s.message ? tr("Przejdź do wiadomości w tej konferencji") : tr("Przejdź do tej konferencji"),
+  onclick: (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation(); // w cytacie kliknięcie obok przechodzi do cytowanej wiadomości
+    openRoomLink(c, s);
+  } }, ...nodes);
+
+/** Otwarta konferencja – jej karta, inaczej wejście (kartę pokaże `chat-focus`). */
+async function openRoomLink(c, s) {
+  const domain = netDomain(c);
+  if (!domain) return;
+  const jid = `${s.room}@rooms.${domain}`;
+  const open = view.chats.find((x) => x.account === c.account && x.jid === jid);
+  roomLinkWait = null;
+  if (open) {
+    activate(key(open));
+    if (s.message) await goToMessage(open, s.message, s.time);
+    return;
+  }
+  if (s.message) roomLinkWait = { k: `${c.account}|${jid}`, message: s.message, time: s.time, until: Date.now() + ROOM_LINK_MS };
+  invoke("room_join", { account: c.account, room: jid, nick: "Hejka", password: null, history: false }).catch((e) => {
+    roomLinkWait = null;
+    notice(e);
+  });
+}
+
+/** Konferencja ze wzmianki właśnie się otworzyła – przejście do wskazanej wiadomości. */
+function roomLinkOpened(k) {
+  const w = roomLinkWait;
+  if (!w || w.k !== k) return;
+  roomLinkWait = null;
+  const c = current();
+  if (c && key(c) === k && Date.now() < w.until) goToMessage(c, w.message, w.time);
+}
+
+/** Tekst cytatu, w którym nazwy konferencji ze stylów `lines` (odpowiedź, cytowana wiadomość) są odnośnikami. */
+function withRoomLinks(c, text, lines) {
+  const rooms = new Map();
+  for (const l of lines) {
+    if (!l || !l.styles) continue;
+    const chars = Array.from(l.body || "");
+    for (const s of l.styles) {
+      const label = s.room ? chars.slice(s.start, s.end).join("").trim() : "";
+      if (label && !rooms.has(label)) rooms.set(label, s);
+    }
+  }
+  if (!rooms.size) return [text];
+  // Najdłuższe najpierw: „#film-2” nie jest odnośnikiem do „#film”.
+  const names = [...rooms.keys()].sort((a, b) => b.length - a.length).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return text.split(new RegExp(`(${names.join("|")})`)).filter(Boolean)
+    .map((part) => (rooms.has(part) ? roomLink(c, rooms.get(part), [part]) : part));
+}

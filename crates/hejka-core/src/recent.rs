@@ -824,6 +824,7 @@ mod tests {
             encrypted: false,
             reply_to: "",
             reply_text: "",
+            rooms: &[],
         };
         ar.append(A, "ola@x", m(Kind::Chat, true, "", "pierwsza", 10))
             .unwrap();

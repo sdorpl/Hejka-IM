@@ -19,7 +19,8 @@ function quoteNode(c, line) {
   // Pokój – autor cytowanej wiadomości (pseudonim), rozmowa – nazwa rozmówcy; niesprawdzony cytat – bez autora.
   const who = !q.known ? "" : !q.incoming ? tr("Ja") : c.room ? (q.who || tr("uczestnik")) : c.name;
   const label = who ? `${who}: ${text}` : text;
-  return h("div", { class: "msg-quote", title: label, onclick: () => goToQuoted(c, line.id) }, label);
+  return h("div", { class: "msg-quote", title: label, onclick: () => goToQuoted(c, line.id) },
+    ...withRoomLinks(c, label, [line, q.line ? c.lines.find((l) => l.id === q.line) : null]));
 }
 
 /** Pyta program o cytowaną wiadomość spoza rozmowy – raz na wiersz, po jednym pytaniu naraz. */

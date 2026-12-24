@@ -39,6 +39,7 @@ fn message(body: &str, time: i64) -> Message<'_> {
         encrypted: false,
         reply_to: "",
         reply_text: "",
+        rooms: &[],
     }
 }
 
