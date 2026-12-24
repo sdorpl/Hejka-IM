@@ -207,6 +207,14 @@ pub fn language() -> String {
     current().map_or_else(|| SOURCE.into(), |c| c.language.clone())
 }
 
+/// Liczba z kropką („12.3 KB”) w zapisie bieżącego języka: po polsku z przecinkiem.
+pub fn decimal(text: &str) -> String {
+    match current() {
+        None => text.replace('.', ","),
+        Some(_) => text.to_owned(),
+    }
+}
+
 fn translate(c: Option<&Catalog>, text: &str, args: &[(&str, String)]) -> String {
     let t = c.map_or(text, |c| c.text(text));
     if args.is_empty() {

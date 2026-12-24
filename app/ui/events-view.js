@@ -116,9 +116,9 @@
     const now = new Date();
     const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diff = Math.round((day(now) - day(d)) / 86400000);
-    if (diff <= 0) return d.toLocaleTimeString(I18n.language, { hour: "2-digit", minute: "2-digit" });
+    if (diff <= 0) return d.toLocaleTimeString(I18n.locale, { hour: "2-digit", minute: "2-digit" });
     if (diff === 1) return tr("wczoraj");
-    return d.toLocaleDateString(I18n.language, { day: "numeric", month: "numeric",
+    return d.toLocaleDateString(I18n.locale, { day: "numeric", month: "numeric",
       year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
   }
 
@@ -148,7 +148,7 @@
     }
     // Wiersz ze szablonu skórki `event`; Lit tylko układa gotowe węzły.
     draw(list.map((r) => {
-      const text = r.event ? r.text : r.preview ? (r.outgoing ? `Ja: ${r.preview}` : r.preview) : "";
+      const text = r.event ? r.text : r.preview ? (r.outgoing ? tr("Ja: {text}", { text: r.preview }) : r.preview) : "";
       const count = r.event ? null : r.unread > 0
         ? Hejka.node(html`<span class="unread-count" title=${tr("Nieprzeczytane")}>${r.unread > 999 ? "999+" : String(r.unread)}</span>`)
         : r.fresh ? Hejka.node(html`<span class="unread-count fresh" title=${tr("Nowe wiadomości")}>•</span>`) : null;
@@ -264,7 +264,7 @@
   }
 
   function rowT(r, sub = false) {
-    const text = r.event ? r.text : r.preview ? (r.outgoing ? `Ty: ${r.preview}` : r.preview) : "";
+    const text = r.event ? r.text : r.preview ? (r.outgoing ? tr("Ty: {text}", { text: r.preview }) : r.preview) : "";
     const count = r.event ? null : r.unread > 0 ? (r.unread > 999 ? "999+" : String(r.unread)) : r.fresh ? "•" : null;
     const name = String(r.name).includes("\\40") && Hejka.protocolOf(r.name) ? Hejka.accountName(r.name) : r.name;
     const cls = { "event-row": true, [`event-${r.kind}`]: true, unread: unread(r), out: !!r.outgoing,

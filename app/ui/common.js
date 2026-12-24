@@ -32,6 +32,9 @@ if (/Android/i.test(navigator.userAgent) || window.__HEJKA_TEST_PHONE__ === true
   document.documentElement.classList.add("mobile");
 }
 
+// Dopisek przy poprawionej wiadomości jest treścią `::after` (chat.css) – przetłumaczony tekst idzie zmienną.
+document.documentElement.style.setProperty("--msg-edited", JSON.stringify(` ${tr("(poprawiona)")}`));
+
 const Hejka = (() => {
   const invoke = (cmd, args, opts) => window.__TAURI__.core.invoke(cmd, args, opts);
   const listen = (name, fn) => window.__TAURI__.event.listen(name, (ev) => fn(ev.payload));

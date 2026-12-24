@@ -14,6 +14,8 @@ const I18n = (() => {
   // Widok na telefonie jest ramką w oknie głównym – bierze jego katalog.
   try { catalog ||= (window.parent !== window && window.parent.__HEJKA_LANG__) || null; } catch { /* obca ramka */ }
   const language = catalog ? catalog.language : "pl";
+  // Zapis dat i godzin: angielski brytyjski – dzień przed miesiącem i 24 godziny, jak w reszcie programu.
+  const locale = language === "en" ? "en-GB" : language;
   const texts = catalog ? catalog.texts : {};
   const entry = (key) => (Object.hasOwn(texts, key) ? texts[key] : undefined);
 
@@ -39,6 +41,9 @@ const I18n = (() => {
     }
     return fill(text || forms[polishForm(n)], { ...args, n });
   }
+
+  /** Liczba z kropką („12.3 KB”) w zapisie języka: po polsku z przecinkiem. */
+  const decimal = (text) => (language === "pl" ? text.replace(".", ",") : text);
 
   // Atrybuty HTML z tekstem dla użytkownika (ta sama lista w tools/i18n.py).
   const ATTRIBUTES = ["title", "placeholder", "aria-label", "alt"];
@@ -69,6 +74,6 @@ const I18n = (() => {
     translatePage(document.documentElement);
   }
 
-  return Object.freeze({ language, tr, trn, trHtml, ATTRIBUTES });
+  return Object.freeze({ language, locale, decimal, tr, trn, trHtml, ATTRIBUTES });
 })();
 const { tr, trn } = I18n;

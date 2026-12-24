@@ -1100,11 +1100,13 @@
     "Pokój {jid}": "Room {jid}",
     "{network} · pokój": "{network} · room",
     "pseudonim: {nick}": "nickname: {nick}",
+    "„{text}”": "“{text}”",
     "Szyfrowanie OMEMO włączone – kliknij, aby wyłączyć": "OMEMO encryption is on – click to turn off",
     "Szyfrowanie OMEMO wyłączone – kliknij, aby włączyć": "OMEMO encryption is off – click to turn on",
     "Udostępnij położenie…": "Share location…",
     "Poproś o uwagę": "Ask for attention",
-    "Właściciele i moderatorzy": "Owners and moderators",
+    "(Ty)": "(you)",
+    "Właściciele i moderatorzy": "Owners and mods",
     "Goście": "Guests",
     "Pokoje": "Rooms",
     "{name} – zwiń folder": "{name} – collapse folder",
@@ -1135,6 +1137,7 @@
       "one": "{n} participant",
       "other": "{n} participants"
     },
+    "(poprawiona)": "(edited)",
     "Połączony": "Available",
     "Wolny": "Free to chat",
     "Oddalony": "Away",
@@ -1200,10 +1203,12 @@
     "wczoraj": "yesterday",
     "Brak nieprzeczytanych powiadomień": "No unread notifications",
     "Brak powiadomień": "No notifications",
+    "Ja: {text}": "Me: {text}",
     "Nowe": "New",
     "Wcześniej": "Earlier",
     "Akceptuj": "Accept",
     "Transfery": "Transfers",
+    "Ty: {text}": "You: {text}",
     "„Daj mi znać”": "“Let me know”",
     "Oznacz wszystkie jako przeczytane": "Mark all as read",
     "Wszystko przeczytane": "All read",
@@ -1488,8 +1493,8 @@
     "Udostępnij do Hejki": "Share to Hejka IM",
     "Rozmowa z:": "Chat with:",
     "{n} połączenie|{n} połączenia|{n} połączeń": {
-      "one": "{n} call",
-      "other": "{n} calls"
+      "one": "{n} connection",
+      "other": "{n} connections"
     },
     "{n} nieprzeczytana wiadomość|{n} nieprzeczytane wiadomości|{n} nieprzeczytanych wiadomości": {
       "one": "{n} unread message",

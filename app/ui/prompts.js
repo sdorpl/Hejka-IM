@@ -18,7 +18,7 @@
   /** Rozmiar pliku jak w oknie głównym („80,0 KB”). */
   function size(n) {
     const s = n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
-    return s.replace(".", ",");
+    return I18n.decimal(s);
   }
 
   /** Odpowiedź: przyciski szare do końca, błąd jako komunikat, potem odświeżenie. */
@@ -107,7 +107,7 @@
     draw(html`${head(net ? tr("Konferencja {name}", { name: net.name }) : tr("Zaproszenie do pokoju rozmów"),
       list.length > 1 ? html`<span class="prompt-count">${tr("1 z {count}", { count: list.length })}</span>` : null)}
       <p class="prompt-text">${net ? tr("{who} zaprasza cię do konferencji {name}.", { who, name: net.name }) : tr("{who} zaprasza cię do pokoju {room}.", { who, room: inv.room })}</p>
-      ${inv.reason ? html`<p class="prompt-text prompt-reason">„${inv.reason}”</p>` : nothing}
+      ${inv.reason ? html`<p class="prompt-text prompt-reason">${tr("„{text}”", { text: inv.reason })}</p>` : nothing}
       <p class="prompt-text">${tr("Czy chcesz dołączyć?")}</p>
       <footer class="prompt-buttons"><span class="spacer"></span>
         <button type="button" class="button" @click=${() => answer(false)}>${tr("Odrzuć")}</button>

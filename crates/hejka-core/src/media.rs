@@ -584,7 +584,7 @@ pub fn human_size(bytes: u64) -> String {
         v /= 1024.0;
         u += 1;
     }
-    format!("{v:.1} {}", UNITS[u]).replace('.', ",")
+    crate::i18n::decimal(&format!("{v:.1} {}", UNITS[u]))
 }
 
 #[cfg(test)]

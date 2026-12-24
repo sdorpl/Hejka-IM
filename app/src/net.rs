@@ -4311,7 +4311,7 @@ pub fn set_console(app: &AppHandle, on: bool) {
 pub async fn open_console(app: AppHandle) -> Result<(), String> {
     let win = crate::platform::Win {
         label: "console",
-        title: "Konsola XML",
+        title: &tr!("Konsola XML"),
         url: "console.html".into(),
         size: (640.0, 480.0),
         min_size: (400.0, 300.0),
@@ -4371,7 +4371,7 @@ pub async fn open_vcard(
     let _ = crate::platform::emit_to(&app, "vcard", "vcard-target", target);
     let win = crate::platform::Win {
         label: "vcard",
-        title: "Wizytówka",
+        title: &tr!("Wizytówka"),
         url: "vcard.html".into(),
         size: (678.0, 430.0),
         min_size: (560.0, 390.0),

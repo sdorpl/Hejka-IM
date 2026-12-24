@@ -1967,7 +1967,7 @@ listen("transfers-changed", loadSending);
 // (`plugin_file_answer_many`). Odpowiedź tu zamyka też pytanie w oknie głównym i odwrotnie.
 function offerSize(n) {
   const v = n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
-  return v.replace(".", ",");
+  return I18n.decimal(v);
 }
 function renderOffers() {
   const box = $("#messages");
@@ -2039,7 +2039,7 @@ function renderClock() {
   const now = new Date();
   const el = $("#last-time");
   el.textContent = time(now.getTime() / 1000);
-  const title = now.toLocaleDateString(I18n.language, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+  const title = now.toLocaleDateString(I18n.locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
     + (last ? tr("\nOstatnia wiadomość: {date} {time}", { date: smartDate(last.time), time: time(last.time) }) : "");
   if (el.title !== title) el.title = title;
 }
@@ -2144,7 +2144,7 @@ function renderHead() {
       : [people(n), plugin ? "" : tr("pseudonim: {nick}", { nick: room.nick }), roomTypingText(c)].filter(Boolean).join(" · ");
   } else {
     const typing = c.typing && view.settings && view.settings.chat.show_typing ? CHAT_STATES[c.typing] : "";
-    sub = [Hejka.stateName(c.availability), c.status ? `„${c.status}”` : "", c.typing === "composing" ? typing : ""]
+    sub = [Hejka.stateName(c.availability), c.status ? tr("„{text}”", { text: c.status }) : "", c.typing === "composing" ? typing : ""]
       .filter(Boolean).join(" · ");
   }
   $("#conv-sub").textContent = sub;
@@ -2245,7 +2245,7 @@ function moreMenu(c, x, y) {
 function markOccupant(el, c, o) {
   const nick = el.querySelector(".occ-nick") || el;
   const mark = o.affiliation === "owner" ? "★" : o.affiliation === "admin" ? "◆" : "";
-  if (o.nick === c.room.nick) nick.append(node(html`<span class="occ-me"> (Ty)</span>`));
+  if (o.nick === c.room.nick) nick.append(node(html`<span class="occ-me"> ${tr("(Ty)")}</span>`));
   if (mark) nick.after(node(html`<span class="occ-aff" title=${AFF_NAMES[o.affiliation] || nothing}>${mark}</span>`));
 }
 

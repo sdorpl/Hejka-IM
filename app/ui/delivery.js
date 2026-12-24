@@ -13,7 +13,7 @@ function size(n) {
   let v = n / 1024;
   let u = 0;
   while (v >= 1024 && u < units.length - 1) { v /= 1024; u += 1; }
-  return `${v.toFixed(1).replace(".", ",")} ${units[u]}`;
+  return `${I18n.decimal(v.toFixed(1))} ${units[u]}`;
 }
 
 const current = () => view.target && view.target.files[view.i];

@@ -2350,13 +2350,13 @@ listen("room-invitation", async ({ account, room, from, reason, password }) => {
   // Konferencja sieci z wtyczki (API 3): bez okna dołączania – sieć nie zna pseudonimów ani haseł.
   const net = Hejka.roomProtocolOf(room);
   if (net) {
-    const text = [tr("{who} zaprasza cię do konferencji {name}.", { who, name: net.name }), reason ? `„${reason}”` : "",
+    const text = [tr("{who} zaprasza cię do konferencji {name}.", { who, name: net.name }), reason ? tr("„{text}”", { text: reason }) : "",
       tr("Czy chcesz dołączyć?")].filter(Boolean).join("\n\n");
     const accept = await confirm(tr("Konferencja {name}", { name: net.name }), text);
     invoke("protocol_room_answer", { account, room, accept }).catch(err);
     return;
   }
-  const text = [tr("{who} zaprasza cię do pokoju {room}.", { who, room }), reason ? `„${reason}”` : "",
+  const text = [tr("{who} zaprasza cię do pokoju {room}.", { who, room }), reason ? tr("„{text}”", { text: reason }) : "",
     tr("Czy chcesz dołączyć?")].filter(Boolean).join("\n\n");
   if (await confirm(tr("Zaproszenie do pokoju rozmów"), text)) {
     invoke("open_room_join", { target: { account, room, password: password || "" } }).catch(err);
@@ -2371,7 +2371,7 @@ listen("room-invitation", async ({ account, room, from, reason, password }) => {
 const offers = { timer: null, open: null, answering: new Set(), unchecked: new Set() };
 function offerSize(size) {
   const kb = size < 1024 ? `${size} B` : size < 1048576 ? `${(size / 1024).toFixed(1)} KB` : `${(size / 1048576).toFixed(1)} MB`;
-  return kb.replace(".", ",");
+  return I18n.decimal(kb);
 }
 function scheduleOffers() {
   clearTimeout(offers.timer);
@@ -2684,7 +2684,7 @@ async function askShare() {
       invoke("share_cancel").catch(() => {});
       return;
     }
-    const what = [p.text ? `„${p.text.length > 80 ? `${p.text.slice(0, 80)}…` : p.text}”` : "",
+    const what = [p.text ? tr("„{text}”", { text: p.text.length > 80 ? `${p.text.slice(0, 80)}…` : p.text }) : "",
       p.files ? tr("plików: {count}", { count: p.files }) : ""].filter(Boolean).join(", ");
     // Nowy interfejs telefonu (etap 12d R1): wybór kontaktu (K6) z ostatnimi rozmowami i wpisanym adresem.
     if (Hejka.m.active()) {

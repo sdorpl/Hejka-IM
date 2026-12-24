@@ -72,7 +72,7 @@ body.chat-window { display: flex; flex-direction: column; }
 /* Przeczytana (XEP-0333) – po doręczeniu, więc reguła ją zastępuje. */
 .msg.out.displayed .msg-time::after { content: " ✓✓"; }
 /* Współczesne wiadomości (ponad wzór): poprawiona, wycofana, cytat odpowiedzi, reakcje. */
-.msg.edited:not(.retracted) .msg-body::after { content: " (poprawiona)"; color: var(--hk-dim); font-size: 11px; }
+.msg.edited:not(.retracted) .msg-body::after { content: var(--msg-edited, " (poprawiona)"); color: var(--hk-dim); font-size: 11px; }
 /* Szyfrowanie OMEMO: kłódka przy czasie wiadomości; z niezaufanego urządzenia – ostrzeżenie. */
 /* (przed czasem – za czasem są znaczki doręczenia ✓ / ✓✓). */
 .msg.encrypted .msg-time::before { content: "🔒 "; font-size: 10px; }
