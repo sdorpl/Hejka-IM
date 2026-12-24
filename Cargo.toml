@@ -4,7 +4,7 @@ members = ["app", "crates/hejka-core", "crates/hejka-net-demo", "crates/hejka-om
 exclude = ["vendor/tokio-xmpp"]
 
 [workspace.package]
-version = "0.9.25"
+version = "0.9.26"
 edition = "2024"
 license = "GPL-3.0-or-later"
 rust-version = "1.88"
