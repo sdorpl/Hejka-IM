@@ -52,7 +52,7 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ (2026-12-15, decyzja użytkownika: tak; program 0.9.5) **API wtyczek 3:** funkcja `channels` (akcja z całym
   drzewem: przestrzenie, kategorie, kanały, wątki, głosowe; nieprzeczytane, wzmianki, wyciszenie) i zdolności
   `protocol.conversation` (`spaces`, `threads`, `voice`, `mentions`, `mute`); granica danych
-  `hejka_core::channels` (do 2000 węzłów, nazwy do 100 znaków, rodzic przed dzieckiem, rodzaj zgodny ze
+  `hejka_core::channels` (do 5000 węzłów, do 0.9.25 – 2000, nazwy do 100 znaków, rodzic przed dzieckiem, rodzaj zgodny ze
   zdolnościami) – testy `channels::tests`, `plugin::tests::protocol_plugin_channels_and_conversation`,
   `session::tests::api3_channels_tree`, `model::tests::channels_tree_kept_until_disconnect`; opis –
   `docs/WTYCZKI.md` „Drzewo kanałów”.

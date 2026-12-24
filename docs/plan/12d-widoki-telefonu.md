@@ -39,6 +39,9 @@ Ponad AQQ (AQQ nie miał wersji na telefon) – odstępstwa do `docs/ANALIZA.md`
     pokoju z listy, „Utwórz pokój” schowane przy klawiaturze.
   - ✅ Wstecz z rozmowy zostawia pokoje otwarte, wychodzi z nich „Opuść pokój” (decyzja użytkownika 2026-12-24);
     w „Przeglądaj” serwery sieci dodatków zawsze zaczynają zwinięte.
+  - ✅ Limity pod pokoje otwarte na stałe (2026-12-24, rozpoznanie w dodatkach po wersji 0.9.26): 128 konferencji
+    sieci wtyczki (było 32), 192 otwarte rozmowy (było 64), 5000 węzłów drzewa kanałów (było 2000). Nazwa konferencji
+    przy wejściu nie dokłada już wiersza „Temat: …” – widać ją w nagłówku; wiersz jest dopiero przy zmianie nazwy.
 
 **Decyzje użytkownika 2026-12-16:**
 - Nowe układy okien **tylko w nowym interfejsie telefonu** (`html.touch-modern`, eksperyment); domyślny interfejs

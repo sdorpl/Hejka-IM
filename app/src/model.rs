@@ -22,7 +22,10 @@ pub const STRANGERS: &str = "Spoza listy";
 /// Najwięcej wiadomości trzymanych w pamięci jednej rozmowy (całość – w archiwum).
 pub const MAX_LINES: usize = 500;
 /// Najwięcej otwartych rozmów.
-pub const MAX_CHATS: usize = 64;
+///
+/// 128 konferencji jednej sieci wtyczki i 64 rozmowy; mniej niż ostatnich rozmów konta (200), żeby wyparta
+/// zakładka z nieprzeczytanymi została na ich liście.
+pub const MAX_CHATS: usize = 192;
 /// Najwięcej ostatnio zamkniętych zakładek (wzór: panel zasobnika AQQ, 10 pozycji).
 pub const MAX_CLOSED_TABS: usize = 10;
 /// Najwięcej czekających próśb o autoryzację.
@@ -2450,6 +2453,22 @@ impl Model {
                     ui.extend(self.info_line(account, &room, text, kind, now));
                 }
             }
+            Event::RoomTitle { room, title } => {
+                let Some(state) = self.room_mut(account, &room) else {
+                    return ui;
+                };
+                // Tytuł przy wejściu widać w nagłówku – wiersz dopiero przy zmianie nazwy.
+                let renamed = !state.subject.is_empty() && state.subject != title;
+                state.subject.clone_from(&title);
+                if renamed {
+                    let text = tr!("Temat: {subject}", subject = title);
+                    ui.extend(self.system_line(account, &room, text, now));
+                }
+                ui.push(Ui::RoomChanged {
+                    account: account.0,
+                    room,
+                });
+            }
             Event::RoomSubject {
                 room,
                 nick,
@@ -3678,6 +3697,20 @@ mod tests {
                 "Ola zmienia temat na: Kawa"
             ]
         );
+
+        // Nazwa konferencji sieci wtyczki: przy wejściu bez wiersza, zmieniona – z wierszem.
+        let title = |t: &str| Event::RoomTitle {
+            room: room.into(),
+            title: t.into(),
+        };
+        let lines = m.chats[0].lines.len();
+        m.chats[0].room.as_mut().unwrap().subject.clear();
+        m.apply(A, title("#ogolny"), 6);
+        m.apply(A, title("#ogolny"), 6);
+        assert_eq!(m.chats[0].lines.len(), lines);
+        assert_eq!(m.chats[0].room.as_ref().unwrap().subject, "#ogolny");
+        m.apply(A, title("#nowy"), 6);
+        assert_eq!(m.chats[0].lines.back().unwrap().body, "Temat: #nowy");
 
         // Rozłączenie: zakładka zostaje, bez uczestników; wyjście z powodem – komunikat.
         m.apply(A, Event::Connecting, 7);

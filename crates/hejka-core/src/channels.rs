@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::contact::clean_text;
 
 /// Najwięcej węzłów drzewa jednego konta.
-pub const MAX_NODES: usize = 2000;
+pub const MAX_NODES: usize = 5000;
 /// Najdłuższa nazwa węzła (znaki).
 pub const MAX_NAME: usize = 100;
 /// Najdłuższy identyfikator węzła (bajty; jak identyfikatory pokojów sieci).

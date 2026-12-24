@@ -182,7 +182,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   `t24-telefon-szuflada`, `t24b-telefon-szuflada-krawedz` (scenariusz `telefon`).
 - **Drzewo kanałów sieci z dodatku (C, API 3 `channels`, program 0.9.5):** wtyczka podaje dane – przestrzenie,
   kategorie, kanały, wątki, kanały głosowe z nieprzeczytanymi, wzmiankami i wyciszeniem (opis – SDK, `docs/WTYCZKI.md`
-  „Drzewo kanałów”; granica danych – `hejka_core::channels`, do 2000 węzłów, rodzaj zgodny ze zdolnościami
+  „Drzewo kanałów”; granica danych – `hejka_core::channels`, do 5000 węzłów (do 0.9.25 – 2000), rodzaj zgodny ze zdolnościami
   `protocol.conversation`, rodzic przed dzieckiem; drzewo znika po rozłączeniu). Okno rozmowy: na komputerze
   kolumna z lewej strony rozmowy, gdy konto bieżącej rozmowy ma drzewo (szyna przestrzeni, zwijane kategorie,
   żółta plakietka nieprzeczytanych, czerwona „@N” wzmianek, wyciszone przyciemnione z 🔕, wątki wcięte, głosowe
@@ -1210,7 +1210,7 @@ nadaje sieć; zaproszenie – pytanie „Czy chcesz dołączyć?” zamiast okna
 wysłana wiadomość jest od razu w oknie jako własna (GG nie odsyła własnych wiadomości konferencji); temat,
 konfiguracja, przynależności i zniszczenie – komunikat „W konferencjach sieci … tej funkcji nie ma”; po wyjściu
 (zamknięcie karty) wraca się tylko z nowego zaproszenia. Sesja odrzuca akcje z konferencji, w której nie jest,
-i trzyma do 32 konferencji i 32 zaproszeń.
+i trzyma do 128 konferencji (do 0.9.25 – 32) i 32 zaproszeń.
 
 Okno konferencji (2026-12-11, porównanie z wtyczką GG wzoru): rdzeń rozpoznaje konferencję sieci z wtyczki po
 koncie (konto sieci z wtyczki, pokój `…@rooms.<domena sieci>`) i podaje oknu domenę sieci oraz nazwy uczestników
@@ -1985,7 +1985,7 @@ wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
   polecenie „Wejdź na kanał…”, lista kanałów, zgoda na zaproszenie albo `/join` (program nie zna nazw pokojów
   sieci wtyczki, więc nie ma tu okna „Dołącz do pokoju”). Zamknięcie karty – `PART` i kanał zapomniany;
   wyrzucenie – komunikat z powodem. Kanały są wchodzone ponownie po połączeniu (ustawienie „Wracaj na kanały
-  po połączeniu”, do 32 – limit konferencji programu).
+  po połączeniu”, do 32).
 - **Okna** (dodatek 1.4.0): od programu 0.9.20 „Lista kanałów” to widok, który zostaje otwarty – szukanie, do 500
   największych kanałów, kliknięcie wiersza = wejście, menu wiersza = wejście z hasłem; „Polecenie IRC” pokazuje
   odpowiedzi serwera na bieżąco (do ok. 3800 znaków na polecenie). Wejście z hasłem i zmiana nicka to okna

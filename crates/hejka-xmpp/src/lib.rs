@@ -1069,6 +1069,8 @@ pub enum Event {
         kind: NoticeKind,
         nick: Option<String>,
     },
+    /// Nazwa konferencji sieci wtyczki (akcja `room-joined`, pole `title`).
+    RoomTitle { room: String, title: String },
     /// Temat pokoju (`nick` – kto zmienił; pusty – pokój).
     RoomSubject {
         room: String,

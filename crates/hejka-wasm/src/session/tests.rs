@@ -1652,9 +1652,7 @@ async fn api3_rooms() {
         nicks.push(occupant.nick);
     }
     assert_eq!(nicks, ["ja", "ala", "bob"]);
-    assert!(
-        matches!(next(&mut rx).await, Event::RoomSubject { subject, .. } if subject == "Nar ada")
-    );
+    assert!(matches!(next(&mut rx).await, Event::RoomTitle { title, .. } if title == "Nar ada"));
     peer.act(
         "room-message",
         json!({ "room": "k1", "from": "ala", "body": "Cześć wszystkim" }),
@@ -3854,7 +3852,7 @@ async fn api3_room_subject() {
             json!({ "room": "k1", "participants": ["bob"], "title": "Grupa" }),
         );
         until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
-        until(&mut rx, |e| matches!(e, Event::RoomSubject { .. })).await;
+        until(&mut rx, |e| matches!(e, Event::RoomTitle { .. })).await;
         peer.act("room-subject", json!({ "room": "k9", "subject": "obca" }));
         peer.act(
             "room-subject",

@@ -23,8 +23,8 @@ use serde_json::{Value, json};
 
 use super::{Session, reason, sent_time, str_id, valid_id};
 
-/// Najwięcej pokojów sesji naraz.
-pub const MAX_ROOMS: usize = 32;
+/// Najwięcej pokojów sesji naraz (do 0.9.25 – 32).
+pub const MAX_ROOMS: usize = 128;
 /// Najwięcej zaproszeń czekających na odpowiedź.
 pub const MAX_INVITES: usize = 32;
 /// Najwięcej uczestników w `room-joined` i w `room-create`.
@@ -376,11 +376,7 @@ impl Session {
                     .map(|t| contact::clean_text(t, MAX_TITLE))
                     .unwrap_or_default();
                 if !title.is_empty() {
-                    self.emit(Event::RoomSubject {
-                        room,
-                        nick: String::new(),
-                        subject: title,
-                    });
+                    self.emit(Event::RoomTitle { room, title });
                 }
             }
             _ if !self.rooms.contains(&id) && name != "room-invitation" => {
