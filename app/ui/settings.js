@@ -1041,7 +1041,7 @@ function mobileLayout() {
     .filter((b) => !PHONE_HIDDEN_PAGES.has(b.dataset.page))
     .map((b) => ({ id: b.dataset.page, label: b.textContent.trim(), icon: b.dataset.icon || null, btn: b }));
   const list = M.list({ label: tr("Ustawienia"),
-    row: (x) => ({ title: x.label, icon: x.icon, disabled: x.btn.disabled, open: () => openPage(x.id) }) });
+    row: (x) => ({ title: x.label, icon: x.icon, disabled: x.btn.disabled, open: () => goTo(x.id) }) });
   list.update(pages);
 
   const home = $("#page-dashboard").parentNode;
