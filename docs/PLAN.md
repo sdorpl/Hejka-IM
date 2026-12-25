@@ -60,6 +60,9 @@ i opisów tu nie dopisujemy.
 ### Rozbudowa SDK wtyczek – API 3: braki względem SDK AQQ 3.0 ✅ (punkty 1–8, 10–11; 9 ✖)
 [Punkty](plan/08-sdk-api3.md)
 
+### Żądania HTTP wtyczek JS – akcja `http-request` ◐ (zlecenie użytkownika 2026-12-25, od 0.9.28)
+[Punkty](plan/08-http-wtyczek-js.md)
+
 ## Etap 8b – XMPP: zgodność z AQQ 3.0 i współczesne rozszerzenia ◐
 [Punkty](plan/08b-xmpp.md)
 

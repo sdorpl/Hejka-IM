@@ -1212,6 +1212,16 @@ pub enum Action {
         content_type: String,
     },
     // ---- API 3
+    /// Od 0.9.28: `http-request` (uprawnienie `http` – decyzja użytkownika 2026-12-25) – metoda, nagłówki, treść;
+    /// odpowiedź z każdym kodem ocenia wtyczka.
+    HttpRequest {
+        method: String,
+        url: String,
+        host: String,
+        max: usize,
+        headers: Vec<(String, String)>,
+        body: String,
+    },
     /// Konta programu (wzór `GetUserUID`, `GetNetworkState`, `GetAccountInfo`, `DefaultNick`).
     AccountsList,
     /// Prośba o uwagę (XEP-0224, wzór `Contacts/Attention`).
@@ -1360,7 +1370,9 @@ impl Action {
             Action::TabsList => Permission::TabsRead,
             Action::Tab { .. } => Permission::TabsWrite,
             Action::PlaySound { .. } => Permission::Sound,
-            Action::HttpGet { .. } | Action::HttpPost { .. } => Permission::Http,
+            Action::HttpGet { .. } | Action::HttpPost { .. } | Action::HttpRequest { .. } => {
+                Permission::Http
+            }
             Action::FileUploadSend { .. }
             | Action::FileUploadDone { .. }
             | Action::FileUploadError { .. } => Permission::FilesUpload,
@@ -2040,7 +2052,7 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                 _ => return Err("„phase”: „send”, „display” albo „status”".into()),
             },
         },
-        "http-get" | "http-post" => {
+        "http-get" | "http-post" | "http-request" => {
             let (url, host) = http_url(
                 &text_arg(a, "url", hejka_xmpp::http::MAX_URL, true)?.unwrap_or_default(),
             )?;
@@ -2055,6 +2067,7 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
             if req.name == "http-get" {
                 Action::HttpGet { url, host, max }
             } else {
+                let given = a.get("body").is_some_and(|b| !b.is_null());
                 let body = match a.get("body") {
                     None | Some(Value::Null) => String::new(),
                     Some(Value::String(b)) if b.len() <= HTTP_POST_MAX => b.clone(),
@@ -2063,19 +2076,42 @@ pub fn parse_action(granted: &[Permission], request: &Value) -> Result<Action, S
                     }
                     Some(_) => return Err("„body” musi być tekstem".into()),
                 };
-                let content_type = match text_arg(a, "type", 128, false)? {
-                    None => POST_TYPE.to_owned(),
-                    Some(t) if hejka_xmpp::http::content_type_ok(&t) => t,
-                    Some(_) => {
-                        return Err("„type”: typ/podtyp, opcjonalnie „; charset=…”".into());
+                if req.name == "http-request" {
+                    let method = text_arg(a, "method", 8, false)?.unwrap_or_else(|| "GET".into());
+                    if !hejka_xmpp::http::METHODS.contains(&method.as_str()) {
+                        return Err("„method”: GET, POST, PUT, PATCH albo DELETE".into());
                     }
-                };
-                Action::HttpPost {
-                    url,
-                    host,
-                    max,
-                    body,
-                    content_type,
+                    if method == "GET" && given {
+                        return Err("GET bez treści".into());
+                    }
+                    let headers = hejka_wasm::session::check_headers(
+                        a,
+                        false,
+                        hejka_wasm::session::request_header_allowed,
+                    )?;
+                    Action::HttpRequest {
+                        method,
+                        url,
+                        host,
+                        max,
+                        headers,
+                        body,
+                    }
+                } else {
+                    let content_type = match text_arg(a, "type", 128, false)? {
+                        None => POST_TYPE.to_owned(),
+                        Some(t) if hejka_xmpp::http::content_type_ok(&t) => t,
+                        Some(_) => {
+                            return Err("„type”: typ/podtyp, opcjonalnie „; charset=…”".into());
+                        }
+                    };
+                    Action::HttpPost {
+                        url,
+                        host,
+                        max,
+                        body,
+                        content_type,
+                    }
                 }
             }
         }
@@ -4287,11 +4323,55 @@ async fn execute(app: &AppHandle, id: &str, action: Action) -> Result<Value, Str
             let post = Some((body.as_str(), content_type.as_str()));
             http_call(app, &plugins, id, &url, &host, max, post).await
         }
+        Action::HttpRequest {
+            method,
+            url,
+            host,
+            max,
+            headers,
+            body,
+        } => {
+            let opts = http_options(app, &plugins, id, &host)?;
+            hejka_xmpp::http::request(&method, &url, &headers, body.as_bytes(), max, &opts)
+                .await
+                .map(|r| http_reply(&r))
+        }
     }
 }
 
-/// Klient HTTP wtyczki (`http-get`, `http-post`): host z listy `plugin.http`, proxy z ustawień,
-/// bez adresów lokalnych i przekierowań.
+/// Wynik `http-request`: kod, nagłówki z listy programu i treść.
+fn http_reply(r: &hejka_xmpp::http::Response) -> Value {
+    json!({
+        "status": r.status,
+        "headers": hejka_wasm::session::reply_headers(r),
+        "body": String::from_utf8_lossy(&r.data),
+    })
+}
+
+/// Klient HTTP wtyczki: host z listy `plugin.http`, proxy z ustawień, bez adresów lokalnych i przekierowań.
+fn http_options(
+    app: &AppHandle,
+    plugins: &Plugins,
+    id: &str,
+    host: &str,
+) -> Result<hejka_xmpp::http::Options, String> {
+    let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
+    if !p.http_allowed(host) {
+        return Err(format!(
+            "serwer „{}” nie jest na liście „http” wtyczki",
+            contact::clean_text(host, 80)
+        ));
+    }
+    Ok(hejka_xmpp::http::Options {
+        proxy: crate::services::network(app).proxy,
+        allow_local: false,
+        no_redirects: true,
+        // Test okna (osobny katalog danych): serwer testowy zamiast hosta z adresu.
+        connect_to: crate::protocols::test_plugin_http(),
+    })
+}
+
+/// `http-get` i `http-post`; odpowiedź inna niż 2xx jest błędem.
 async fn http_call(
     app: &AppHandle,
     plugins: &Plugins,
@@ -4301,19 +4381,7 @@ async fn http_call(
     max: usize,
     post: Option<(&str, &str)>,
 ) -> Result<Value, String> {
-    let (_, p, _) = plugins.lib.plugin(id).map_err(|e| e.to_string())?;
-    if !p.http_allowed(host) {
-        return Err(format!(
-            "serwer „{}” nie jest na liście „http” wtyczki",
-            contact::clean_text(host, 80)
-        ));
-    }
-    let opts = hejka_xmpp::http::Options {
-        proxy: crate::services::network(app).proxy,
-        allow_local: false,
-        no_redirects: true,
-        connect_to: None,
-    };
+    let opts = http_options(app, plugins, id, host)?;
     let (data, f) = match post {
         Some((body, kind)) => {
             hejka_xmpp::http::post(url, body.as_bytes(), kind, max, &opts).await?
@@ -5509,6 +5577,11 @@ mod tests {
                 Permission::Http,
             ),
             (
+                "http-request",
+                json!({ "url": "https://api.example.com/v1", "method": "DELETE" }),
+                Permission::Http,
+            ),
+            (
                 "filter-register",
                 json!({ "phase": "display" }),
                 Permission::MessagesFilter,
@@ -6001,6 +6074,79 @@ mod tests {
         ] {
             assert!(parse_action(all, &bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn http_request_action_is_checked() {
+        let granted = &[Permission::Http];
+        let url = "https://api.example.com/contents";
+        assert_eq!(
+            parse_action(
+                granted,
+                &req(
+                    "http-request",
+                    json!({ "url": url, "method": "PUT", "body": "{}", "max": 100,
+                        "headers": { "Authorization": "Bearer t", "Content-Type": "application/json" } })
+                )
+            )
+            .unwrap(),
+            Action::HttpRequest {
+                method: "PUT".into(),
+                url: url.into(),
+                host: "api.example.com".into(),
+                max: 100,
+                headers: vec![
+                    ("Authorization".into(), "Bearer t".into()),
+                    ("Content-Type".into(), "application/json".into()),
+                ],
+                body: "{}".into(),
+            }
+        );
+        // Bez metody – GET bez treści.
+        assert!(matches!(
+            parse_action(granted, &req("http-request", json!({ "url": url }))).unwrap(),
+            Action::HttpRequest { method, body, .. } if method == "GET" && body.is_empty()
+        ));
+        let secret = "tajny-token";
+        for bad in [
+            json!({ "url": "http://api.example.com/" }),
+            json!({ "url": "https://127.0.0.1/" }),
+            json!({ "url": url, "method": "TRACE" }),
+            json!({ "url": url, "method": "delete" }),
+            json!({ "url": url, "body": "x" }),
+            json!({ "url": url, "method": "POST", "body": 1 }),
+            json!({ "url": url, "method": "POST", "body": "x".repeat(HTTP_POST_MAX + 1) }),
+            json!({ "url": url, "max": HTTP_MAX + 1 }),
+            json!({ "url": url, "headers": "Accept: a" }),
+            json!({ "url": url, "headers": { "Cookie": secret } }),
+            json!({ "url": url, "headers": { "Host": secret } }),
+            json!({ "url": url, "headers": { "X-Forwarded-For": secret } }),
+            json!({ "url": url, "headers": { "Authorization": format!("{secret}\r\nCookie: a") } }),
+            json!({ "url": url, "headers": { "Content-Type": secret } }),
+            json!({ "url": url, "headers": { "Range": secret } }),
+            json!({ "url": url, "headers": { "X-A": 1 } }),
+        ] {
+            let e = parse_action(granted, &req("http-request", bad.clone())).unwrap_err();
+            assert!(!e.contains(secret), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn http_request_reply_has_any_status_and_listed_headers() {
+        let r = hejka_xmpp::http::Response {
+            status: 404,
+            headers: vec![
+                ("content-type".into(), "application/json".into()),
+                ("set-cookie".into(), "a=b".into()),
+                ("retry-after".into(), "5".into()),
+            ],
+            data: b"{\"status\":\"error-notFound\"}".to_vec(),
+        };
+        assert_eq!(
+            http_reply(&r),
+            json!({ "status": 404, "body": "{\"status\":\"error-notFound\"}",
+                "headers": { "content-type": "application/json", "retry-after": "5" } })
+        );
     }
 
     #[test]

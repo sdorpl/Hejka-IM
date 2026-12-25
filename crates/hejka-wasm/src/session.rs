@@ -56,6 +56,7 @@ mod userfile;
 mod views;
 mod ws;
 
+pub use httpreq::{check_headers, reply_headers, request_header_allowed};
 pub use open::Open;
 pub use userfile::MAX_USER_FILE;
 
