@@ -53,6 +53,8 @@ pub struct ProtocolView {
     pub conversation: Vec<String>,
     /// Znaki podpowiedzi pola pisania (`protocol.suggest`, od 0.9.8).
     pub suggest: Vec<String>,
+    /// Okna konta wtyczki zamiast okien programu (`account.windows`, od 0.9.30).
+    pub account_windows: Vec<String>,
 }
 
 /// Ustawienie tak/nie wtyczki w menu ikony sieci (wzór: „Tylko dla znajomych” w menu stanów GG).
@@ -83,6 +85,7 @@ pub fn protocol_list(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<Protoco
             group_calls: p.group_calls,
             conversation: p.conversation,
             suggest: p.suggest,
+            account_windows: p.account_windows,
             api: p.api,
             uri: p.uri,
             copy_login: p.copy_login,
@@ -417,15 +420,69 @@ pub fn prepare(app: &AppHandle, id: &str) {
     }
 }
 
+/// Włączona sieć z wtyczki `id`.
+pub fn enabled_protocol(app: &AppHandle, id: &str) -> Result<Protocol, String> {
+    app.state::<Plugins>()
+        .protocols()
+        .into_iter()
+        .find(|(pid, enabled, _)| pid == id && *enabled)
+        .map(|(_, _, p)| p)
+        .ok_or_else(|| tr!("Wtyczka tej sieci jest wyłączona albo nie jest zainstalowana"))
+}
+
+/// Login konta tak, jak zna go sieć (bez domeny programu); `None` – adres z innej sieci.
+pub fn login_of(p: &Protocol, acc: &Account) -> Option<String> {
+    let login = acc.jid.strip_suffix(&format!("@{}", p.domain))?;
+    Some(if p.login.email {
+        hejka_theme::plugin::account_login(login)
+    } else {
+        login.to_owned()
+    })
+}
+
 /// Uruchamia sesję konta sieci z wtyczki. Błąd – tekst dla użytkownika.
 pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle, Events), String> {
     let id = acc
         .protocol
-        .clone()
+        .as_deref()
         .ok_or_else(|| tr!("To konto nie jest kontem sieci z wtyczki"))?;
+    let store = store_path(app, acc.id.0, id);
+    spawn_session(app, id, acc.id.0, Some(acc), password, store, None)
+}
+
+/// Uruchamia sesję konfiguracji (okno konta wtyczki, [`crate::account_windows`]) o numerze `session`.
+pub fn spawn_setup(
+    app: &AppHandle,
+    id: &str,
+    session: u32,
+    acc: Option<&Account>,
+    store: std::path::PathBuf,
+    setup: serde_json::Value,
+) -> Result<(Handle, Events), String> {
+    spawn_session(app, id, session, acc, Secret::default(), store, Some(setup))
+}
+
+fn spawn_session(
+    app: &AppHandle,
+    id: &str,
+    session: u32,
+    acc: Option<&Account>,
+    password: Secret,
+    store: std::path::PathBuf,
+    setup: Option<serde_json::Value>,
+) -> Result<(Handle, Events), String> {
     let plugins = app.state::<Plugins>();
-    let start = plugins.protocol_start(&id)?;
+    let start = plugins.protocol_start(id)?;
     let version = start.version.clone();
+    let login = match acc {
+        Some(a) => login_of(&start.protocol, a).ok_or_else(|| {
+            tr!(
+                "Adres konta nie należy do sieci {name}",
+                name = start.protocol.name
+            )
+        })?,
+        None => String::new(),
+    };
     let Protocol {
         name,
         domain,
@@ -439,15 +496,6 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         group_calls,
         ..
     } = start.protocol;
-    let login = acc
-        .jid
-        .strip_suffix(&format!("@{domain}"))
-        .ok_or_else(|| tr!("Adres konta nie należy do sieci {name}", name = name))?;
-    let login = if login_field.email {
-        hejka_theme::plugin::account_login(login)
-    } else {
-        login.to_owned()
-    };
     let allow = if start.granted.contains(&Permission::Network) {
         network
             .iter()
@@ -462,13 +510,13 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
     };
     let host: Arc<dyn hejka_wasm::PluginHost> = Arc::new(crate::plugins::ProtocolHost {
         app: app.clone(),
-        id: id.clone(),
+        id: id.to_owned(),
         granted: start.granted.clone(),
-        account: acc.id.0,
+        account: session,
     });
     let cfg = hejka_wasm::Config {
-        plugin: id.clone(),
-        ui: crate::plugins::view_ui(&app.state::<crate::addons::Addons>().lib, &id),
+        plugin: id.to_owned(),
+        ui: crate::plugins::view_ui(&app.state::<crate::addons::Addons>().lib, id),
         name: name.clone(),
         version: start.version,
         module: Arc::new(start.module),
@@ -476,9 +524,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         login,
         password,
         server: acc
-            .host
-            .clone()
-            .map(|h| (h, acc.port.unwrap_or(0)))
+            .and_then(|a| Some((a.host.clone()?, a.port.unwrap_or(0))))
             .filter(|(_, port)| *port != 0),
         allow,
         network: crate::services::network(app),
@@ -503,19 +549,20 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         group_calls,
         texts: start.texts,
         // Magazyn sesji konta (`store`, API 3, od 0.9.4) – osobny plik na konto i wtyczkę.
-        store: Some(store_path(app, acc.id.0, &id)),
+        store: Some(store),
+        setup,
     };
     let rt = tauri::async_runtime::handle();
     let _enter = rt.inner().enter();
     match hejka_wasm::session::spawn(cfg) {
         Ok(x) => {
-            plugins.set_runtime(&id, RunState::Running, "");
-            hejka_core::plugin_log::push(&id, &format!("sesja uruchomiona, wersja {version}"));
+            plugins.set_runtime(id, RunState::Running, "");
+            hejka_core::plugin_log::push(id, &format!("sesja uruchomiona, wersja {version}"));
             Ok(x)
         }
         Err(e) => {
-            plugins.set_runtime(&id, RunState::Error, &e.to_string());
-            hejka_core::plugin_log::push(&id, &format!("sesja nie ruszyła: {e}"));
+            plugins.set_runtime(id, RunState::Error, &e.to_string());
+            hejka_core::plugin_log::push(id, &format!("sesja nie ruszyła: {e}"));
             Err(tr!("Wtyczka „{name}”: {error}", name = name, error = e))
         }
     }
@@ -600,6 +647,17 @@ impl Owner {
     /// Zdarzenie okna do właściciela: sesja konta (także w trakcie łączenia) albo skrypt wtyczki.
     fn send(&self, app: &AppHandle, name: &str, data: serde_json::Value) -> Result<(), String> {
         match self {
+            // Sesja konfiguracji (okno konta wtyczki) – nie jest połączeniem konta.
+            Self::Account(a) if *a >= crate::account_windows::SETUP_BASE => {
+                crate::account_windows::send(
+                    app,
+                    *a,
+                    hejka_xmpp::Command::Plugin {
+                        name: name.into(),
+                        data,
+                    },
+                )
+            }
             Self::Account(a) => app.state::<crate::net::Net>().send_session(
                 hejka_core::account::AccountId(*a),
                 hejka_xmpp::Command::Plugin {
@@ -894,7 +952,12 @@ pub fn is_view_window(label: &str) -> bool {
 /// Etykieta osobnego okna widoku: ta sama po ponownym uruchomieniu programu (po niej program pamięta
 /// rozmiar i położenie), więc skrót o stałym wyniku (FNV-1a), nie `DefaultHasher`.
 fn own_window_label(owner: &Owner, addon: &str, id: &str) -> String {
-    let key = format!("{addon}\n{}\n{id}", owner.account().unwrap_or_default());
+    // Sesje konfiguracji mają za każdym razem inny numer – jedno zapamiętane okno na dodatek.
+    let account = owner
+        .account()
+        .filter(|a| *a < crate::account_windows::SETUP_BASE)
+        .unwrap_or_default();
+    let key = format!("{addon}\n{account}\n{id}");
     let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     });
@@ -1005,6 +1068,33 @@ pub fn view_set(
         });
     }
     Ok(())
+}
+
+/// Otwarty widok na wierzch.
+pub fn view_focus(app: &AppHandle, owner: &Owner, id: &str) {
+    let open = views(app)
+        .iter()
+        .find(|v| v.owner == *owner && v.id == id)
+        .map(|v| (v.addon.clone(), v.plugin.clone(), v.view.clone()));
+    if let Some((addon, plugin, view)) = open {
+        let _ = view_set(app, owner, &addon, &plugin, id, Some(&view));
+    }
+}
+
+/// Zdarzenie dla okna programu, w którym jest widok.
+pub fn view_emit(
+    app: &AppHandle,
+    owner: &Owner,
+    id: &str,
+    event: &str,
+    data: serde_json::Value,
+) -> Result<(), String> {
+    let window = views(app)
+        .iter()
+        .find(|v| v.owner == *owner && v.id == id)
+        .map(|v| v.window.clone())
+        .ok_or_else(|| tr!("Okno konta jest już zamknięte"))?;
+    crate::platform::emit_to(app, &window, event, data).map_err(|e| e.to_string())
 }
 
 /// Okna widoków z własną ikoną: okno → (dodatek, nazwa ikony). Skórka może ją zmienić.
@@ -1331,6 +1421,7 @@ mod tests {
             voice: None,
             group_calls: 0,
             impexp: Default::default(),
+            account_windows: Vec::new(),
             api: 3,
         };
         ("gg".into(), true, p)

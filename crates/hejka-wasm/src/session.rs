@@ -30,6 +30,7 @@
 //! poprawki, wycofania, reakcje, odpowiedzi, historia z sieci i stan własny ([`changes`]) oraz
 //! sygnalizacja rozmów głosowych i wideo ([`calls`], funkcja `calls`).
 
+mod account;
 mod calls;
 mod changes;
 mod cookies;
@@ -60,6 +61,8 @@ pub use httpreq::{check_headers, reply_headers, request_header_allowed};
 pub use open::Open;
 pub use userfile::MAX_USER_FILE;
 
+/// Okna konta wtyczki (od 0.9.30).
+pub use account::{AccountSave, VIEW as ACCOUNT_VIEW, WINDOWS as ACCOUNT_WINDOWS};
 pub use dialog::Dialog;
 /// Przyciski okna wtyczki, najwięcej pól i najdłuższa wartość pola (sprawdza też program).
 pub use dialog::{
@@ -165,6 +168,21 @@ pub trait PluginHost: Send + Sync {
     fn account_password(&self, password: Secret) -> Result<(), String> {
         let _ = password;
         Err("zmiana hasła niedostępna".into())
+    }
+    /// Zapis konta z własnego okna wtyczki (API 3, `account-save`, od 0.9.30) – sesja przepuszcza go tylko po
+    /// przycisku użytkownika w tym oknie. `Err` – powód dla użytkownika (wtyczka pokazuje go w oknie).
+    fn account_save(&self, save: &AccountSave) -> Result<(), String> {
+        let _ = save;
+        Err("okna konta niedostępne".into())
+    }
+    /// Prośba o usunięcie konta z programu (`account-delete`): program pyta użytkownika i odpowiada poleceniem
+    /// [`Command::Plugin`] `account-deleted` (`ok`, `refused`, `error`).
+    fn account_delete(&self) -> Result<(), String> {
+        Err("okna konta niedostępne".into())
+    }
+    /// Okno konta zamknięte; `failed` – wtyczka go nie pokazała albo padła (program proponuje własne okno).
+    fn account_window_end(&self, failed: Option<&str>) {
+        let _ = failed;
     }
     /// Zaczep (API 3, jak `hook-register` wtyczek JS): wtyczka chce dostawać wiadomości `name`.
     /// Nazwę i limity sprawdza program.
@@ -412,6 +430,9 @@ pub struct Config {
     pub texts: Option<Value>,
     /// Plik magazynu konta (`store-*`, funkcja `store`); `None` – niedostępny.
     pub store: Option<std::path::PathBuf>,
+    /// Sesja konfiguracji (od 0.9.30): dane zdarzenia `account-window` (`window`, `account`), które wtyczka dostaje
+    /// zamiast `connect`; `None` – zwykła sesja konta.
+    pub setup: Option<Value>,
 }
 
 impl std::fmt::Debug for Config {
@@ -608,6 +629,8 @@ struct Session {
     group_live: BTreeSet<String>,
     /// Prośby o starsze wiadomości bez odpowiedzi (`history-request`).
     history: history::Pending,
+    /// Otwarte okno konta wtyczki (`account-window`, od 0.9.30).
+    account_window: Option<account::AccountWindow>,
 }
 
 /// Kanał zdarzeń sesji (jak z `hejka_xmpp::spawn`).
@@ -691,6 +714,7 @@ async fn run(
         group: None,
         group_live: BTreeSet::new(),
         history: history::Pending::default(),
+        account_window: None,
     };
     s.store = store::AccountStore::new(s.cfg.store.clone());
     let mut start = start_message(&s.cfg, utc_offset_minutes());
@@ -700,18 +724,25 @@ async fn run(
         start["time"] = s.time();
     }
     s.deliver(start);
-    let mut data = json!({
-        "login": s.cfg.login,
-        "password": s.cfg.password.expose(),
-        "status": "available",
-        "description": "",
-        "server": s.cfg.server.as_ref().map(|(h, p)| json!({ "host": h, "port": p })),
-    });
-    if s.v3() {
-        data["entropy"] = json!(changes::random_b64(changes::ENTROPY));
+    if let Some(setup) = s.cfg.setup.clone() {
+        match s.account_window(&setup) {
+            Some(ev) => s.deliver(ev),
+            None => s.finish(),
+        }
+    } else {
+        let mut data = json!({
+            "login": s.cfg.login,
+            "password": s.cfg.password.expose(),
+            "status": "available",
+            "description": "",
+            "server": s.cfg.server.as_ref().map(|(h, p)| json!({ "host": h, "port": p })),
+        });
+        if s.v3() {
+            data["entropy"] = json!(changes::random_b64(changes::ENTROPY));
+        }
+        let connect = s.event("connect", data);
+        s.deliver(connect);
     }
-    let connect = s.event("connect", data);
-    s.deliver(connect);
     while !s.closed {
         let next_timer = s
             .timers
@@ -771,6 +802,7 @@ impl Session {
             .chain(self.leaving)
             .chain(self.store.save_at(Instant::now()))
             .chain(self.calls_due())
+            .chain(self.account_due())
             .min()
     }
 
@@ -782,6 +814,7 @@ impl Session {
             }
         }
         self.calls_chores(now);
+        self.account_chores(now);
         if self.leaving.is_some_and(|at| at <= now) {
             self.leaving = None;
             return self.command(Command::Disconnect);
@@ -947,6 +980,7 @@ impl Session {
                 });
             }
             self.groups_closed();
+            self.account_window_end(None);
             self.close_dialog();
             self.close_views();
             self.files_closed();
@@ -1002,6 +1036,7 @@ impl Session {
                         error = e
                     )));
                     self.queue.clear();
+                    self.account_window_end(Some(e.to_string()));
                     return self.finish();
                 }
             }
@@ -1417,10 +1452,25 @@ impl Session {
             Command::Plugin { name, data }
                 if self.v3() && matches!(name.as_str(), "view-event" | "view-closed") =>
             {
-                match self.view_command(&name, &data) {
+                let Some(ev) = self.view_command(&name, &data) else {
+                    return;
+                };
+                self.account_click(&ev["data"]);
+                if name == "view-closed" && ev["data"]["view"] == account::VIEW {
+                    self.deliver(ev);
+                    return self.account_window_end(None);
+                }
+                ev
+            }
+            // Własne okno konta (od 0.9.30) w sesji połączonego konta i odpowiedź na `account-delete`.
+            Command::Plugin { name, data } if name == "account-window" => {
+                match self.account_window(&data) {
                     Some(ev) => ev,
                     None => return,
                 }
+            }
+            Command::Plugin { name, data } if self.v3() && name == "account-deleted" => {
+                self.event("account-deleted", account::deleted(&data))
             }
             // Podpowiedzi pola pisania (od 0.9.8): fragment po znaku z `protocol.suggest`.
             // Konto usunięte z programu (od 0.9.14): wtyczka może się wylogować z sieci; po
@@ -1874,6 +1924,7 @@ impl Session {
     }
 
     fn run_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
+        self.setup_check(name)?;
         match name {
             "socket-open" => {
                 if let Err(e) = self.open_socket(args) {
@@ -2442,7 +2493,11 @@ impl Session {
             "gif-support" if self.v3() => self.gif_support(args)?,
             "gif-results" if self.v3() => self.gif_results(args)?,
             "gif-image" if self.v3() => self.gif_image(args)?,
-            "view-open" | "view-patch" | "view-close" => self.view_action(name, args)?,
+            "view-open" | "view-patch" | "view-close" => {
+                self.view_action(name, args)?;
+                self.account_view_changed(name, args);
+            }
+            "account-save" | "account-delete" if self.v3() => self.account_action(name, args)?,
             "read-elsewhere" => {
                 let peer = match (args.get("from"), args.get("room")) {
                     (Some(_), None) => self.jid(str_id(args, "from")?),
@@ -2725,6 +2780,9 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             // Od 0.9.29: język programu i akcja `chat-encryption` (kłódka rozmowy).
             "language": hejka_core::i18n::language(),
             "chat_encryption": true,
+            // Od 0.9.30: własne okna konta (sekcja `account`), `account-save`, `account-delete` i pole
+            // `password` widoków.
+            "account_windows": account::WINDOWS,
             // Od 0.9.29: rozmowy grupowe (`group-call*`) – najwięcej osób według programu.
             "group_calls": MAX_GROUP_CALL,
         },

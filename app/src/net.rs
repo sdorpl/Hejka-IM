@@ -190,7 +190,7 @@ pub(crate) fn roster_cache_path(state: &AppState, account: AccountId) -> std::pa
 pub fn connect(app: &AppHandle, account: AccountId) {
     let state = app.state::<AppState>();
     let net = app.state::<Net>();
-    if net.handle(account).is_some() {
+    if net.handle(account).is_some() || crate::account_windows::defer_connect(app, account) {
         return;
     }
     let Some((acc, password)) = state.account_with_password(account) else {
@@ -526,6 +526,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
         }
         let net = app.state::<Net>();
         lock(&net.handles).remove(&account);
+        crate::account_windows::end(&app, account.0, None);
         if lock(&net.reconnect).remove(&account) {
             connect(&app, account);
         }
@@ -1116,6 +1117,7 @@ pub fn disconnect(app: &AppHandle, account: AccountId) {
 /// Rozłącza konta sieci z wtyczki `plugin` (wyłączona, usunięta, zmienione uprawnienia –
 /// nowe zasady obowiązują od kolejnego połączenia).
 pub fn disconnect_protocol(app: &AppHandle, plugin: &str) {
+    crate::account_windows::close_plugin(app, plugin);
     let state = app.state::<AppState>();
     for id in state.account_ids() {
         if state
@@ -1137,20 +1139,25 @@ pub fn reconnect_protocol(app: &AppHandle, plugin: &str) {
         let ours = state
             .account_with_password(id)
             .is_some_and(|(a, _)| a.protocol.as_deref() == Some(plugin));
-        if !ours || net.handle(id).is_none() {
-            continue;
+        if ours && net.handle(id).is_some() {
+            reconnect(app, id);
         }
-        // Znacznik przed rozłączeniem: koniec sesji (pętla zdarzeń w `connect`) łączy od nowa.
-        lock(&net.reconnect).insert(id);
-        match net.handle(id) {
-            Some(h) => {
-                h.send(Command::Disconnect);
-            }
-            // Sesja skończyła się w międzyczasie – znacznik nikt już nie zdejmie.
-            None => {
-                if lock(&net.reconnect).remove(&id) {
-                    connect(app, id);
-                }
+    }
+}
+
+/// Łączy konto, a połączone (i łączące się) – od nowa.
+pub fn reconnect(app: &AppHandle, id: AccountId) {
+    let net = app.state::<Net>();
+    // Znacznik przed rozłączeniem: koniec sesji (pętla zdarzeń w `connect`) łączy od nowa.
+    lock(&net.reconnect).insert(id);
+    match net.handle(id) {
+        Some(h) => {
+            h.send(Command::Disconnect);
+        }
+        // Sesji nie ma albo skończyła się w międzyczasie – znacznika nikt już nie zdejmie.
+        None => {
+            if lock(&net.reconnect).remove(&id) {
+                connect(app, id);
             }
         }
     }

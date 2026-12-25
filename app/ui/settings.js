@@ -791,10 +791,19 @@ async function addAccount() {
   if (await HejkaForms.accountWizard(nets) !== null) await loadAccounts();
 }
 
+/** Własne okno konta wtyczki; `false` – pokaż okno programu. */
+async function pluginAccountWindow(a, window) {
+  const p = a.protocol && protocolOf(a.protocol);
+  if (!p || (await Hejka.accountWindow(p, window, a.id)).status === "default") return false;
+  await loadAccounts();
+  return true;
+}
+
 async function editAccount(a) {
   if (!a) return;
   const p = a.protocol && protocolOf(a.protocol);
   if (a.protocol && !p) return notice(tr("Konto sieci „{protocol}” – wtyczka tej sieci nie jest zainstalowana.", { protocol: a.protocol }));
+  if (await pluginAccountWindow(a, "edit")) return;
   await ask({ title: tr("Edycja konta"), fields: p ? protocolFields(p, a) : accountFields(a),
     text: tr("Zmiany obowiązują od następnego połączenia (połączone konto zostanie rozłączone)."),
     validate: async (v) => {
@@ -810,7 +819,7 @@ async function editAccount(a) {
 }
 
 async function changePassword(a) {
-  if (!a) return;
+  if (!a || await pluginAccountWindow(a, "password")) return;
   await ask({ title: tr("Zmień hasło"),
     text: tr("Hasło zapamiętane dla {jid} w programie (bez zmiany na serwerze).", { jid: a.jid }),
     fields: [{ name: "password", label: tr("Hasło"), type: "password", max: 1024 }],
@@ -826,7 +835,7 @@ async function changePassword(a) {
 }
 
 async function changeServerPassword(a) {
-  if (!a) return;
+  if (!a || await pluginAccountWindow(a, "password")) return;
   if (a.protocol) return networkPage(a, tr("Zmień hasło na serwerze"), tr("Hasło konta {net} zmienisz na stronie sieci."));
   await ask({ title: tr("Zmień hasło na serwerze"),
     text: tr("Nowe hasło konta {jid} zostanie ustawione na serwerze (konto musi być połączone). Zapamiętane hasło zmieni się po potwierdzeniu serwera.", { jid: a.jid }),
@@ -891,7 +900,7 @@ async function networkPage(a, title, text) {
 }
 
 async function removeAccount(a) {
-  if (!a) return;
+  if (!a || await pluginAccountWindow(a, "remove")) return;
   // Konto sieci z wtyczki usuwa się z serwera na stronie sieci – w oknie tylko usunięcie z programu.
   const p = a.protocol ? protocolOf(a.protocol) : null;
   const v = await ask({

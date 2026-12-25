@@ -198,3 +198,18 @@ wiadomości w Hejce; sekcje „Konto Discord” na stronę wtyczki jak „Konto 
   moduł (1.17) pomijał nieznane polecenia. Teraz instalacja wtyczki łączy jej połączone konta od nowa
   (`net::reconnect_protocol`). Układ telefonu: błąd działania (np. „Konto sieci … nie jest połączone”) jako
   snackbar – pasek komunikatów okna był poza poziomem strony dodatku i nic nie było widać.
+
+## Własne okna konta wtyczki sieci ◐ (zlecenie i zgoda użytkownika 2026-12-25, API 3, od 0.9.30)
+
+Wtyczka sieci zastępuje okna konta programu własnymi, z polami, jakich potrzebuje jej sieć.
+
+- ✅ Sekcja `account.windows` na najwyższym poziomie `addon.json`: `add`, `register`, `edit`, `password`, `remove` – tylko
+  okna, które wtyczka zastępuje. Starszy program ją pomija.
+- ✅ Zdarzenie `account-window` i widok `account`; połączone konto dostaje je w swojej sesji, inaczej działa **sesja
+  konfiguracji** (`hejka-wasm` `session/account.rs`, `app/src/account_windows.rs`): `start` bez `connect`, bez rozmów
+  i kontaktów, z tymczasowym magazynem, który po zapisie przechodzi na konto.
+- ✅ Akcje `account-save` i `account-delete` tylko po przycisku użytkownika, raz na kliknięcie; usunięcie potwierdza
+  program. Po 10 s bez okna wtyczki albo po jej błędzie program proponuje swoje okno.
+- ✅ Pole widoku `password: true` – zamaskowane, bez wartości początkowej, poza dziennikiem.
+- ✅ SDK: rozdział „Od programu 0.9.30: własne okna konta”, budowniczy w Ruście, przykład „Przekaźnik”.
+- ☐ Sprawdzenie na telefonie i na Windows. Dodatki GG, Discord i WhatsApp jeszcze z tego nie korzystają.

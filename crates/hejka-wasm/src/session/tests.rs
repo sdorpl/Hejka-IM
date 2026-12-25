@@ -51,6 +51,10 @@ struct TestHost {
     hook_sent: Mutex<Vec<(String, Value)>>,
     /// Hasła zapisane akcją `account-password`.
     passwords: Mutex<Vec<String>>,
+    /// Okna konta: zapisy (login, hasło), prośby o usunięcie i końce okna (z powodem).
+    saves_account: Mutex<Vec<(Option<String>, Option<String>)>>,
+    deletes: Mutex<usize>,
+    window_ends: Mutex<Vec<Option<String>>>,
     /// Obrazki z wiadomości: nazwa nadana przez rdzeń i rozmiar.
     images: Mutex<Vec<(String, usize)>>,
     /// Pliki: zgłoszone (numer, od kogo, nazwa, rozmiar), odebrane bajty, końce transferów.
@@ -106,6 +110,26 @@ impl PluginHost for TestHost {
             .unwrap()
             .push(password.expose().to_owned());
         Ok(())
+    }
+    fn account_save(&self, save: &AccountSave) -> Result<(), String> {
+        if save.login.as_deref() == Some("zajety") {
+            return Err("Takie konto już istnieje".into());
+        }
+        self.saves_account.lock().unwrap().push((
+            save.login.clone(),
+            save.password.as_ref().map(|p| p.expose().to_owned()),
+        ));
+        Ok(())
+    }
+    fn account_delete(&self) -> Result<(), String> {
+        *self.deletes.lock().unwrap() += 1;
+        Ok(())
+    }
+    fn account_window_end(&self, failed: Option<&str>) {
+        self.window_ends
+            .lock()
+            .unwrap()
+            .push(failed.map(str::to_owned));
     }
     fn save_image(&self, name: &str, data: &[u8]) -> Result<(), String> {
         assert!(hejka_core::media::is_chat_image_name(name), "{name}");
@@ -235,6 +259,7 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         group_calls: 0,
         texts: None,
         store: None,
+        setup: None,
     }
 }
 
@@ -6043,4 +6068,138 @@ async fn api3_room_acks() {
         }
     );
     assert_eq!(until(&mut rx, is_ack).await, Event::Displayed { from, id });
+}
+
+/// Widok okna konta z przyciskiem i polem hasła.
+fn account_view() -> Value {
+    json!({ "view": "account", "title": "Konto", "blocks": [
+        { "kind": "fields", "fields": [{ "name": "haslo", "password": true }] },
+        { "kind": "buttons", "buttons": [{ "id": "ok", "label": "Zapisz" }] }] })
+}
+
+fn click(handle: &Handle) {
+    handle.send(Command::Plugin {
+        name: "view-event".into(),
+        data: json!({ "view": "account", "action": "ok", "values": { "haslo": " tajne " } }),
+    });
+}
+
+/// Sesja konfiguracji (od 0.9.30): bez `connect`, tylko akcje okna, zapis raz na kliknięcie, koniec z oknem.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_account_window_of_new_account() {
+    let host = Arc::new(TestHost::default());
+    let (port, peer) = Peer::start().await;
+    let mut cfg = config(3, Some(("127.0.0.1".into(), port)));
+    cfg.host = Some(host.clone());
+    cfg.settings = json!({ "account_relay": true, "host": "127.0.0.1", "port": port });
+    cfg.setup = Some(json!({ "window": "add", "account": null }));
+    let (handle, mut rx) = spawn(cfg).unwrap();
+    let mut peer = peer.await.unwrap();
+    // Pierwsze zdarzenie to okno konta, nie `connect`; do czasu treści wtyczki – widok czekania.
+    let first = peer.lines.recv().await.unwrap();
+    assert_eq!(
+        (&first["event"], &first["data"]),
+        (
+            &json!("account-window"),
+            &json!({ "window": "add", "view": "account", "account": null })
+        )
+    );
+    assert_eq!(host.views.lock().unwrap()[0].0, "account");
+    // Bez kliknięcia nie ma zapisu, a rozmowy i kontakty są poza oknem konta.
+    peer.act("view-open", account_view());
+    peer.act("connection", json!({ "state": "online" }));
+    peer.act("roster", json!({ "contacts": [{ "id": "ala" }] }));
+    peer.act("account-save", json!({ "login": "ola" }));
+    assert_eq!(peer.event("account-saved").await["ok"], false);
+    click(&handle);
+    assert_eq!(peer.event("view-event").await["values"]["haslo"], " tajne ");
+    // Usunięcia nowego konta nie ma – i nie zużywa ono kliknięcia.
+    peer.act("account-delete", json!({}));
+    assert_eq!(peer.event("account-deleted").await["ok"], false);
+    peer.act("account-save", json!({ "login": "zajety" }));
+    let r = peer.event("account-saved").await;
+    assert_eq!(
+        r,
+        json!({ "ok": false, "error": "Takie konto już istnieje" })
+    );
+    peer.act("account-save", json!({ "login": "ola" }));
+    assert_eq!(peer.event("account-saved").await["ok"], false);
+    click(&handle);
+    peer.act("account-save", json!({ "password": "x" }));
+    assert_eq!(peer.event("account-saved").await["ok"], false);
+    peer.act(
+        "account-save",
+        json!({ "login": "ola", "password": " tajne " }),
+    );
+    assert_eq!(peer.event("account-saved").await, json!({ "ok": true }));
+    assert_eq!(
+        *host.saves_account.lock().unwrap(),
+        [(Some("ola".to_owned()), Some(" tajne ".to_owned()))]
+    );
+    // Okno zamknięte – koniec sesji bez żadnego zdarzenia połączenia ani kontaktów.
+    peer.act("view-close", json!({ "view": "account" }));
+    assert_eq!(next(&mut rx).await, Event::Closed);
+    assert_eq!(*host.window_ends.lock().unwrap(), [None]);
+    assert_eq!(host.views.lock().unwrap().last().unwrap().1, None);
+}
+
+/// Okno konta w połączonej sesji: usunięcie po kliknięciu, zamknięcie okna nie kończy sesji.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_account_window_of_connected_account() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.settings = json!({ "account_relay": true });
+    let (handle, _rx, mut peer) = online(cfg).await;
+    let open = || {
+        handle.send(Command::Plugin {
+            name: "account-window".into(),
+            data: json!({ "window": "remove", "account": { "login": "ja" } }),
+        })
+    };
+    // Bez okna – odmowa także po kliknięciu w zwykłym widoku.
+    peer.act("view-open", account_view());
+    peer.act("account-delete", json!({}));
+    assert_eq!(peer.event("account-deleted").await["ok"], false);
+    open();
+    assert_eq!(peer.event("account-window").await["account"]["login"], "ja");
+    peer.act("view-open", account_view());
+    peer.act("account-delete", json!({}));
+    assert_eq!(peer.event("account-deleted").await["ok"], false);
+    click(&handle);
+    peer.event("view-event").await;
+    peer.act("account-delete", json!({}));
+    peer.act("random-get", json!({ "request": 1, "bytes": 1 }));
+    handle.send(Command::Plugin {
+        name: "account-deleted".into(),
+        data: json!({ "ok": false, "refused": true }),
+    });
+    assert_eq!(
+        peer.event("account-deleted").await,
+        json!({ "ok": false, "refused": true })
+    );
+    handle.send(Command::Plugin {
+        name: "view-closed".into(),
+        data: json!({ "view": "account" }),
+    });
+    assert_eq!(peer.event("view-closed").await["view"], "account");
+    // Sesja działa dalej i może pokazać okno jeszcze raz.
+    open();
+    peer.event("account-window").await;
+    assert_eq!(*host.deletes.lock().unwrap(), 1);
+    assert_eq!(*host.window_ends.lock().unwrap(), [None]);
+}
+
+/// Wtyczka, która nie pokazała okna w czasie: koniec sesji konfiguracji i powód dla programu.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_account_window_not_shown() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    // Serwer spoza listy – wtyczka się nie połączy i nie poda okna.
+    cfg.settings = json!({ "account_relay": true });
+    cfg.setup = Some(json!({ "window": "add", "account": null }));
+    let (_handle, mut rx) = spawn(cfg).unwrap();
+    assert_eq!(next(&mut rx).await, Event::Closed);
+    assert!(host.window_ends.lock().unwrap()[0].is_some());
 }

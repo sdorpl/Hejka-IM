@@ -317,7 +317,19 @@ const HejkaForms = (() => {
       };
 
       // 2c. Sieć z wtyczki protokołowej (np. GG): login sieci, bez zasobu i szyfrowania.
-      steps.net = (p) => {
+      steps.net = async (p) => {
+        // Własne okno wtyczki (`account.windows`: `add`) – kreator czeka schowany pod nim.
+        if (Hejka.ownAccountWindow(p, "add")) {
+          dlg.close();
+          const own = await Hejka.accountWindow(p, "add");
+          if (done) return;
+          if (own.status === "saved") return finish(own.account);
+          dlg.showModal();
+          if (own.status !== "default") return;
+        }
+        netForm(p);
+      };
+      const netForm = (p) => {
         const open = async (l) => {
           if (l.kind !== "register") return l.onclick();
           dlg.close();
@@ -333,7 +345,7 @@ const HejkaForms = (() => {
             @click=${() => open(l)}>${l.label}</button>`)}</div>` : nothing}`,
         () => addAccount({ jid: valueOf("jid").trim(), protocol: p.id, host: valueOf("host").trim() || null,
           port: portOf(valueOf("port")), auto_connect: input("auto").checked }), tr("Dodaj konto"));
-        steps[`net:${p.id}`] = () => steps.net(p);
+        steps[`net:${p.id}`] = () => netForm(p);
       };
 
       async function serverList() {

@@ -563,6 +563,7 @@ mod tests {
             voice: None,
             group_calls: 0,
             impexp: Default::default(),
+            account_windows: Vec::new(),
             api: 3,
         };
         vec![("gg-plugin".into(), p)]

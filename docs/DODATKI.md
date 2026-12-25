@@ -56,6 +56,9 @@ Od programu 0.9.29 (starszy program te pola pomija):
 
 Opis obu – SDK, `docs/WTYCZKI.md`.
 
+Od programu 0.9.30: **`account`** (wtyczka sieci API 3) – `{ "windows": ["add", "edit"] }`: okna konta, które wtyczka
+pokazuje zamiast programu (`add`, `register`, `edit`, `password`, `remove`). Opis – SDK, `docs/WTYCZKI.md`.
+
 ## Skórka (`"kind": "skin"`)
 
 ```json

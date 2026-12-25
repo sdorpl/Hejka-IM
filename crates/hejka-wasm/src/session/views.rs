@@ -259,6 +259,8 @@ pub struct View {
     choices: HashMap<String, HashSet<String>>,
     /// Pola wysyłane od razu po zmianie (`send`).
     sends: HashSet<String>,
+    /// Pola hasła (`password`, od 0.9.30) – wartość bez przycinania.
+    passwords: HashSet<String>,
     /// Od 0.9.20: blok → elementy z przełącznikiem w wierszu (`toggle`).
     toggles: HashMap<String, HashSet<String>>,
     /// Blok → element → liczba pozycji menu „⋮”.
@@ -982,6 +984,19 @@ impl Ctx<'_> {
         let given = |k: &str| f.get(k).is_some_and(|x| !x.is_null());
         // Od 0.9.20: kolor, liczba, przedział – wartość o ustalonej postaci.
         let what = format!("pole „{name}”");
+        // Od 0.9.30: hasło – zamaskowane, zawsze puste od wtyczki, wartość bez przycinania.
+        let password = flag(f, "password");
+        if password
+            && (["color", "range", "check", "multiline", "send"]
+                .iter()
+                .any(|k| flag(f, k))
+                || given("number")
+                || given("options"))
+        {
+            return Err(format!(
+                "{what}: „password” to zwykłe pole tekstowe bez „send”"
+            ));
+        }
         let color = flag(f, "color");
         let range = flag(f, "range");
         let kinds = [color, range, given("number"), given("options")];
@@ -1023,9 +1038,13 @@ impl Ctx<'_> {
         if v.fields.len() + v.file_fields.len() > MAX_VIEW_VALUES {
             return Err(format!("widok: najwięcej {MAX_VIEW_VALUES} pól"));
         }
+        if password {
+            v.passwords.insert(name.clone());
+        }
         let value = f
             .get("value")
             .and_then(Value::as_str)
+            .filter(|_| !password)
             .map(|t| lines(t, max))
             .unwrap_or_default();
         let value = match rule {
@@ -1141,6 +1160,9 @@ impl Ctx<'_> {
             }
             Some(Rule::Range(lo, hi)) => out["range"] = json!({ "min": lo, "max": hi }),
             None => {}
+        }
+        if password {
+            out["password"] = json!(true);
         }
         if cards {
             out["choice"] = json!("cards");
@@ -1390,6 +1412,13 @@ impl View {
                     return Err("wartość pola spoza wyboru".into());
                 }
                 let t = match self.rules.get(k) {
+                    // Hasło bez przycinania i poprawek – znaki sterujące to błąd.
+                    _ if self.passwords.contains(k) => {
+                        if t.chars().count() > *max || t.chars().any(char::is_control) {
+                            return Err("złe hasło w polu".into());
+                        }
+                        t.to_owned()
+                    }
                     Some(rule) => rule.check(t).ok_or("zła wartość pola")?,
                     None => lines(t, *max),
                 };
@@ -1703,6 +1732,9 @@ impl Session {
             );
             let ev = self.event("view-closed", json!({ "view": old }));
             self.queue.push_back(ev);
+            if old == super::account::VIEW {
+                self.account_window_end(None);
+            }
         }
     }
 
@@ -1741,6 +1773,34 @@ mod tests {
 
     fn view(blocks: Value) -> Result<View, String> {
         View::parse(&json!({ "view": "s", "title": "Serwer", "blocks": blocks })).map(|(_, v)| v)
+    }
+
+    /// Pole hasła (od 0.9.30): bez wartości od wtyczki, wpisana wraca co do znaku.
+    #[test]
+    fn password_field() {
+        let field = |extra: Value| {
+            let mut f = json!({ "name": "haslo", "label": "Hasło", "password": true, "value": "x", "max": 8 });
+            for (k, v) in extra.as_object().unwrap() {
+                f[k] = v.clone();
+            }
+            view(json!([{ "kind": "fields", "fields": [f] },
+                { "kind": "buttons", "buttons": [{ "id": "ok", "label": "OK" }] }]))
+        };
+        let v = field(json!({})).unwrap();
+        let f = &v.view["blocks"][0]["fields"][0];
+        assert_eq!((&f["password"], &f["value"]), (&json!(true), &json!("")));
+        let send = |t: &str| v.event("s", &json!({ "action": "ok", "values": { "haslo": t } }));
+        assert_eq!(send(" a b ").unwrap()["values"]["haslo"], " a b ");
+        assert!(send("123456789").is_err());
+        assert!(send("a\nb").is_err());
+        for bad in [
+            json!({ "send": true }),
+            json!({ "multiline": true }),
+            json!({ "check": true }),
+            json!({ "options": [{ "value": "x" }] }),
+        ] {
+            assert!(field(bad.clone()).is_err(), "{bad}");
+        }
     }
 
     /// Sekcje, wybór, przełącznik, pole wysyłane po zmianie, przycisk ostrzegawczy (od 0.9.15).

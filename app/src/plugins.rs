@@ -2216,7 +2216,7 @@ pub struct ProtocolHost {
     pub app: AppHandle,
     pub id: String,
     pub granted: Vec<Permission>,
-    /// Konto sesji (okna wtyczki API 3).
+    /// Konto sesji (okna wtyczki API 3) albo numer sesji konfiguracji ([`crate::account_windows`]).
     pub account: u32,
 }
 
@@ -2361,6 +2361,18 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         };
         let _ = self.app.emit("notice", text);
         Ok(())
+    }
+
+    fn account_save(&self, save: &hejka_wasm::session::AccountSave) -> Result<(), String> {
+        crate::account_windows::save(&self.app, self.account, save)
+    }
+
+    fn account_delete(&self) -> Result<(), String> {
+        crate::account_windows::delete(&self.app, self.account)
+    }
+
+    fn account_window_end(&self, failed: Option<&str>) {
+        crate::account_windows::end(&self.app, self.account, failed);
     }
 
     fn save_image(&self, name: &str, data: &[u8]) -> Result<(), String> {

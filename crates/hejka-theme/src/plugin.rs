@@ -640,7 +640,13 @@ pub struct Protocol {
     pub group_calls: u8,
     /// Polecenia sieci w oknie „Import / Eksport kontaktów” (`impexp`, od 0.9.22).
     pub impexp: ImpExp,
+    /// Okna konta, które wtyczka pokazuje sama (`account.windows` na najwyższym poziomie opisu, od 0.9.30;
+    /// [`ACCOUNT_WINDOWS`]); pusta lista – okna programu.
+    pub account_windows: Vec<String>,
 }
+
+/// Okna konta, które wtyczka może zastąpić: dodanie, rejestracja, edycja, zmiana hasła, usunięcie.
+pub const ACCOUNT_WINDOWS: &[&str] = &["add", "register", "edit", "password", "remove"];
 
 /// Format nagrania głosowego przyjmowany przez sieć (`voice.formats`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1265,6 +1271,27 @@ fn impexp(v: &serde_json::Value, commands: &[Command]) -> Result<ImpExp, Error> 
     Ok(l)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAccount {
+    windows: Vec<String>,
+}
+
+/// Sprawdza `account` z opisu dodatku (od 0.9.30): znane okna, co najmniej jedno, bez powtórzeń.
+fn account_windows(v: &serde_json::Value) -> Result<Vec<String>, Error> {
+    let l: RawAccount =
+        serde_json::from_value(v.clone()).map_err(|e| bad(format!("account: {e}")))?;
+    let repeated = (l.windows.iter().enumerate()).any(|(i, w)| l.windows[..i].contains(w));
+    let known = (l.windows.iter()).all(|w| ACCOUNT_WINDOWS.contains(&w.as_str()));
+    if l.windows.is_empty() || repeated || !known {
+        return Err(bad(tr!(
+            "account.windows: co najmniej jedno z {list}, bez powtórzeń",
+            list = ACCOUNT_WINDOWS.join(", ")
+        )));
+    }
+    Ok(l.windows)
+}
+
 /// Sprawdza `send_limits` z opisu dodatku: (obrazek, plik) w bajtach.
 fn send_limits(v: &serde_json::Value) -> Result<(Option<u64>, Option<u64>), Error> {
     let l: RawSendLimits =
@@ -1547,6 +1574,16 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             _ => {
                 return Err(bad(tr!(
                     "group_calls – tylko dla sieci z funkcjami „calls” i „rooms”"
+                )));
+            }
+        }
+    }
+    if let Some(v) = m.section("account") {
+        match protocol.as_mut() {
+            Some(p) if raw.api >= 3 => p.account_windows = account_windows(v)?,
+            _ => {
+                return Err(bad(tr!(
+                    "account – tylko dla wtyczki protokołowej API w wersji 3"
                 )));
             }
         }
@@ -2408,6 +2445,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         voice: None,
         group_calls: 0,
         impexp: ImpExp::default(),
+        account_windows: Vec::new(),
     })
 }
 
@@ -2735,6 +2773,41 @@ mod tests {
                 .to_string()
                 .contains("send_limits")
         );
+    }
+
+    /// Od 0.9.30: `account` poza `plugin` – starszy program sekcję pomija i pokazuje swoje okna.
+    #[test]
+    fn account_section() {
+        let load_with = |api: u32, section: &str| {
+            let m = Manifest::parse(
+                format!(
+                    r#"{{"format":1,"kind":"plugin","id":"p","name":"P"{section},
+                    "plugin":{{"api":{api},"module":"gg.wasm",
+                      "protocol":{{"name":"N","domain":"n","login":{{"label":"L"}}}}}}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            load(&m, &wasm_files()).map(|(p, _)| p.protocol.unwrap().account_windows)
+        };
+        assert!(load_with(3, "").unwrap().is_empty());
+        assert_eq!(
+            load_with(3, r#","account":{"windows":["add","password"]}"#).unwrap(),
+            ["add", "password"]
+        );
+        for (api, bad) in [
+            (3, r#"{"windows":[]}"#),
+            (3, r#"{"windows":["add","add"]}"#),
+            (3, r#"{"windows":["inne"]}"#),
+            (3, r#"{"windows":["add"],"x":1}"#),
+            (3, r#"{}"#),
+            (2, r#"{"windows":["add"]}"#),
+        ] {
+            assert!(
+                load_with(api, &format!(r#","account":{bad}"#)).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     /// Od 0.9.29: `group_calls` poza `plugin` – starszy program sekcję pomija.

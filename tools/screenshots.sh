@@ -61,6 +61,7 @@ wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
 wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia” („Nowości”)
 wtyczki-pliki|Wtyczki API 3: forma doręczenia plików wtyczki („Gofile” z ../Hejka-IM-Gofile, serwer testowy zamiast gofile.io)
 siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą, zaczepy z wtyczką JS („Przekaźnik”)
+konto-wtyczki|Własne okna konta wtyczki sieci („Przekaźnik”): dodanie, zmiana hasła, usunięcie
 dodatek-zewnetrzny|Dodatek z osobnego repozytorium (--addon <katalog>, opis w jego tests/hejka.json)
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
 linie|Skórka z szablonami HTML „Linie”: opcje, menu, uszkodzony szablon, ekran powitalny
@@ -3111,6 +3112,106 @@ mv "$out/accounts-przed-siecia.json" "$HEJKA_DATA_DIR/accounts.json"
 mv "$out/secrets-przed-siecia.json" "$HEJKA_DATA_DIR/secrets.json"
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"
 start_app
+}
+
+# Okna konta wtyczki sieci (API 3 `account`, od 0.9.30): „Przekaźnik” pokazuje własne okno zamiast okien programu.
+sc_konto_wtyczki() {
+echo "Własne okna konta wtyczki sieci"
+wasm_dir="$root/target/wasm-test"
+nice -n 19 cargo build -q -p hejka-net-demo --release --target wasm32-unknown-unknown --target-dir "$wasm_dir" \
+    || fail "budowa hejka-net-demo do WASM (rustup target add wasm32-unknown-unknown)"
+mkdir -p "$out/konto-wtyczki"
+cp "$wasm_dir/wasm32-unknown-unknown/release/hejka_net_demo.wasm" "$out/konto-wtyczki/relay.wasm"
+cat >"$out/konto-wtyczki/addon.json" <<'JSON'
+{"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
+ "account": {"windows": ["add", "edit", "password", "remove"]},
+ "plugin": {"api": 3, "module": "relay.wasm",
+  "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32}}}}
+JSON
+python3 -I "$root/tools/pack-addon.py" "$out/konto-wtyczki" "$out/konto-wtyczki.hjk" >/dev/null
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/konto-wtyczki.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 2
+wait_window "Hejka IM"
+click 30 12
+click 60 88                      # „Dodaj konto…”
+sleep 0.5
+shot 86a-kreator-z-siecia
+$X key Tab
+$X key Tab
+$X key Return                    # „Konto Przekaźnik” – okno wtyczki zamiast formularza programu
+wait_window "Konto Przekaźnika"
+shot 86b-okno-konta-wtyczki
+click 240 "${LOGIN_Y:-70}"       # pole „Login”
+$X type "nowy"
+$X key Tab
+$X type "tajne-haslo"
+shot 86c-okno-konta-wypelnione
+$X key Tab
+$X key Tab
+$X key Tab
+$X key Return                    # „Zapisz konto”
+sleep 2
+locate "Konto Przekaźnika" && fail "okno konta wtyczki nie zamknęło się po zapisie"
+grep -q '"nowy@demo"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto wtyczki nie zapisane"
+grep -q 'tajne-haslo' "$HEJKA_DATA_DIR/secrets.json" || fail "hasło konta wtyczki nie zapisane"
+grep -q 'tajne-haslo' "$out/app.log" "$HEJKA_DATA_DIR/accounts.json" && fail "hasło poza secrets.json"
+ls "$HEJKA_DATA_DIR/plugin-store" 2>/dev/null | grep -q '^setup-' && fail "został magazyn sesji konfiguracji"
+wait_window "Hejka IM"
+shot 86d-lista-z-kontem-wtyczki
+click 30 12
+click 60 65                      # „Ustawienia”
+wait_window "Ustawienia"
+click 465 58                     # strona „Konta”
+sleep 1
+click 100 113                    # drugie konto – „Przekaźnik: nowy”
+shot 86e-ustawienia-konta
+click 145 236                    # „Zmień hasło” – okno wtyczki
+wait_window "Zmień hasło Przekaźnika"
+click 240 "${LOGIN_Y:-70}"
+$X type "drugie-haslo"
+$X key Tab
+$X type "inne"
+$X key Tab
+$X key Return                    # różne hasła – błąd wtyczki, nic nie zapisane
+sleep 1
+shot 86f-zmiana-hasla-blad
+grep -q 'drugie-haslo' "$HEJKA_DATA_DIR/secrets.json" && fail "zapisane hasło mimo błędu wtyczki"
+click 240 "${LOGIN_Y2:-135}"      # po błędzie pola są niżej (komunikat nad nimi)
+$X key ctrl+a
+$X type "drugie-haslo"
+$X key Tab
+$X key ctrl+a
+$X type "drugie-haslo"
+$X key Tab
+$X key Return
+sleep 1.5
+grep -q 'drugie-haslo' "$HEJKA_DATA_DIR/secrets.json" || fail "nowe hasło nie zapisane"
+locate "Zmień hasło Przekaźnika" && fail "okno zmiany hasła nie zamknęło się"
+wait_window "Ustawienia"
+click 433 236                    # „Usuń” – okno wtyczki, potem pytanie programu
+wait_window "Usuń konto Przekaźnika"
+shot 86g-usuniecie-okno-wtyczki
+$X key Tab
+$X key Return
+sleep 1
+shot 86h-usuniecie-pytanie-programu
+grep -q '"nowy@demo"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto usunięte bez zgody użytkownika"
+$X key Escape                    # odmowa – okno wtyczki i konto zostają
+sleep 0.7
+grep -q '"nowy@demo"' "$HEJKA_DATA_DIR/accounts.json" || fail "konto usunięte mimo odmowy"
+locate "Usuń konto Przekaźnika" || fail "okno wtyczki zamknęło się po odmowie"
+click 404 119                    # „Usuń konto…” jeszcze raz
+$X key Return                    # „Usuń” w pytaniu programu
+sleep 2
+grep -q '"nowy@demo"' "$HEJKA_DATA_DIR/accounts.json" && fail "konto nie usunięte po potwierdzeniu"
+locate "Usuń konto Przekaźnika" && fail "okno wtyczki nie zamknęło się po usunięciu"
+wait_window "Ustawienia"
+shot 86i-konta-po-usunieciu
 }
 
 # Dodatek z osobnego repozytorium (`--addon <katalog>`): opis zestawu w jego `tests/hejka.json`, kroki okna

@@ -1588,6 +1588,17 @@ polecenie – świadomie nie poluzowano, to ochrona przed wtyczkami, dlatego dod
 bota. `forum` w drzewie kanałów wchodzi jak pokój (`room-join`); `room-left` bez `reason` to ciche wyjście. Prawdziwe konto
 i telefon niesprawdzone.
 
+### Własne okna konta wtyczki (od 0.9.30, 2026-12-25 – własne)
+
+- Sieć z sekcją `account` w opisie pokazuje własne okno dodania, rejestracji, edycji, zmiany hasła albo usunięcia konta;
+  pozostałe okna zostają programu. Okno jest zwykłym widokiem wtyczki w osobnym oknie, a okno programu czeka na jego
+  zamknięcie. „Zmień hasło” i „Zmień hasło na serwerze…” otwierają to samo okno wtyczki.
+- Nowe albo rozłączone konto obsługuje sesja konfiguracji: osobna instancja modułu z tymczasowym magazynem, bez dostępu
+  do rozmów i kontaktów. Konto łączy się dopiero po zamknięciu okna, żeby dwie sesje nie pisały do jednego magazynu.
+  Zmiany w magazynie przechodzą na konto tylko po zapisie.
+- Zapis i usunięcie wymagają przycisku klikniętego w tym oknie (raz na kliknięcie). O usunięcie program pyta zawsze
+  sam. Gdy wtyczka zawiedzie albo nie pokaże okna w 10 s, program proponuje własne.
+
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 
 AQQ 3.0 obsługiwało GG wbudowaną wtyczką `GGNet.dll` (`System/Shared/Plugins64/`): protokół GG 11, program
