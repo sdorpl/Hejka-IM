@@ -2520,9 +2520,12 @@ Pomiary i liczby – `docs/PLAN.md`, „Pomiar przed częścią 2 i po niej”. 
   wiersze karty dorysowuje `drawRows` porcjami przy przewijaniu w górę (zapas 800 px); dopiero nad pierwszym
   wierszem karty działa `loadOlder`. Szukanie i „Wczytaj ostatnią rozmowę” rysują całą kartę, przejście do cytatu –
   tyle, ile trzeba, a karta z „Nowymi wiadomościami” zaczyna się trochę przed kreską.
-- **Czytany wiersz zostaje na miejscu** (`readingRow`, `keepReading`, od 0.9.31): WebKit nie ma `overflow-anchor`, więc
-  okno samo wyrównuje przewinięcie, gdy obrazki nad wierszem dostają wysokość. Strony z `loadOlder` dokłada
-  `mergeOlder` do tych samych obiektów, a `drawRows` rysuje tylko nowe wiersze – pokazane nie powstają od nowa.
+- **Czytany wiersz zostaje na miejscu** (`readingRow`, `keepReading`, od 0.9.31): WebKit nie ma `overflow-anchor`, a w
+  Chromium (Android, Windows) jest wyłączone w `chat.css` (wyrównanie byłoby podwójne), więc okno samo wyrównuje
+  przewinięcie, gdy obrazki nad wierszem dostają wysokość. Strony z `loadOlder` dokłada `mergeOlder` do tych samych obiektów, a `drawRows` rysuje tylko nowe wiersze – pokazane nie powstają od nowa.
+  Zdarzenie „scroll” przychodzi później niż ruch, a treść mogła już urosnąć: `settle` liczy przesunięcie z położenia
+  wiersza w treści, a `leftEnd` porównuje przewinięcie z ostatnim położeniem na dole (`endTop`). Obsługa działa
+  w fazie przechwytywania, przed dociąganiem starszych stron.
 - **Doręczenie i przeczytanie** (`chat-delivered`, `chat-displayed`) – tylko klasa wierszy. Znacznik „przeczytane”
   obejmuje wcześniejsze wiadomości i jest jednym zdarzeniem z listą wierszy.
 - **Obrazki** (`imageItem`) – adresy `data:` i miniatury w pamięci okna, do 200 pozycji i 32 MB; wypadają najdawniej
@@ -2928,6 +2931,8 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
 - **Linux (WebKitGTK):** WebKitGTK z Debiana jest zbudowany bez WebRTC (`RTCPeerConnection` nie istnieje mimo
   ustawienia `enable-webrtc`), więc dźwięk idzie natywnie: GStreamer `webrtcbin` w programie (`media.rs`) –
   mikrofon → (tłumienie echa `webrtcdsp`) → Opus; strumień rozmówcy → mikser → głośność → sonda echa → głośnik.
+  Głośnik jest w systemie osobnym strumieniem (`as_call_stream`: `application.id` dla WirePlumbera, rola `phone` dla
+  PulseAudio) – inaczej zapamiętana cisza dźwięków okien wyciszała rozmowy (2026-12-25).
   Opis sesji i kandydaci idą tą samą drogą co z WebRTC widoku (przekład `hejka-xmpp::sdp`); okno steruje
   (start, wyciszenie, kamera, głośność) i dostaje stan połączenia. Obraz (2026-12-14): kamera
   (`autovideosrc`) → 640×480, 15 kl./s → VP8 (`vp8enc`, ok. 600 kb/s) → RTP; obraz rozmówcy po zdekodowaniu

@@ -62,6 +62,8 @@ body.chat-window { display: flex; flex-direction: column; }
   background: var(--hk-bg-deep);
   user-select: text;
 }
+/* Miejsce czytania trzyma chat.js (`settle`) – z wersją Chromium wyrównanie byłoby podwójne. Archiwum jej używa. */
+html:where([data-hk-window="chat"]) #messages { overflow-anchor: none; }
 .msg { margin: 0 0 6px; }
 .msg-head { display: flex; gap: 8px; align-items: baseline; }
 .msg-who { font-weight: bold; color: var(--hk-accent); }

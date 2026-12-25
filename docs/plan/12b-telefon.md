@@ -352,13 +352,18 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   | Dźwięk po zagraniu | silnik działa stale (3,6–3,8% rdzenia) | uśpiony |
   | Paczka AppImage zbudowana lokalnie | 224 MB | 182 MB |
 
-  - ✅ starsze strony historii dokładane nad czytanym wierszem (`mergeOlder`); ◐ w teście 9 stron wiersz
-    przesuwa się o 10 px, ale na ostatniej o 240 px, a na pierwszej raz o 19, raz o 240 px – przyczyna nieznana;
+  - ✅ starsze strony historii dokładane nad czytanym wierszem (`mergeOlder`); w narysowanych klatkach wiersz stoi
+    z dokładnością do 1 px (9 stron z obrazkami; Linux i emulator Androida); w Windows niesprawdzone;
+  - ✅ szybki skok z dołu rozmowy na samą górę potrafił wrócić na dół (dociąganie stron przed zauważeniem ruchu);
+  - ✅ niema rozmowa głosowa w Linuksie: dźwięk okna z głośnością 0 albo wyciszony film wyciszał późniejsze rozmowy
+    (system pamięta głośność według nazwy programu) – głośnik rozmowy jest osobnym strumieniem;
+  - ✅ rozmowa głosowa z nowego AppImage z wirtualnym mikrofonem i głośnikiem: łączy się, mikrofon jest
+    czytany, ton rozmówcy słychać w głośniku; ☐ prawdziwy mikrofon i rozmówca;
   - ✅ kreska „Nowe wiadomości” była 32 px nad widokiem, teraz jest 8 px pod górną krawędzią;
 
   - ✅ limit modułu WASM i pliku w paczce 8 → 16 MiB (moduł Discorda miał 8,26 z 8,39 MB); starszy program odrzuci
     dodatek z modułem ponad 8 MiB, a paczka nie ma pola z wymaganą wersją programu – trzeba to napisać w opisie wydania;
-  - ☐ Windows, telefon, prawdziwe konta; ☐ wątek główny rdzenia (29 z 47 s pracy w sesji użytkownika) – przyczyna nieznana.
+  - ✅ emulator Androida; ☐ Windows, prawdziwy telefon i prawdziwe konta; ☐ wątek główny rdzenia (29 z 47 s pracy w sesji użytkownika) – przyczyna nieznana.
 - ✅ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
   w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`). Przed: przewijanie
   60 fps i szukajka < 0,2 s, ale wszystko, co dotyka całego DOM listy, trwało 0,3–0,5 s (powrót do Kontaktów,

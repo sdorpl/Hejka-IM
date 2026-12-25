@@ -414,6 +414,7 @@ function showOlder() {
   if (node) box.prepend(node);
   // Pasek nie przesuwa czytanych wierszy (przy samej górze – widać go).
   if (box.scrollTop > 0) box.scrollTop += box.scrollHeight - before;
+  if (reading) reading = readingRow(); // już wyrównane – `settle` nie może zrobić tego drugi raz
 }
 
 /** `quiet` – bez rysowania wierszy (przejście do cytatu wczytuje kilka stron i rysuje raz); wynik – liczba dołożonych. */
@@ -2132,19 +2133,22 @@ function renderOffers() {
 // wiadomość, wczytany obrazek albo podgląd odnośnika) albo gdy pole rozmowy maleje (rosnące pole pisania, pasek
 // odpowiedzi, powiadomienia, klawiatura ekranowa). Przewinięty przez użytkownika w górę – nie przeskakuje.
 var stickToEnd = true; // var – renderMessages może zadziałać przed tym wierszem
+var endTop = 0; // przewinięcie, przy którym widok ostatnio stał na dole
 function scrollToEnd() {
   const box = $("#messages");
   box.scrollTop = box.scrollHeight;
   stickToEnd = true;
+  endTop = box.scrollTop;
 }
 
-// Czytany wiersz (pierwszy zaczynający się w widoku – ucięty u góry może sam urosnąć) zostaje na swoim miejscu na ekranie, gdy nad nim zmienia się wysokość – obrazki
-// dorysowanych i dołożonych wierszy wczytują się później (WebKit nie ma `overflow-anchor`).
-var reading = null; // { el, id, off, scroll } – var jak `stickToEnd`
+// Czytany wiersz (pierwszy zaczynający się w widoku – ucięty u góry może sam urosnąć) zostaje na swoim miejscu na
+// ekranie, gdy nad nim zmienia się wysokość – obrazki dorysowanych i dołożonych wierszy wczytują się później
+// (WebKit nie ma `overflow-anchor`; w Chromium wyłącza je chat.css, żeby nie wyrównywać dwa razy).
+var reading = null; // { el, id, off – w widoku, pos – w treści, scroll } – var jak `stickToEnd`
 function readingRow() {
   const box = $("#messages");
   const view = box.getBoundingClientRect();
-  const at = (el) => el && { el, id: el.dataset.line, off: el.offsetTop - box.scrollTop, scroll: box.scrollTop };
+  const at = (el) => el && { el, id: el.dataset.line, off: el.offsetTop - box.scrollTop, pos: el.offsetTop, scroll: box.scrollTop };
   let partly = null;
   for (const el of box.children) {
     if (!el.dataset.line) continue;
@@ -2167,18 +2171,28 @@ function keepReading(was) {
 }
 {
   const box = $("#messages");
+  const toEnd = () => box.scrollHeight - box.scrollTop - box.clientHeight;
+  /** Użytkownik odszedł od dołu? Zdarzenie „scroll” przychodzi później niż samo przewinięcie, a treść mogła w tym
+   *  czasie urosnąć – dlatego porównanie z ostatnim położeniem na dole, nie tylko z obecną wysokością. */
+  const leftEnd = () => stickToEnd && box.scrollTop < endTop - 40 && toEnd() >= 40;
+  /** Zmiana wysokości nad czytanym wierszem. Daleki skok (cytat, szukanie, koniec) – nowe miejsce, nie poprawka. */
+  const settle = () => {
+    if (!reading || !reading.el.isConnected || Math.abs(box.scrollTop - reading.scroll) >= box.clientHeight) return;
+    const shift = reading.el.offsetTop - reading.pos;
+    if (shift) box.scrollTop += shift;
+  };
+  // Faza przechwytywania – przed dociąganiem starszych wiadomości, które zmienia treść.
   box.addEventListener("scroll", () => {
-    stickToEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    if (stickToEnd && !leftEnd()) return;
+    if (!stickToEnd) settle();
+    stickToEnd = toEnd() < 40;
+    if (stickToEnd) endTop = box.scrollTop;
     reading = stickToEnd ? null : readingRow();
-  }, { passive: true });
+  }, { passive: true, capture: true });
   const keep = () => {
-    if (stickToEnd) { box.scrollTop = box.scrollHeight; return; }
-    // Inne położenie niż zapamiętane – ktoś właśnie przewinął (cytat, szukanie): nowe miejsce, nie poprawka.
-    if (reading && reading.el.isConnected && box.scrollTop === reading.scroll) {
-      const shift = reading.el.offsetTop - box.scrollTop - reading.off;
-      if (!shift) return;
-      box.scrollTop += shift;
-    }
+    if (leftEnd()) stickToEnd = false;
+    else if (stickToEnd) { scrollToEnd(); return; }
+    else settle();
     reading = readingRow();
   };
   // Obrazki (load nie bąbelkuje – faza przechwytywania), zmiana rozmiaru pola i treści.

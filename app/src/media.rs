@@ -312,6 +312,36 @@ fn send_bin(echo: bool, mic: &str) -> Result<gst::Bin, String> {
     })
 }
 
+/// Identyfikator głośnika rozmowy w systemie dźwięku.
+const CALL_STREAM: &str = "pl.hejka.im.call";
+
+/// Głośnik rozmowy jako osobny strumień w systemie. Bez tego system pamięta głośność pod nazwą programu, wspólną
+/// z dźwiękami okien: jeden wyciszony film albo dźwięk z głośnością 0 wyciszał wszystkie późniejsze rozmowy.
+/// PulseAudio rozróżnia strumienie po roli, WirePlumber po `application.id`. Wybrane urządzenie jest w `bin` od razu, a `autoaudiosink` tworzy
+/// swój element dopiero przy starcie.
+fn as_call_stream(bin: &gst::Bin) {
+    let mark = |el: &gst::Element| {
+        let is_sink = el
+            .factory()
+            .is_some_and(|f| f.has_type(gst::ElementFactoryType::SINK));
+        if is_sink
+            && el
+                .find_property("stream-properties")
+                .is_some_and(|p| p.value_type() == gst::Structure::static_type())
+        {
+            let role = gst::Structure::builder("props")
+                .field("media.role", "phone")
+                .field("application.id", CALL_STREAM)
+                .build();
+            el.set_property("stream-properties", role);
+        }
+    };
+    for el in bin.iterate_recurse().into_iter().flatten() {
+        mark(&el);
+    }
+    bin.connect_deep_element_added(move |_, _, el| mark(el));
+}
+
 /// Odtwarzanie: mikser strumieni rozmówcy → głośność → sonda echa → głośnik. Składane od startu
 /// (`webrtcdsp` wymaga sondy już przy uruchomieniu).
 fn play_bin(echo: bool, speaker: &str) -> Result<gst::Bin, String> {
@@ -329,8 +359,10 @@ fn play_bin(echo: bool, speaker: &str) -> Result<gst::Bin, String> {
     let desc = format!(
         "audiomixer name=hkmix ! audioconvert ! audioresample ! volume name=speaker ! {probe}{sink}"
     );
-    gst::parse::bin_from_description(&desc, false)
-        .map_err(|e| tr!("Brak urządzenia dźwięku ({error})", error = e))
+    let bin = gst::parse::bin_from_description(&desc, false)
+        .map_err(|e| tr!("Brak urządzenia dźwięku ({error})", error = e))?;
+    as_call_stream(&bin);
+    Ok(bin)
 }
 
 /// Tłumienie echa dostępne (`webrtcdsp`, `webrtcechoprobe`).
@@ -1077,6 +1109,7 @@ impl MediaTest {
             .map_err(|e| e.to_string())?
             .downcast::<gst::Pipeline>()
             .map_err(|_| tr!("zły obieg"))?;
+        as_call_stream(pipeline.upcast_ref()); // próba głośnika – ten sam strumień co w rozmowie
         if let Some(name) = frames
             && let Some(el) = pipeline.by_name(name)
             && let Ok(app) = el.dynamic_cast::<gst_app::AppSink>()
@@ -1172,6 +1205,38 @@ mod tests {
             std::env::set_var("HEJKA_TEST_CALL_AUDIO", "1");
             std::env::set_var(crate::DATA_DIR_ENV, std::env::temp_dir());
         });
+    }
+
+    /// Głośnik rozmowy ma własną rolę w systemie – także element, który `autoaudiosink` tworzy później.
+    #[test]
+    fn call_speaker_is_a_separate_stream() {
+        gst::init().unwrap();
+        let role = |el: &gst::Element| {
+            el.property::<Option<gst::Structure>>("stream-properties")
+                .map(|s| {
+                    (
+                        s.get::<String>("media.role").ok(),
+                        s.get::<String>("application.id").ok(),
+                    )
+                })
+        };
+        let Ok(chosen) = gst::parse::bin_from_description("volume ! pulsesink name=out", true)
+        else {
+            return; // bez wtyczki PulseAudio
+        };
+        let out = chosen.by_name("out").unwrap();
+        assert_eq!(role(&out), None);
+        as_call_stream(&chosen);
+        let own = Some((Some("phone".to_owned()), Some(CALL_STREAM.to_owned())));
+        assert_eq!(role(&out), own);
+
+        let auto = gst::Bin::new();
+        as_call_stream(&auto);
+        let inner = gst::Bin::new();
+        auto.add(&inner).unwrap();
+        let late = gst::ElementFactory::make("pulsesink").build().unwrap();
+        inner.add(&late).unwrap();
+        assert_eq!(role(&late), own);
     }
 
     /// Próby urządzeń ze strony ustawień: urządzenia próbne, poziom mikrofonu, klatki podglądu,
