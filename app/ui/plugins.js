@@ -214,6 +214,8 @@ const HejkaPlugins = (() => {
       http: Object.freeze({
         get: (url, max) => call("http-get", { url, max }),
         post: (url, body, type, max) => call("http-post", { url, body, type, max }),
+        // Od programu 0.9.28: { method, headers, body, max } → { status, headers, body } z każdym kodem odpowiedzi.
+        request: (url, opts) => call("http-request", Object.assign({}, opts || {}, { url })),
       }),
          // Od programu 0.9.10 (uprawnienie files.upload): forma doręczenia plików – zdarzenie „file-upload”;
       // send → { status, type, body } (plik wysyła program), done – odnośnik dla rozmówcy, error – powód.

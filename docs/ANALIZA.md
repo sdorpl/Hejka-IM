@@ -1039,6 +1039,9 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   pobieranie i wysyłanie – tak opisuje ją instalator): treść tekstem do 12 KiB, typ treści tylko `typ/podtyp`
   z opcjonalnym `charset` (nie da się nim dopisać nagłówka), te same hosty i zasady; przekierowanie odpowiedzi to
   błąd (treść nie idzie pod inny adres).
+  Od 0.9.28 także `http-request` (API 3, bez wzoru w AQQ; decyzja użytkownika 2026-12-25: to samo uprawnienie `http`):
+  metody `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, nagłówki z listy wspólnej z wtyczkami sieci i odpowiedź z każdym
+  kodem – usługi takie jak Gofile wymagają `DELETE` i tokenu w nagłówku, a powód odmowy podają w treści 4xx.
 - **Granice API 2.** Wizytówka: odpowiedź serwera albo błąd po 15 s, najwyżej 64 zapytania naraz. Dopiski
   w podpowiedziach i zmiany poleceń żyją tylko z uruchomioną wtyczką (start, wyłączenie, usunięcie – czyszczone),
   do 1000 dopisków na wtyczkę po 200 znaków. `tab-open` nie otwiera pokoju (wejście do pokoju to osobna decyzja

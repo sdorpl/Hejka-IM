@@ -516,7 +516,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
 }
 
 /// Tylko test okna (`tools/screenshots.sh`, scenariusz `gg`): `HEJKA_TEST_PLUGIN_HTTP=127.0.0.1:<port>`
-/// kieruje żądania HTTP wtyczek protokołowych zwykłym TCP do serwera testowego usług sieci (np.
+/// kieruje żądania HTTP wtyczek (sieci i – od 0.9.28 – JS) zwykłym TCP do serwera testowego usług (np.
 /// losowanie i awatary GG z `hejka-gg-testserver`) – po tych samych sprawdzeniach adresu i hosta.
 /// Działa wyłącznie z osobnym katalogiem danych (`HEJKA_DATA_DIR`) i adresem pętli zwrotnej; na
 /// Androidzie nigdy.

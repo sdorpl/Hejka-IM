@@ -2674,10 +2674,14 @@ port, log = int(sys.argv[1]), sys.argv[2]
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        with open(log, "w") as f:
-            f.write(f"{self.command} {self.path} {self.headers.get('Host')} {self.headers.get('Content-Type')}\n")
+        with open(log, "a") as f:
+            f.write(f"{self.command} {self.path} {self.headers.get('Host')} {self.headers.get('Content-Type')} token={self.headers.get('Authorization')}\n")
             f.write(f"plik={b'filename=\"a.png\"' in body} png={b'\x89PNG' in body} dlugosc={len(body)}\n")
-        out = json.dumps({"status": "ok", "data": {"downloadPage": "https://gofile.io/d/Test123", "code": "Test123"}}).encode()
+        # Nowe konto gościa (`http-request` wtyczki od 0.9.28) i wysłany plik.
+        uuid = "00000000-0000-4000-8000-00000000000"
+        data = {"id": uuid + "1", "rootFolder": uuid + "2", "tier": "guest", "token": "token-testowy"} if self.path == "/accounts" \
+            else {"id": uuid + "3", "parentFolder": uuid + "4", "downloadPage": "https://gofile.io/d/Test123", "code": "Test123"}
+        out = json.dumps({"status": "ok", "data": data}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(out)))
@@ -2725,6 +2729,8 @@ click 52 357                     # „Gofile” – forma wtyczki (drugi wiersz 
 sleep 4
 grep -q 'POST /uploadfile upload.gofile.io multipart/form-data' "$out/gofile-zadanie.txt" 2>/dev/null \
     || fail "program nie wysłał pliku formularzem na serwer wtyczki"
+grep -q 'POST /accounts api.gofile.io application/json' "$out/gofile-zadanie.txt" || fail "wtyczka nie założyła konta gościa (http-request)"
+grep -q 'POST /uploadfile .*token=Bearer token-testowy' "$out/gofile-zadanie.txt" || fail "plik wysłany bez tokenu konta gościa"
 grep -q 'plik=True png=True' "$out/gofile-zadanie.txt" || fail "formularz bez pliku a.png"
 logged 'wtyczka gofile: wysłano a.png' || fail "wtyczka nie dostała odpowiedzi serwera"
 locate "ola@hejka.test"

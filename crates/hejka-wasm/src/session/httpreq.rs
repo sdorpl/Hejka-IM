@@ -138,6 +138,62 @@ enum Body {
     File(u32, u64),
 }
 
+/// Nagłówki żądania z akcji (`headers`): nazwy, które przepuści `allowed`, i sprawdzone wartości. `plain` – adres
+/// `http://`. Wspólne dla wtyczek sieci i wtyczek JS (od 0.9.28).
+pub fn check_headers(
+    args: &Value,
+    plain: bool,
+    allowed: impl Fn(&str) -> bool,
+) -> Result<Vec<(String, String)>, String> {
+    let mut headers: Vec<(String, String)> = Vec::new();
+    match args.get("headers") {
+        None | Some(Value::Null) => {}
+        Some(Value::Object(m)) => {
+            if m.len() > MAX_HEADERS {
+                return Err(tr!("„headers”: najwyżej {max}", max = MAX_HEADERS));
+            }
+            for (name, value) in m {
+                let value = value
+                    .as_str()
+                    .ok_or_else(|| tr!("„headers”: wartości – tekst"))?;
+                if !allowed(name)
+                    || !http::header_value_ok(value)
+                    || (name.eq_ignore_ascii_case("range") && !range_ok(value))
+                {
+                    // Bez wartości w komunikacie – może to być token.
+                    return Err(tr!(
+                        "niedozwolony nagłówek „{name}”",
+                        name = contact::clean_text(name, 64)
+                    ));
+                }
+                if name.eq_ignore_ascii_case("authorization") && plain {
+                    return Err(tr!("nagłówek „Authorization” tylko po https://"));
+                }
+                if name.eq_ignore_ascii_case("content-type") && !http::content_type_ok(value) {
+                    return Err(tr!("zły „Content-Type”"));
+                }
+                headers.push((name.clone(), value.to_owned()));
+            }
+        }
+        Some(_) => return Err(tr!("„headers”: obiekt { nazwa: wartość }")),
+    }
+    Ok(headers)
+}
+
+/// Nagłówki odpowiedzi dla wtyczki: tylko z listy, pierwszy o danej nazwie, wartości przycięte.
+pub fn reply_headers(r: &Response) -> Map<String, Value> {
+    let mut headers = Map::new();
+    for (name, value) in r.headers.iter().filter(|(n, _)| reply_header_allowed(n)) {
+        if headers.len() >= MAX_REPLY_HEADERS {
+            break;
+        }
+        headers
+            .entry(name.clone())
+            .or_insert_with(|| Value::String(contact::clean_text(value, MAX_REPLY_VALUE)));
+    }
+    headers
+}
+
 impl Session {
     /// Nagłówki żądania z akcji (`headers`): nazwy z listy programu albo z opisu wtyczki.
     pub(super) fn request_headers(
@@ -145,39 +201,7 @@ impl Session {
         args: &Value,
         plain: bool,
     ) -> Result<Vec<(String, String)>, String> {
-        let mut headers: Vec<(String, String)> = Vec::new();
-        match args.get("headers") {
-            None | Some(Value::Null) => {}
-            Some(Value::Object(m)) => {
-                if m.len() > MAX_HEADERS {
-                    return Err(tr!("„headers”: najwyżej {max}", max = MAX_HEADERS));
-                }
-                for (name, value) in m {
-                    let value = value
-                        .as_str()
-                        .ok_or_else(|| tr!("„headers”: wartości – tekst"))?;
-                    if !self.header_allowed(name)
-                        || !http::header_value_ok(value)
-                        || (name.eq_ignore_ascii_case("range") && !range_ok(value))
-                    {
-                        // Bez wartości w komunikacie – może to być token.
-                        return Err(tr!(
-                            "niedozwolony nagłówek „{name}”",
-                            name = contact::clean_text(name, 64)
-                        ));
-                    }
-                    if name.eq_ignore_ascii_case("authorization") && plain {
-                        return Err(tr!("nagłówek „Authorization” tylko po https://"));
-                    }
-                    if name.eq_ignore_ascii_case("content-type") && !http::content_type_ok(value) {
-                        return Err(tr!("zły „Content-Type”"));
-                    }
-                    headers.push((name.clone(), value.to_owned()));
-                }
-            }
-            Some(_) => return Err(tr!("„headers”: obiekt { nazwa: wartość }")),
-        }
-        Ok(headers)
+        check_headers(args, plain, |n| self.header_allowed(n))
     }
 
     /// `http-request`: sprawdzenie i wysłanie w tle; wynik – zdarzenie `http-response`.
@@ -426,15 +450,7 @@ fn read_upload(host: &dyn super::PluginHost, transfer: u32, size: u64) -> Result
 pub(super) fn response(id: u32, result: Result<Response, String>) -> Value {
     match result {
         Ok(r) => {
-            let mut headers = Map::new();
-            for (name, value) in r.headers.iter().filter(|(n, _)| reply_header_allowed(n)) {
-                if headers.len() >= MAX_REPLY_HEADERS {
-                    break;
-                }
-                headers
-                    .entry(name.clone())
-                    .or_insert_with(|| Value::String(contact::clean_text(value, MAX_REPLY_VALUE)));
-            }
+            let headers = reply_headers(&r);
             let kind = headers.get("content-type").cloned().unwrap_or(Value::Null);
             json!({ "request": id, "ok": true, "status": r.status, "type": kind,
                     "headers": headers, "data": B64.encode(&r.data) })
