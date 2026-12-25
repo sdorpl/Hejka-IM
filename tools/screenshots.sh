@@ -1798,6 +1798,9 @@ $X raise "$WID"
 sleep 0.5
 shot 95-rozmowa-wideo            # obraz rozmówcy i własny w rogu, czas rozmowy
 grep -q 'native-error' "$out/app.log" && fail "błąd obiegu rozmowy"
+# Obraz próbny to jasna kulka na jednolitym tle (ok. 130 barw w oknie); bez obrazu jest tam awatar (ponad 800).
+remote="$(convert "$out/95-rozmowa-wideo.png" -crop 420x270+0+105 +repage -format '%k %[fx:maxima>0.5]' info:)"
+[ "${remote% *}" -lt 300 ] && [ "${remote#* }" = 1 ] || fail "nie widać obrazu rozmówcy ($remote)"
 click 310 454                    # „Kamera” – wyłączenie własnego obrazu
 sleep 1
 shot 95a-rozmowa-wideo-bez-kamery

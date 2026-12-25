@@ -142,6 +142,18 @@ if [ -n "$bundles" ]; then
         tools/gstreamer-set.sh "$gst_dir"
         export GSTREAMER_PLUGINS_DIR="$gst_dir"
         rm -rf target/release/bundle/appimage/*.AppDir
+        # libsrtp2 Debiana i Ubuntu szyfruje przez NSS, a NSS ładuje te moduły dopiero w trakcie działania, więc
+        # linuxdeploy ich nie widzi. Bez nich (albo z modułami innej wersji z systemu użytkownika) rozmowa się łączy,
+        # ale nie ma dźwięku ani obrazu.
+        nss_files=""
+        if [ -n "$(ldconfig -p | grep -m1 'libsrtp2\.so')" ] \
+            && ldd "$(ldconfig -p | sed -n 's/.*libsrtp2\.so.* => //p' | head -1)" | grep -q libnss3; then
+            nss_dir="$(dirname "$(ldconfig -p | sed -n 's/.*libnss3\.so .*=> //p' | head -1)")"
+            for m in libsoftokn3 libfreebl3 libfreeblpriv3; do
+                so="$(ls "$nss_dir/$m.so" "$nss_dir/nss/$m.so" 2>/dev/null | head -1 || true)"
+                [ -z "$so" ] || nss_files="${nss_files:+$nss_files,}\"/usr/lib/$m.so\":\"$so\""
+            done
+        fi
     fi
     # RPM (Fedora; pakowacz Tauri, bez rpmbuild): zależności jak w .deb, nazwy pakietów Fedory.
     # Biblioteki zasobnika pakowacz i tak dopisuje jako wymagane (libayatana-appindicator3.so.1).
@@ -160,7 +172,7 @@ if [ -n "$bundles" ]; then
     [ -n "$LDAI_UPDATE_INFORMATION" ] || unset LDAI_UPDATE_INFORMATION
     (cd app && NO_STRIP=true cargo tauri build --bundles "$bundles" \
         --config '{"bundle":{"active":true,"category":"SocialNetworking",
-            "fileAssociations":[{"ext":["hjk"],"mimeType":"application/x-hejka-addon"}],"linux":{"appimage":{"bundleMediaFramework":true},'"$rpm_conf"'}}}') \
+            "fileAssociations":[{"ext":["hjk"],"mimeType":"application/x-hejka-addon"}],"linux":{"appimage":{"bundleMediaFramework":true,"files":{'"${nss_files:-}"'}},'"$rpm_conf"'}}}') \
         >"$dist/tauri-build.log" 2>&1 || {
         echo "BŁĄD: budowa paczek $bundles – zob. $dist/tauri-build.log" >&2
         tail -20 "$dist/tauri-build.log" >&2
@@ -174,6 +186,11 @@ if [ -n "$bundles" ]; then
         ls -la "$dist/$rpm_name"
     fi
     if [ "$appimage" = 1 ]; then
+        lib="$(ls -d target/release/bundle/appimage/*.AppDir | head -1)/usr/lib"
+        if [ -e "$lib/libnss3.so" ] && ! { [ -e "$lib/libsoftokn3.so" ] && [ -e "$lib/libfreebl3.so" ]; }; then
+            echo "BŁĄD: AppImage ma libnss3 bez modułów libsoftokn3 i libfreebl3 – rozmowy byłyby nieme" >&2
+            exit 1
+        fi
         img="$(ls -t target/release/bundle/appimage/*.AppImage | head -1)"
         name="Hejka-IM_${version}_amd64.AppImage"
         install -m 755 "$img" "$dist/$name"

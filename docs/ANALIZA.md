@@ -2504,6 +2504,10 @@ serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConfli
 - **Dźwięk** (`tone`): `AudioContext` jest usypiany po sygnale; działający budził procesor ok. 1000 razy na sekundę.
 - **AppImage**: tylko wtyczki GStreamera z `packaging/linux/gstreamer-plugins.txt` (`tools/gstreamer-set.sh`). Paczka
   montuje się za każdym razem pod inną ścieżką, więc GStreamer sprawdza je przy każdym starcie, a okno na to czeka.
+- **AppImage a rozmowy**: `libsrtp2` z Debiana i Ubuntu szyfruje przez NSS, a `libnss3` ładuje `libsoftokn3`
+  i `libfreebl3` dopiero w trakcie działania – pakowacz ich nie widzi. Z modułami innej wersji z systemu użytkownika
+  SRTP się nie uruchamia (`Could not initialize SRTP encoder`): licznik rozmowy biegnie, a dźwięku i obrazu nie ma.
+  `tools/build-linux.sh` dokłada moduły z tej samej wersji co `libnss3` i przerywa budowę, gdy ich brakuje.
 
 ## Okno rozmowy – odświeżanie (2026-12-22)
 
