@@ -26,6 +26,7 @@ function goTo(target) {
   goPage(page);
   if (page !== "addons") return;
   AddonsPage.close();
+  AddonsPage.clearSearch();
   if (kind) AddonsPage.setKind(kind);
   if (id) AddonsPage.open(kind, id);
 }

@@ -35,9 +35,10 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   bez okna `addons` (klasa `.addons-window` – alias okna instalatora). Sprawdzone: testy
   `addon_places_in_settings_have_checked_ids`, `window_frames_follow_the_pattern`, `every_window_loads_i18n_first`,
   przebieg w przeglądarce z atrapą mostu (komputer, telefon, po angielsku), pełna bramka i zrzuty programu na Linuksie
-  (`dodatki`, `wtyczki`, `wtyczki-polozenie`, `telefon-okna`, `telefon-widoki`). Scenariusz `wtyczki-otwieranie`:
-  strona wtyczki otwiera się dobrze, dalej staje na oknie Archiwum, które nie zamyka się klawiszem Esc – tak samo
-  w wydanym 0.9.27. ☐ Prawdziwy telefon, Windows.
+  (`dodatki`, `wtyczki`, `wtyczki-polozenie`, `telefon-okna`, `telefon-widoki`). `wtyczki-otwieranie` też przechodzi
+  (stanął na Archiwum, bo na ekranie testowym bez menedżera okien Esc szedł do innego okna – poprawiony scenariusz).
+  Prawdziwy telefon (OnePlus 6T, Android 10, 2026-12-25): lista, strony wtyczek i skórek, szukanie, Wstecz
+  i przejście ze strony „Dźwięki”. ☐ Windows.
 - ✅ Tryb awaryjny (wzór `frmFix`): `--bez-wtyczek` i znacznik `plugins-start.json` po przerwanym starcie
   wtyczek → „Wykryto problem” z wyłącz [zalecane] / usuń / pozostaw i „Zakończ program”.
 - ✅ SDK: `docs/WTYCZKI.md` (format, cykl życia, zdarzenia, akcje, uprawnienia, limity, protokół) i przykład

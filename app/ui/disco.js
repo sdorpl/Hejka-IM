@@ -1,5 +1,5 @@
 // Okno „Przeglądarka usług” (wzór frmServiceDisco, XEP-0030): adres i węzeł, lista usług
-// adresu, dane i właściwości zaznaczonej usługi, historia Cofnij/Dalej. Przyciski według
+// adresu, dane i właściwości zaznaczonej usługi, historia Wstecz/Dalej. Przyciski według
 // właściwości: Rejestruj (jabber:iq:register), Wyszukaj (jabber:iq:search), Dołącz (MUC),
 // Wizytówka (vcard-temp). Dane z sieci – tylko textContent.
 "use strict";

@@ -2416,6 +2416,7 @@ click 140 543                    # „Otwórz” → „Historia rozmów” – 
 wait_window "Archiwum"
 logged 'otwarto: historia' || fail "open archive nie zadziałał"
 shot 78d-otwieranie-historia
+click 280 60                     # bez menedżera okien Esc idzie do okna z fokusem albo pod kursorem
 $X key Escape
 sleep 1
 wait_window "Hejka IM"

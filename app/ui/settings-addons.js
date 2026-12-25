@@ -134,6 +134,13 @@ const AddonsPage = (() => {
     drawList();
   }
 
+  /** Wejście na stronę z innego miejsca – cała lista, bez poprzedniego szukania. */
+  function clearSearch() {
+    if (!view.query) return;
+    view.query = "";
+    drawList();
+  }
+
   // ---------------------------------------------------------------- strona dodatku
 
   /** Strona dodatku; `false` – nie ma takiego. Przed wczytaniem list – zapamiętany do otwarcia. */
@@ -477,5 +484,5 @@ const AddonsPage = (() => {
 
   listen("plugins-state", () => { if (view.loaded) refresh(); });
 
-  return { init: (h) => { host = h; }, update, render, setKind, open, close, mobile };
+  return { init: (h) => { host = h; }, update, render, setKind, clearSearch, open, close, mobile };
 })();

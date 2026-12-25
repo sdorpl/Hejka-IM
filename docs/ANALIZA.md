@@ -2596,7 +2596,7 @@ Androidzie) wraca.
 ## Usługi XMPP (wzór: `frmServiceDisco`, `frmSearch`, `frmTransport`, `frmChatEditor`)
 
 - Przeglądarka usług (657×424): Program → Zaawansowane → Przeglądarka usług; na start serwer pierwszego połączonego
-  konta. Lista usług zamiast drzewa (jeden poziom; dwuklik przechodzi do usługi, Cofnij/Dalej). Właściwości usług
+  konta. Lista usług zamiast drzewa (jeden poziom; dwuklik przechodzi do usługi, Wstecz/Dalej). Właściwości usług
   pobierane dla najwyżej 100 pozycji, na serwerze rozmów – wcale. „Dołącz” na serwerze rozmów proponuje
   `pokoj-NNNN@serwer`.
 - Wyszukiwanie (755×424): Kontakty → Wyszukaj kontakty…; katalogi z usług serwera konta z `jabber:iq:search` albo
@@ -2861,15 +2861,15 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   Okno zakończonej rozmowy zostawione na ekranie wczytuje się od nowa przy nowej rozmowie (`call-changed`) –
   wcześniej nie wysyłało `call_ready` i blokowało przyjęcie następnej rozmowy. Diagnoza 2026-12-21: rozmowa wi-fi ↔ sieć komórkowa (IPv6 + 464XLAT,
   NAT operatora) wymaga przekaźnika; TURN jix.im przydziela adresy, ale nie przekazuje ruchu (strona serwera).
-- **Okno:** treść wzoru (rozmówca, adres, stan, czas, głośność, „Zakończ”) plus „Wycisz” i „Kamera”; bez „Zrób
+- **Okno:** treść wzoru (rozmówca, adres, stan, czas, głośność, „Rozłącz się”) plus „Wycisz” i „Kamera”; bez „Zrób
   zdjęcie” i „Aby móc mówić przytrzymaj CTRL” (tryb krótkofalówki wzoru – zbędny przy WebRTC z tłumieniem echa).
   Układ (2026-12-20, prośba użytkownika – przebudowa okna i widoku na telefonie) jak w dzisiejszych
   komunikatorach: ciemna scena na całe okno (420×520, pionowo); bez obrazu rozmówcy – duży awatar (fale, gdy
   dzwonimy), nazwa, adres (z zasobem, gdy dzwonimy na wybrane urządzenie), stan albo czas; z obrazem – obraz
   rozmówcy na całej scenie, nazwa i czas w półprzezroczystym pasku u góry, własny obraz w prawym górnym rogu.
-  Na dole okrągłe przyciski: Mikrofon (wyciszony – jasne kółko), czerwone „Zakończ” zawsze na środku, Kamera
+  Na dole okrągłe przyciski: Mikrofon (wyciszony – jasne kółko), czerwone „Rozłącz się” zawsze na środku, Kamera
   (gdy jest obraz), nad nimi suwak głośności (na telefonie – przyciski telefonu). Koniec – powód i czas rozmowy,
-  w miejscu „Zakończ” – „Zamknij”; zamknięcie okna kończy rozmowę. Telefon – ten sam widok na całe okno, większe
+  w miejscu „Rozłącz się” – „Zamknij”; zamknięcie okna kończy rozmowę. Telefon – ten sam widok na całe okno, większe
   przyciski, marginesy wcięć ekranu; w nagłówku widoku rozmowy z kontaktem „Rozmowa głosowa” i „Rozmowa wideo”
   (wizytówka przeszła do „⋯”, znaczek sieci na wąskim ekranie ustępuje nazwie).
 - **Wybór urządzenia** (2026-12-20, poza wzorem – AQQ dzwonił do zasobu z najwyższym priorytetem): przy kilku

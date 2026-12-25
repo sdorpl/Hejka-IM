@@ -47,9 +47,8 @@ Program po polsku i po angielsku; domyślny jest polski. Zasady – `docs/TLUMAC
 9. ☐ Android: rdzeń podaje teksty przy starcie, a Kotlin zapisuje je w `SharedPreferences`, bo usługi i odbiorniki
    działają też bez rdzenia; bez zapisu – tekst polski. Kanały powiadomień trzeba po zmianie języka utworzyć
    ponownie z tym samym identyfikatorem (system podmienia wtedy nazwę i opis).
-10. ☐ Kilka polskich napisów ma dwa znaczenia i jedno tłumaczenie: „Zakończ” (program / kreator wtyczki), „Cofnij”
-    (cofnięcie zmiany / poprzednia strona w przeglądarce usług), „Opis” (opis stanu / zakładka wizytówki), „Powiązania” (pliki i adresy
-    w Ustawieniach / role w pokoju; po angielsku na razie „Associations”).
-    Po angielsku widać to jako „Quit” na przycisku kończącym rozmowę głosową i „Undo” zamiast „Back” w przeglądarce
-    usług.
+10. ◐ Kilka polskich napisów ma dwa znaczenia i jedno tłumaczenie. ✅ 2026-12-25: przycisk kończący rozmowę głosową
+    to „Rozłącz się” („Hang up”), a poprzednia strona w przeglądarce usług – „Wstecz” („Back”). ☐ Zostały: „Zakończ”
+    (program / kreator wtyczki, rejestracja, zadania), „Opis” (opis stanu / zakładka wizytówki), „Powiązania” (pliki
+    i adresy w Ustawieniach / role w pokoju; po angielsku na razie „Associations”).
     Do decyzji: inne brzmienie polskie w jednym z miejsc albo klucz z kontekstem.

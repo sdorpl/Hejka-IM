@@ -76,7 +76,7 @@ function draw() {
       : html`
         ${button({ icon: ui.muted ? "mic-off" : "microphone", label: ui.muted ? tr("Wyciszony") : tr("Mikrofon"),
           title: ui.muted ? tr("Włącz mikrofon") : tr("Wycisz mikrofon"), pressed: ui.muted, onClick: toggleMute })}
-        ${button({ cls: "call-end", icon: "call-end", label: tr("Zakończ"), title: tr("Zakończ rozmowę"), onClick: hangup })}
+        ${button({ cls: "call-end", icon: "call-end", label: tr("Rozłącz się"), title: tr("Zakończ rozmowę"), onClick: hangup })}
         ${ui.hasCamera ? button({ icon: ui.cameraOff ? "camera-off" : "call-video", label: tr("Kamera"),
           title: ui.cameraOff ? tr("Włącz kamerę") : tr("Wyłącz kamerę"), pressed: ui.cameraOff, onClick: toggleCamera })
           : html`<span class="call-button call-slot" aria-hidden="true"></span>`}`}
