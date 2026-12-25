@@ -2,12 +2,12 @@
 //! protokołowej dla jednego konta – większe niż `storage` (np. klucze szyfrowania rozmów, stan
 //! synchronizacji sieci). Akcje `store-get` (odpowiedź – zdarzenie `store`), `store-set`
 //! (wartość albo `null` – usunięcie) i `store-keys` (klucze z przedrostkiem – zdarzenie
-//! `store-keys`).
+//! `store-keys`), od 0.9.29 `store-sync` (zapis na dysk teraz – potwierdza zdarzenie `store-saved`).
 //!
 //! Granica danych: klucze i wartości są obce – klucz z [`valid_key`], wartość tekstem do
 //! [`MAX_VALUE`], razem do [`MAX_KEYS`] kluczy i [`MAX_TOTAL`] bajtów. Plik (JSON obiektu
 //! klucz → wartość) zapisuje program atomowo z prawami tylko dla właściciela, najwyżej raz na
-//! [`SAVE_EVERY`] i na końcu sesji. Uszkodzonego pliku nie nadpisujemy – magazyn jest wtedy
+//! [`SAVE_EVERY`] (na prośbę `store-sync` – [`SYNC_EVERY`]) i na końcu sesji. Uszkodzonego pliku nie nadpisujemy – magazyn jest wtedy
 //! niedostępny (błąd akcji), a plik czeka na użytkownika.
 
 use std::collections::BTreeMap;
@@ -29,6 +29,10 @@ pub const MAX_VALUE: usize = 256 * 1024;
 pub const MAX_TOTAL: usize = 4 * 1024 * 1024;
 /// Najkrótsza przerwa między zapisami pliku.
 pub const SAVE_EVERY: Duration = Duration::from_secs(2);
+/// Najkrótsza przerwa między zapisami na prośbę `store-sync`; prośby z tego czasu idą jednym zapisem.
+pub const SYNC_EVERY: Duration = Duration::from_millis(200);
+/// Najwięcej próśb `store-sync` czekających na zapis.
+pub const MAX_SYNCS: usize = 64;
 
 /// Klucz magazynu: litery, cyfry i `. _ - : /`, od 1 do [`MAX_KEY`] bajtów.
 pub fn valid_key(k: &str) -> bool {
@@ -50,6 +54,8 @@ pub(super) struct AccountStore {
     /// Zmiany czekające na zapis i chwila ostatniego zapisu.
     dirty: bool,
     saved: Option<Instant>,
+    /// Prośby `store-sync` czekające na zapis.
+    syncs: Vec<u32>,
 }
 
 impl AccountStore {
@@ -135,10 +141,25 @@ impl AccountStore {
         Ok(())
     }
 
-    /// Chwila następnego zapisu (zmiany czekają) albo `None`.
-    pub(super) fn save_at(&self) -> Option<Instant> {
-        self.dirty
-            .then(|| self.saved.map_or_else(Instant::now, |t| t + SAVE_EVERY))
+    /// Chwila następnego zapisu (zmiany czekają) albo `None`; `now` – chwila sprawdzania, żeby
+    /// pierwszy zapis był należny od razu.
+    pub(super) fn save_at(&self, now: Instant) -> Option<Instant> {
+        let gap = match (self.syncs.is_empty(), self.dirty) {
+            (false, _) => SYNC_EVERY,
+            (true, true) => SAVE_EVERY,
+            (true, false) => return None,
+        };
+        Some(self.saved.map_or(now, |t| t + gap))
+    }
+
+    /// Prośba o potwierdzony zapis; magazyn niedostępny – błąd od razu.
+    fn sync(&mut self, request: u32) -> Result<(), String> {
+        self.data()?;
+        if self.syncs.len() >= MAX_SYNCS {
+            return Err(format!("najwięcej {MAX_SYNCS} próśb „store-sync” naraz"));
+        }
+        self.syncs.push(request);
+        Ok(())
     }
 
     /// Zapis pliku, gdy są zmiany: plik tymczasowy, `fsync`, zmiana nazwy.
@@ -149,13 +170,15 @@ impl AccountStore {
         let (Some(path), Some(data)) = (&self.path, &self.data) else {
             return Ok(());
         };
-        self.dirty = false;
         self.saved = Some(Instant::now());
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let body = serde_json::to_vec(data).map_err(|e| e.to_string())?;
-        hejka_core::store::write_atomic_private(path, &body).map_err(|e| e.to_string())
+        hejka_core::store::write_atomic_private(path, &body).map_err(|e| e.to_string())?;
+        // Nieudany zapis zostawia zmiany do następnej próby.
+        self.dirty = false;
+        Ok(())
     }
 }
 
@@ -164,12 +187,19 @@ impl Session {
         self.v3() && self.has("store")
     }
 
-    /// Akcje `store-get`, `store-set`, `store-keys`.
+    /// Akcje `store-get`, `store-set`, `store-keys`, `store-sync`.
     pub(super) fn store_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
         if !self.store_on() {
             return Err("sieć bez funkcji „store” w protocol.features".into());
         }
         match name {
+            "store-sync" => {
+                let request = super::u32_arg(args, "request").ok_or("brak „request”")?;
+                if let Err(e) = self.store.sync(request) {
+                    let ev = self.store_saved(request, Some(&e));
+                    self.queue.push_back(ev);
+                }
+            }
             "store-keys" => {
                 let prefix = match args.get("prefix") {
                     None | Some(Value::Null) => "",
@@ -203,11 +233,27 @@ impl Session {
         Ok(())
     }
 
-    /// Zapis magazynu (sprawy programu i koniec sesji); błąd – dziennik.
-    pub(super) fn store_save(&mut self) {
-        if let Err(e) = self.store.save() {
+    /// Zapis magazynu (sprawy programu i koniec sesji); błąd – dziennik. Wynik – zdarzenia
+    /// `store-saved` dla czekających próśb.
+    pub(super) fn store_save(&mut self) -> Vec<Value> {
+        let done = self.store.save();
+        if let Err(e) = &done {
             eprintln!("wtyczka {}: zapis magazynu konta: {e}", self.cfg.plugin);
         }
+        let error = done.as_ref().err().map(String::as_str);
+        let syncs = std::mem::take(&mut self.store.syncs);
+        syncs
+            .into_iter()
+            .map(|r| self.store_saved(r, error))
+            .collect()
+    }
+
+    fn store_saved(&self, request: u32, error: Option<&str>) -> Value {
+        let mut data = json!({ "request": request, "ok": error.is_none() });
+        if let Some(e) = error {
+            data["error"] = e.into();
+        }
+        self.event("store-saved", data)
     }
 }
 
@@ -231,9 +277,10 @@ mod tests {
         assert_eq!(s.keys("a/").unwrap(), ["a/1", "a/2"]);
         assert!(s.set("big", Some("v".repeat(MAX_VALUE + 1))).is_err());
         s.set("b", None).unwrap();
-        assert!(s.save_at().is_some());
+        let now = Instant::now();
+        assert_eq!(s.save_at(now), Some(now));
         s.save().unwrap();
-        assert!(s.save_at().is_none());
+        assert!(s.save_at(now).is_none());
         let mut again = AccountStore::new(Some(path.clone()));
         assert_eq!(again.get("a/2").unwrap().as_deref(), Some("y"));
         assert_eq!(again.get("b").unwrap(), None);
@@ -243,6 +290,29 @@ mod tests {
         assert!(bad.get("a/1").is_err());
         assert!(bad.set("c", Some("1".into())).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"{nie json");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sync_confirms_only_a_real_write() {
+        let dir = std::env::temp_dir().join(format!("hejka-sync-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Miejsce magazynu zajęte przez katalog – zapis się nie uda, zmiany czekają dalej.
+        let path = dir.join("p.json");
+        let mut s = AccountStore::new(Some(path.clone()));
+        s.set("a", Some("1".into())).unwrap();
+        std::fs::create_dir_all(path.join("x")).unwrap();
+        s.sync(1).unwrap();
+        assert!(s.save().is_err());
+        std::fs::remove_dir_all(&path).unwrap();
+        s.save().unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"a\""));
+        // Prośba bez zmian też dostaje chwilę odpowiedzi; prośby mają limit.
+        assert!(s.save_at(Instant::now()).is_some());
+        (2..=MAX_SYNCS as u32).for_each(|i| s.sync(i).unwrap());
+        assert!(s.sync(99).is_err());
+        assert!(AccountStore::new(None).sync(1).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

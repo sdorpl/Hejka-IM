@@ -83,7 +83,7 @@ pub use views::{
 /// Największa wiadomość WebSocket (`ws-*`, API 3, od 0.9.4).
 pub use ws::MAX_MESSAGE as WS_MAX_MESSAGE;
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -598,6 +598,8 @@ struct Session {
     extras: hejka_xmpp::Extras,
     /// Magazyn konta (`store-*`).
     store: store::AccountStore,
+    /// Treści żądań składane z porcji (`http-part`).
+    http_parts: BTreeMap<u32, Arc<Vec<u8>>>,
     /// Rozmowy głosowe i wideo sesji (`call-*`).
     calls: calls::Calls,
     /// Konferencja, w której rozmowie grupowej jesteśmy.
@@ -684,6 +686,7 @@ async fn run(
         cookie_requests: HashMap::new(),
         extras: hejka_xmpp::Extras::default(),
         store: store::AccountStore::default(),
+        http_parts: BTreeMap::new(),
         calls: calls::Calls::new(),
         group: None,
         group_live: BTreeSet::new(),
@@ -752,7 +755,7 @@ async fn run(
     for (_, ws) in s.ws.drain() {
         ws.abort();
     }
-    s.store_save();
+    let _ = s.store_save();
 }
 
 impl Session {
@@ -766,15 +769,17 @@ impl Session {
         note.into_iter()
             .chain(kept)
             .chain(self.leaving)
-            .chain(self.store.save_at())
+            .chain(self.store.save_at(Instant::now()))
             .chain(self.calls_due())
             .min()
     }
 
     fn chores(&mut self) {
         let now = Instant::now();
-        if self.store.save_at().is_some_and(|at| at <= now) {
-            self.store_save();
+        if self.store.save_at(now).is_some_and(|at| at <= now) {
+            for ev in self.store_save() {
+                self.deliver(ev);
+            }
         }
         self.calls_chores(now);
         if self.leaving.is_some_and(|at| at <= now) {
@@ -933,7 +938,7 @@ impl Session {
     fn finish(&mut self) {
         if !self.closed {
             self.closed = true;
-            self.store_save();
+            let _ = self.store_save();
             // Rozmowy sesji kończą się z nią (okno rozmowy pokazuje powód).
             for (call, _) in std::mem::take(&mut self.calls) {
                 self.emit(Event::CallEnded {
@@ -2378,13 +2383,17 @@ impl Session {
                 }
             }
             "message-ack" => {
-                let from = self.jid(str_id(args, "from")?);
-                let id = args
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .filter(|i| hejka_xmpp::valid_message_id(i))
-                    .ok_or("zły „id”")?
-                    .to_owned();
+                // Od 0.9.29: `room` – wiadomość w konferencji (`host.room_acks`).
+                let (from, id) = if self.v3() && args.get("room").is_some_and(|r| !r.is_null()) {
+                    self.own_message(args)?
+                } else {
+                    let id = args
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .filter(|i| hejka_xmpp::valid_message_id(i))
+                        .ok_or("zły „id”")?;
+                    (self.jid(str_id(args, "from")?), id.to_owned())
+                };
                 match args.get("state").and_then(Value::as_str) {
                     Some("delivered") => self.emit(Event::Delivered { from, id }),
                     Some("read") => self.emit(Event::Displayed { from, id }),
@@ -2466,13 +2475,16 @@ impl Session {
             "save-file" | "open-file" => self.user_file_action(name, args)?,
             "location-get" => self.location_get(args)?,
             "http-request" => self.http_request(args)?,
+            "http-part" if self.v3() => self.http_part(args)?,
             "ws-open" | "ws-send" | "ws-close" => self.ws_action(name, args)?,
             "call-incoming" | "call-proceed" | "call-sdp" | "call-candidate" | "call-servers"
             | "call-ended" => self.call_action(name, args)?,
             "group-call" | "group-call-peer" | "group-call-ended" if self.v3() => {
                 self.group_action(name, args)?
             }
-            "store-get" | "store-set" | "store-keys" => self.store_action(name, args)?,
+            "store-get" | "store-set" | "store-keys" | "store-sync" => {
+                self.store_action(name, args)?
+            }
             "message-correct" | "message-retract" | "message-react" | "history-message"
             | "history-done" | "own-status" | "random-get" => self.change_action(name, args)?,
             "history-page" => self.history_page(args)?,
@@ -2697,6 +2709,12 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "media": ["message", "room-message", "history-page"],
             // Od 0.9.24: `media` w `message` także przy pustym `body` i razem z `sent: true`.
             "message_media": ["empty", "sent"],
+            // Od 0.9.29: plik `media` podany treścią, potwierdzany zapis magazynu (`store-sync`),
+            // treść żądania w porcjach (`http-part`), `message-ack` w konferencji.
+            "media_data": media::MAX_MEDIA_DATA,
+            "store_sync": true,
+            "http_parts": httpreq::MAX_PARTS,
+            "room_acks": true,
             // Od 0.9.25: akcja `location-get` (sekcja `location` opisu) i odświeżanie widoków (`refresh`).
             "location": true,
             "view_refresh": true,

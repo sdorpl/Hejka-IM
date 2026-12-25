@@ -361,3 +361,14 @@ commit w programie, potem w `Hejka-GG`):
       zdarzenia `group-call-start`/`-join`/`-leave`, akcje `group-call`, `group-call-peer`, `group-call-ended`
       (`session/calls.rs`, `app/src/group_calls.rs`, okno `group-call`). ☐ Windows/WebRTC i telefon.
     - ✅ **Tłumaczenia dodatków**: `languages`, `texts` w `start`, `host.language`, w JS `hejka.tr`/`hejka.trn`.
+16. ✅ **API 0.9.29 dla sieci z własnym szyfrowaniem** (zgoda użytkownika: 2026-12-25; potrzebne dodatkowi WhatsApp;
+    opis – SDK, „Od programu 0.9.29: potwierdzony zapis…”). Sprawdzone testami sesji (`hejka-wasm` `api3_store_sync`,
+    `api3_media_from_plugin_data`, `api3_http_body_in_parts`, `api3_room_acks`) i modelu.
+    - ✅ **Potwierdzony zapis**: `store-sync` → `store-saved` (`session/store.rs`, odstęp 200 ms, prośby łączone).
+    - ✅ **Naprawa zapisu magazynu konta**: od 0.9.4 plik powstawał dopiero na końcu sesji (termin pierwszego zapisu
+      był zawsze o chwilę późniejszy niż chwila sprawdzania), więc awaria gubiła całą sesję zmian. Nieudany zapis jest
+      teraz ponawiany.
+    - ✅ **`media` z `data`** do 4 MiB – nagrania i obrazki odszyfrowane przez wtyczkę od razu w rozmowie.
+    - ✅ **`http-part` i `parts`** – treść żądania do 64 MiB w porcjach.
+    - ✅ **`message-ack` z `room`** – ✓ i ✓✓ przy własnych wiadomościach w konferencji.
+    - ☐ Okno programu z prawdziwą siecią i telefon.

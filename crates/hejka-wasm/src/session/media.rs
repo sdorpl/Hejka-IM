@@ -16,20 +16,27 @@
 //! każdego to [`Event::MediaReady`]. Tak samo działa `message` bez treści i własna z innego klienta
 //! (`host.message_media`), ale jej pliki sesja pobiera od razu także z `time` – zaległych wiadomości
 //! prywatnych jest mało, a bez pobrania nie trafiłyby do archiwum.
+//!
+//! Od 0.9.29 (`host.media_data`) zamiast `url` można podać treść pliku (`data`, base64) – sieci
+//! z szyfrowanymi plikami odszyfrowuje je wtyczka, więc program sam by ich nie pobrał.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use base64::Engine;
 use hejka_core::media::{self, MediaMark};
 use hejka_xmpp::{Event, http};
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
-use super::{PluginHost, Session, host_matches, url_host};
+use super::{B64, PluginHost, Session, host_matches, url_host};
 
 /// Najwięcej odnośników `media` w jednej wiadomości.
 pub const MAX_MEDIA_LINKS: usize = 4;
+
+/// Największy plik `media` podany treścią (bajty) – mieści się w akcji wtyczki.
+pub const MAX_MEDIA_DATA: usize = 4 * 1024 * 1024;
 
 /// Pobrania naraz w jednej sesji (konferencje i historia).
 pub const MAX_FETCHES: usize = 3;
@@ -65,13 +72,21 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Odnośnik sprawdzony: adres, nazwa z sieci (oczyszczona), opcjonalny `User-Agent` i `Cookie`.
+/// Odnośnik sprawdzony: adres albo treść pliku (`data`), nazwa z sieci (oczyszczona), opcjonalny `User-Agent` i `Cookie`.
 #[derive(Debug, PartialEq)]
 pub(super) struct MediaLink {
     pub url: String,
     pub name: String,
     pub agent: Option<String>,
     pub cookie: Option<String>,
+    pub data: Option<Vec<u8>>,
+}
+
+impl MediaLink {
+    /// Klucz kopii w pamięci programu: skrót adresu albo treści.
+    fn key(&self) -> String {
+        hejka_xmpp::sha1_hex(self.data.as_deref().unwrap_or(self.url.as_bytes()))
+    }
 }
 
 /// Ciasteczko `nazwa=wartość`: jedna para, znaki tokenu (RFC 6265), do 256 bajtów.
@@ -86,6 +101,9 @@ fn cookie_ok(c: &str) -> bool {
 
 /// Plik z odnośnika: tylko odpowiedź 200, bez przekierowań, do [`media::MAX_CHAT_MEDIA`].
 async fn download(link: MediaLink, opts: &http::Options) -> Result<Vec<u8>, String> {
+    if let Some(data) = link.data {
+        return Ok(data);
+    }
     let mut headers: Vec<(String, String)> = Vec::new();
     if let Some(a) = link.agent {
         headers.push(("User-Agent".to_owned(), a));
@@ -136,9 +154,29 @@ impl Session {
         };
         let mut out: Vec<String> = Vec::new();
         for link in links {
-            let key = hejka_xmpp::sha1_hex(link.url.as_bytes());
+            let key = link.key();
             let audio = media::is_audio_name(&link.name);
-            let ready = self.cfg.host.as_ref().and_then(|h| h.media_file(&key));
+            let mut ready = self.cfg.host.as_ref().and_then(|h| h.media_file(&key));
+            // Plik podany treścią nie czeka na pobranie; zły – napis zamiast wiadomości bez treści.
+            if let (None, Some(data)) = (&ready, &link.data) {
+                let kept = match &self.cfg.host {
+                    Some(h) => h.keep_media(&key, &link.name, data),
+                    None => Err("pliki niedostępne".into()),
+                };
+                match kept {
+                    Ok(name) => ready = Some(name),
+                    Err(e) => {
+                        hejka_core::plugin_log::push(
+                            &self.cfg.plugin,
+                            &format!("plik z wiadomości odrzucony: {e}"),
+                        );
+                        if empty {
+                            out.push(MediaMark::Wait { key: &key, audio }.unavailable());
+                        }
+                        continue;
+                    }
+                }
+            }
             let mark = match &ready {
                 Some(name) => MediaMark::File { name, audio }.to_string(),
                 None => MediaMark::Wait { key: &key, audio }.to_string(),
@@ -260,7 +298,7 @@ impl Session {
             return Err("„media”: brak pliku".into());
         };
         // Bieżące pobrania mają wspólny limit – ponad nim zostaje sam odnośnik.
-        let key = hejka_xmpp::sha1_hex(link.url.as_bytes());
+        let key = link.key();
         let slot = format!("poprawka {peer} {id}");
         {
             let mut running = lock(&self.media.running);
@@ -322,6 +360,28 @@ impl Session {
         }
         let mut out = Vec::new();
         for m in list {
+            let name = media::safe_file_name(m.get("name").and_then(Value::as_str).unwrap_or(""));
+            if let Some(data) = m.get("data").filter(|d| !d.is_null()) {
+                if m.get("url").is_some_and(|u| !u.is_null()) {
+                    return Err("„media”: „url” albo „data”".into());
+                }
+                let data = data
+                    .as_str()
+                    .filter(|d| d.len() <= MAX_MEDIA_DATA / 3 * 4 + 8)
+                    .and_then(|d| B64.decode(d).ok())
+                    .filter(|d| !d.is_empty() && d.len() <= MAX_MEDIA_DATA)
+                    .ok_or_else(|| {
+                        format!("„media”: zły „data” (base64, do {MAX_MEDIA_DATA} bajtów)")
+                    })?;
+                out.push(MediaLink {
+                    url: String::new(),
+                    name,
+                    agent: None,
+                    cookie: None,
+                    data: Some(data),
+                });
+                continue;
+            }
             let url = m
                 .get("url")
                 .and_then(Value::as_str)
@@ -334,7 +394,6 @@ impl Session {
             if !self.cfg.http.iter().any(|p| host_matches(p, &host)) {
                 return Err(format!("serwer „{host}” nie jest na liście „http” wtyczki"));
             }
-            let name = media::safe_file_name(m.get("name").and_then(Value::as_str).unwrap_or(""));
             let agent = match m.get("user_agent") {
                 None | Some(Value::Null) => None,
                 Some(v) => Some(
@@ -358,6 +417,7 @@ impl Session {
                 name,
                 agent,
                 cookie,
+                data: None,
             });
         }
         Ok(out)

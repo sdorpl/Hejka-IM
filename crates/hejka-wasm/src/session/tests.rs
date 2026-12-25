@@ -3350,6 +3350,14 @@ async fn api3_account_store() {
         peer.event("store").await,
         json!({ "key": "inne", "value": "D" })
     );
+    // Zapis w trakcie sesji, nie dopiero na jej końcu.
+    for _ in 0..100 {
+        if path.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(path.exists());
     peer.act("store-set", json!({ "key": "inne", "value": null }));
     peer.act("store-get", json!({ "key": "inne" }));
     assert_eq!(peer.event("store").await["value"], Value::Null);
@@ -5845,4 +5853,194 @@ async fn api3_conversation_additions() {
     );
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Od 0.9.29: `store-sync` – potwierdzenie dopiero po zapisie pliku, także bez zmian; bez magazynu
+/// od razu błąd.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_store_sync() {
+    let dir = std::env::temp_dir().join(format!("hejka-wasm-sync-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let path = dir.join("demo.json");
+    let mut cfg = config(3, None);
+    cfg.features = vec!["store".into()];
+    cfg.store = Some(path.clone());
+    let (handle, mut rx, mut peer) = online(cfg.clone()).await;
+    // Kolejne prośby w odstępie krótszym niż zwykły zapis – każda widzi swoją zmianę na dysku.
+    for n in 1..=3 {
+        peer.act("store-set", json!({ "key": "k", "value": n.to_string() }));
+        peer.act("store-sync", json!({ "request": n }));
+        assert_eq!(
+            peer.event("store-saved").await,
+            json!({ "request": n, "ok": true })
+        );
+        let saved: HashMap<String, String> =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["k"], n.to_string());
+    }
+    peer.act("store-sync", json!({ "request": 4 }));
+    assert_eq!(peer.event("store-saved").await["ok"], true);
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+    cfg.store = None;
+    let (_handle, _rx, mut peer) = online(cfg).await;
+    peer.act("store-sync", json!({ "request": 5 }));
+    let r = peer.event("store-saved").await;
+    assert_eq!((&r["request"], &r["ok"]), (&json!(5), &json!(false)));
+    assert!(!r["error"].as_str().unwrap().is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Od 0.9.29: plik `media` podany treścią (`data`) – nagranie gotowe razem z wiadomością, w rozmowie
+/// i konferencji; zła treść albo `url` razem z `data` nie gubi wiadomości.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_media_from_plugin_data() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.host = Some(host.clone());
+    cfg.features = ["files", "rooms"].map(String::from).to_vec();
+    let (_handle, mut rx, peer) = online(cfg).await;
+    let voice = b"OggS\0\x02ab";
+    let mark = format!("{{media:{}.ogg}}", hejka_xmpp::sha1_hex(voice));
+    let item = json!([{ "name": "glos.ogg", "data": B64.encode(voice) }]);
+    peer.act(
+        "message",
+        json!({ "from": "ala", "body": "", "id": "n-1", "media": item }),
+    );
+    let Event::Message { extra, .. } = until(&mut rx, |e| matches!(e, Event::Message { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(extra.media, std::slice::from_ref(&mark));
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    // To samo nagranie drugi raz – kopia z pamięci programu.
+    peer.act(
+        "room-message",
+        json!({ "room": "k1", "from": "bob", "body": "", "id": "n-2", "media": item }),
+    );
+    let Event::RoomMessage { extra, .. } =
+        until(&mut rx, |e| matches!(e, Event::RoomMessage { .. })).await
+    else {
+        unreachable!()
+    };
+    assert_eq!(extra.media, [mark]);
+    for bad in [
+        json!([{ "name": "glos.ogg", "data": "to nie base64!" }]),
+        json!([{ "name": "glos.ogg", "data": "" }]),
+        json!([{ "name": "glos.ogg", "data": B64.encode("zwykły tekst") }]),
+        json!([{ "name": "glos.ogg", "data": B64.encode(voice), "url": "https://a.example/" }]),
+    ] {
+        peer.act(
+            "message",
+            json!({ "from": "ala", "body": "", "media": bad }),
+        );
+        let Event::Message { extra, .. } =
+            until(&mut rx, |e| matches!(e, Event::Message { .. })).await
+        else {
+            unreachable!()
+        };
+        assert_eq!(extra.media.len(), 1);
+        assert!(extra.media[0].starts_with('['), "{:?}", extra.media);
+    }
+}
+
+/// Od 0.9.29: treść żądania z porcji (`http-part`) ponad limit jednej akcji, zostaje na ponowienie;
+/// zła porcja i limit kasują całość.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_http_body_in_parts() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const PART: usize = 64 * 1024;
+    // Razem 5 MiB – ponad limit treści w jednej akcji.
+    const PARTS: usize = 80;
+    let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let mut got = Vec::new();
+        for _ in 0..2 {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut raw = Vec::new();
+            let start = loop {
+                s.read_buf(&mut raw).await.unwrap();
+                if let Some(i) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break i + 4;
+                }
+            };
+            while raw.len() < start + PART * PARTS {
+                assert!(s.read_buf(&mut raw).await.unwrap() > 0);
+            }
+            got.push(raw.split_off(start));
+            s.write_all(b"HTTP/1.1 503 X\r\nContent-Length: 0\r\n\r\n")
+                .await
+                .unwrap();
+        }
+        got
+    });
+    let mut cfg = config(3, None);
+    cfg.http = vec!["mmg.example.com".into()];
+    cfg.http_test = Some(addr);
+    let (_handle, _rx, mut peer) = online(cfg).await;
+    let send = |peer: &Peer, request: u32, parts: u32| {
+        peer.act(
+            "http-request",
+            json!({ "request": request, "method": "POST", "url": "https://mmg.example.com/u", "parts": parts }),
+        )
+    };
+    let mut want = Vec::new();
+    for i in 0..PARTS {
+        let part = vec![i as u8; PART];
+        peer.act(
+            "http-part",
+            json!({ "parts": 1, "data": B64.encode(&part) }),
+        );
+        want.extend(part);
+    }
+    for request in 1..=2 {
+        send(&peer, request, 1);
+        assert_eq!(peer.event("http-response").await["status"], 503);
+    }
+    assert!(server.await.unwrap().iter().all(|g| *g == want));
+    // Usunięta i zepsuta treść nie wyjdzie, nawet częściowo.
+    peer.act("http-part", json!({ "parts": 1, "drop": true }));
+    peer.act("http-part", json!({ "parts": 2, "data": "AAAA" }));
+    peer.act("http-part", json!({ "parts": 2, "data": "!" }));
+    for (request, parts) in [(3, 1), (4, 2)] {
+        send(&peer, request, parts);
+        assert_eq!(peer.event("http-response").await["ok"], false);
+    }
+}
+
+/// Od 0.9.29: `message-ack` w konferencji, w której sesja jest.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_room_acks() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into()];
+    let (_handle, mut rx, peer) = online(cfg).await;
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    for (room, id, state) in [
+        ("obcy", "m-1", "read"),
+        ("k1", "zły id\n", "read"),
+        ("k1", "m-1", "delivered"),
+        ("k1", "m-1", "read"),
+    ] {
+        peer.act(
+            "message-ack",
+            json!({ "room": room, "id": id, "state": state }),
+        );
+    }
+    let is_ack = |e: &Event| matches!(e, Event::Delivered { .. } | Event::Displayed { .. });
+    let (from, id) = ("k1@rooms.demo".to_owned(), "m-1".to_owned());
+    assert_eq!(
+        until(&mut rx, is_ack).await,
+        Event::Delivered {
+            from: from.clone(),
+            id: id.clone()
+        }
+    );
+    assert_eq!(until(&mut rx, is_ack).await, Event::Displayed { from, id });
 }

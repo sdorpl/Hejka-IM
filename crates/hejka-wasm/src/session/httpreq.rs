@@ -3,12 +3,15 @@
 //! wysyłany przez program (numer transferu z `file-send`, funkcja `files`); w odpowiedzi
 //! (zdarzenie `http-response`) kod, wybrane nagłówki i treść – także przy kodach 3xx–5xx (usługi
 //! sieci podają w nich powód, np. limit). Potrzebne do usług sieci z tokenem sesji (Dysk GG,
-//! awatar, wizytówka, losowanie rozmówcy).
+//! awatar, wizytówka, losowanie rozmówcy). Od 0.9.29 treść może też powstać z porcji (`http-part`,
+//! potem `parts` w żądaniu) – plik szyfrowany przez wtyczkę, większy niż jedna akcja.
 //!
 //! Granica danych: adres jak w `http-get` (tylko hosty `plugin.http`, `https://`, `http://` –
 //! z hostów `plain`, bez przekierowań i adresów lokalnych); nagłówek `Authorization` – tylko po
 //! `https://` (token sesji nie idzie otwartym tekstem); wartości nagłówków nie trafiają do
 //! komunikatów błędów ani dziennika. Odpowiedź jest obca: nagłówki tylko z listy, przycięte.
+
+use std::sync::Arc;
 
 use base64::Engine;
 use hejka_core::tr;
@@ -28,6 +31,10 @@ pub const MAX_HEADERS: usize = 16;
 /// Największa treść żądania podana wprost (`body`, `form`, `data`), bajty – mieści plik
 /// wybrany przez użytkownika (`open-file`, [`super::MAX_USER_FILE`]).
 pub const MAX_BODY: usize = 4 * 1024 * 1024;
+/// Największa treść złożona z porcji (`http-part`, od 0.9.29) – razem dla sesji, bajty.
+pub const MAX_PARTS: usize = 64 * 1024 * 1024;
+/// Najwięcej treści składanych naraz.
+const MAX_PART_SETS: usize = 2;
 /// Największy plik wysyłany z transferu programu (`file`), bajty.
 pub const MAX_UPLOAD: u64 = 100 * 1024 * 1024;
 /// Najwięcej nagłówków odpowiedzi przekazanych wtyczce i najdłuższa wartość.
@@ -135,6 +142,8 @@ fn form_value(v: &Value) -> Result<String, String> {
 /// Treść żądania: gotowe bajty albo plik z transferu programu (numer, rozmiar).
 enum Body {
     Bytes(Vec<u8>),
+    /// Treść złożona z porcji – zostaje na ponowienie żądania.
+    Parts(Arc<Vec<u8>>),
     File(u32, u64),
 }
 
@@ -249,12 +258,14 @@ impl Session {
             ));
         }
         let mut headers = self.request_headers(args, plain)?;
-        let given: Vec<&str> = ["body", "form", "data", "file"]
+        let given: Vec<&str> = ["body", "form", "data", "file", "parts"]
             .into_iter()
             .filter(|k| args.get(*k).is_some_and(|v| !v.is_null()))
             .collect();
         if given.len() > 1 {
-            return Err(tr!("treść: tylko jedno z „body”, „form”, „data”, „file”"));
+            return Err(tr!(
+                "treść: tylko jedno z „body”, „form”, „data”, „file”, „parts”"
+            ));
         }
         if method == "GET" && !given.is_empty() {
             return Err(tr!("GET bez treści"));
@@ -287,6 +298,12 @@ impl Session {
                     .filter(|d| d.len() <= MAX_BODY)
                     .ok_or_else(|| tr!("zły „data” (base64, do {max} bajtów)", max = MAX_BODY))?;
                 Body::Bytes(d)
+            }
+            Some("parts") => {
+                let parts = u32_arg(args, "parts")
+                    .and_then(|p| self.http_parts.get(&p))
+                    .ok_or_else(|| tr!("„parts”: nie ma takiej treści"))?;
+                Body::Parts(parts.clone())
             }
             _ => {
                 let transfer =
@@ -386,12 +403,14 @@ impl Session {
         }
         tokio::spawn(async move {
             let data = match body {
-                Body::Bytes(b) => Ok(b),
+                Body::Bytes(b) => Ok(Arc::new(b)),
+                Body::Parts(p) => Ok(p),
                 Body::File(transfer, size) => match host_api {
                     Some(h) => {
                         tokio::task::spawn_blocking(move || read_upload(h.as_ref(), transfer, size))
                             .await
                             .unwrap_or_else(|_| Err(tr!("błąd odczytu pliku")))
+                            .map(Arc::new)
                     }
                     None => Err(tr!("pliki niedostępne")),
                 },
@@ -402,6 +421,46 @@ impl Session {
             };
             let _ = tx.send(SocketEvent::HttpRequest(id, r)).await;
         });
+        Ok(())
+    }
+
+    /// `http-part` (od 0.9.29): dokłada porcję `data` do treści `parts`, a `drop: true` ją usuwa.
+    /// Treść ponad limit albo ze złą porcją przepada w całości – żądanie nie wyśle jej części.
+    pub(super) fn http_part(&mut self, args: &Value) -> Result<(), String> {
+        let id = u32_arg(args, "parts").ok_or_else(|| tr!("brak „parts”"))?;
+        if args.get("drop").and_then(Value::as_bool) == Some(true) {
+            self.http_parts.remove(&id);
+            return Ok(());
+        }
+        let done = self.add_part(id, args);
+        if done.is_err() {
+            self.http_parts.remove(&id);
+        }
+        done
+    }
+
+    fn add_part(&mut self, id: u32, args: &Value) -> Result<(), String> {
+        let part = args["data"]
+            .as_str()
+            .and_then(|d| B64.decode(d).ok())
+            .ok_or_else(|| tr!("zły „data” (base64)"))?;
+        if !self.http_parts.contains_key(&id) && self.http_parts.len() >= MAX_PART_SETS {
+            return Err(tr!(
+                "najwięcej {max} treści w porcjach",
+                max = MAX_PART_SETS
+            ));
+        }
+        let total: usize = self.http_parts.values().map(|p| p.len()).sum();
+        if total + part.len() > MAX_PARTS {
+            return Err(tr!(
+                "treść w porcjach: najwięcej {max} MiB",
+                max = MAX_PARTS / 1024 / 1024
+            ));
+        }
+        let parts = self.http_parts.entry(id).or_default();
+        Arc::get_mut(parts)
+            .ok_or_else(|| tr!("ta treść jest właśnie wysyłana"))?
+            .extend_from_slice(&part);
         Ok(())
     }
 

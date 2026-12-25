@@ -2130,11 +2130,9 @@ impl Model {
             Event::Delivered { from, id } => {
                 // Potwierdzenie tylko dla naszej, wysłanej i jeszcze niepotwierdzonej wiadomości.
                 if let Some(i) = self.chat_index(account, &from)
-                    && let Some(l) = self.chats[i]
-                        .lines
-                        .iter_mut()
-                        .rev()
-                        .find(|l| !l.incoming && l.stanza.as_deref() == Some(id.as_str()))
+                    && let Some(l) = self.chats[i].lines.iter_mut().rev().find(|l| {
+                        !l.incoming && (l.stanza.as_deref() == Some(id.as_str()) || l.ids.mid == id)
+                    })
                     && !l.delivered
                 {
                     l.delivered = true;
@@ -3530,6 +3528,51 @@ mod tests {
         assert!(m.chats[0].lines[0].delivered);
         // Drugie potwierdzenie – bez zmian.
         assert!(m.apply(A, delivered("ola@x", &id), 3).is_empty());
+    }
+
+    /// Potwierdzenia w konferencji (od 0.9.29): tylko własna wiadomość pokoju o tym identyfikatorze.
+    #[test]
+    fn delivery_marks_in_a_room() {
+        let mut m = Model::default();
+        let room = "k1@rooms.whatsapp";
+        m.apply(
+            A,
+            Event::RoomJoined {
+                room: room.into(),
+                nick: "ja".into(),
+                created: false,
+            },
+            1,
+        );
+        let message = |nick: &str, id: &str| Event::RoomMessage {
+            room: room.into(),
+            nick: nick.into(),
+            body: "hej".into(),
+            time: None,
+            truncated: false,
+            ids: hejka_xmpp::MessageIds {
+                mid: id.into(),
+                ..Default::default()
+            },
+            extra: Default::default(),
+        };
+        m.apply(A, message("ola", "n-1"), 2);
+        m.apply(A, message("ja", "m-1"), 2);
+        let ack = |id: &str| Event::Delivered {
+            from: room.into(),
+            id: id.into(),
+        };
+        assert!(m.apply(A, ack("n-1"), 3).is_empty());
+        assert!(
+            matches!(&m.apply(A, ack("m-1"), 3)[..], [Ui::Delivered { jid, .. }] if jid == room)
+        );
+        let read = Event::Displayed {
+            from: room.into(),
+            id: "m-1".into(),
+        };
+        assert!(
+            matches!(&m.apply(A, read, 4)[..], [Ui::Displayed { lines, .. }] if lines.len() == 1)
+        );
     }
 
     #[test]
