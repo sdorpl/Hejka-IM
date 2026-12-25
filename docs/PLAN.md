@@ -51,7 +51,7 @@ i opisów tu nie dopisujemy.
 ## Etap 8 – wtyczki i paczki dodatków ◐
 [Punkty](plan/08-wtyczki.md)
 
-### Widoki dodatków 2 – okno ustawień serwera, własne okna, szkielety układu i skórki okien wtyczek ◐ (zlecenie użytkownika 2026-12-21; A–D i E1–E8 ✅ w 0.9.20, zostało E9)
+### Widoki dodatków 2 – okno ustawień serwera, własne okna, szkielety układu i skórki okien wtyczek ◐ (zlecenie użytkownika 2026-12-21; A–D i E1–E8 ✅ w 0.9.20, zostało E9 – dodatek Discord)
 [Punkty](plan/08-widoki-dodatkow-2.md)
 
 ### Sieć w całości w dodatku – usunięcie pozostałości GG z programu ✅ (zlecenie użytkownika 2026-12-21, od 0.9.22 z dodatkiem GG 3.26.0)

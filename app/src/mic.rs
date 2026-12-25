@@ -13,6 +13,8 @@ use tauri::WebviewWindow;
 const RECORDING_WINDOW: &str = "chat";
 /// Okno rozmowy głosowej i wideo (mikrofon, kamera, WebRTC).
 pub const CALL_WINDOW: &str = "call";
+/// Okno rozmowy grupowej – te same prawa co okno rozmowy.
+const GROUP_WINDOW: &str = crate::group_calls::WINDOW;
 
 /// Czy prośba dotyczy samego dźwięku (mikrofonu).
 #[cfg_attr(mobile, allow(dead_code))]
@@ -25,7 +27,7 @@ pub fn audio_only(audio: bool, video: bool) -> bool {
 pub fn allowed(label: &str, audio: bool, video: bool) -> bool {
     match label {
         RECORDING_WINDOW => audio_only(audio, video),
-        CALL_WINDOW => audio || video,
+        CALL_WINDOW | GROUP_WINDOW => audio || video,
         _ => false,
     }
 }
@@ -34,7 +36,8 @@ pub fn allowed(label: &str, audio: bool, video: bool) -> bool {
 #[cfg_attr(mobile, allow(dead_code))]
 pub fn allow_microphone(w: &WebviewWindow) {
     let position = matches!(w.label(), crate::location::WINDOW | "main");
-    if w.label() != RECORDING_WINDOW && w.label() != CALL_WINDOW && !position {
+    let media = matches!(w.label(), RECORDING_WINDOW | CALL_WINDOW | GROUP_WINDOW);
+    if !media && !position {
         return;
     }
     #[cfg(target_os = "linux")]
@@ -85,6 +88,7 @@ mod tests {
     fn camera_only_in_the_call_window() {
         assert!(super::allowed("call", true, true));
         assert!(super::allowed("call", false, true));
+        assert!(super::allowed("group-call", true, true));
         assert!(!super::allowed("chat", true, true));
         assert!(super::allowed("chat", true, false));
         assert!(!super::allowed("main", true, false));

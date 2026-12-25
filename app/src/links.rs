@@ -561,6 +561,7 @@ mod tests {
             states: Vec::new(),
             menu: Vec::new(),
             voice: None,
+            group_calls: 0,
             impexp: Default::default(),
             api: 3,
         };

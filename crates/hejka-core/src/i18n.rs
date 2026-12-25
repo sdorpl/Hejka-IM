@@ -106,6 +106,16 @@ impl Catalog {
         &self.name
     }
 
+    /// Tłumaczenie tekstu z katalogu dodatku; bez wpisu – ten sam tekst.
+    pub fn get<'a>(&'a self, source: &'a str) -> &'a str {
+        self.text(source)
+    }
+
+    /// Katalog dla okien i wtyczek: `{ "language", "texts" }`.
+    pub fn to_value(&self) -> serde_json::Value {
+        serde_json::json!({ "language": self.language, "texts": self.texts })
+    }
+
     fn text<'a>(&'a self, source: &'a str) -> &'a str {
         match self.texts.get(source) {
             Some(Entry::Text(t)) if !t.is_empty() => t,
@@ -198,8 +208,7 @@ fn current() -> Option<Arc<Catalog>> {
 
 /// Bieżący katalog jako JSON dla okien (`{"language", "texts"}`); polski – `None`.
 pub fn current_json() -> Option<String> {
-    let c = current()?;
-    serde_json::to_string(&serde_json::json!({ "language": c.language, "texts": c.texts })).ok()
+    serde_json::to_string(&current()?.to_value()).ok()
 }
 
 /// Kod bieżącego języka.

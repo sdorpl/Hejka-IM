@@ -227,6 +227,7 @@ impl Session {
             Command::LeaveRoom { .. } => {
                 self.rooms.remove(&id);
                 self.typing_rooms.remove(&id);
+                self.group_room_left(&id);
                 self.emit(Event::RoomLeft {
                     room: room.clone(),
                     reason: String::new(),
@@ -555,6 +556,7 @@ impl Session {
             "room-left" => {
                 self.rooms.remove(&id);
                 self.typing_rooms.remove(&id);
+                self.group_room_left(&id);
                 self.room_nicks.remove(&id);
                 self.emit(Event::RoomLeft {
                     room,

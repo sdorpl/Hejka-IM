@@ -53,7 +53,7 @@ pub(crate) fn skin(id: &str) -> Option<Result<(Manifest, BundledFiles), Error>> 
                 "rodzaj albo identyfikator w opisie nie zgadza się ze skórką wbudowaną"
             )));
         }
-        Ok((m, files))
+        Ok((crate::lang::localized(m, &files), files))
     })())
 }
 

@@ -892,8 +892,14 @@ impl Ctx<'_> {
                 None | Some(Value::Null) => Value::Null,
                 Some(d) => self.image(d, "nagłówek")?,
             };
-            view["header"] = json!({ "title": title, "image": img,
+            // `id` tylko dla `decorate` (hook go wymaga) – okno wtyczki ma jeden nagłówek.
+            let mut header = json!({ "id": "header", "title": title, "image": img,
                 "subtitle": line(h, "subtitle", MAX_VIEW_LABEL) });
+            if let Some(d) = h.get("banner").filter(|d| !d.is_null()) {
+                header["banner"] = self.image(d, "nagłówek")?;
+            }
+            self.decorate(h, &mut header, "nagłówek", true)?;
+            view["header"] = header;
         }
         if !["master-detail", "wizard"].contains(&layout) {
             return Ok(());
@@ -2613,6 +2619,44 @@ mod api3_ui {
     fn view(block: Value, ui: Option<&ViewUi>) -> Result<Value, String> {
         View::parse_ui(&json!({ "view": "s", "blocks": [block] }), ui)
             .map(|(_, v)| v.view["blocks"][0].clone())
+    }
+
+    /// Nagłówek okna: część, stan, zmienne i hook z kontraktu (od 0.9.29), baner obok obrazka.
+    #[test]
+    fn api3_ui_header_has_hook_and_banner() {
+        let ui = {
+            let mut u = ui();
+            let c = json!({ "version": 1, "parts": { "card": "" },
+                "hooks": { "top": { "markers": { "title": "", "subtitle": "", "extra": "" }, "slots": { "image": "" } } } });
+            u.contract = plugin_ui::Contract::parse(c.to_string().as_bytes()).unwrap();
+            u
+        };
+        let header = |more: Value, ui: Option<&ViewUi>| {
+            let mut h = json!({ "title": "BTB", "subtitle": "213 online" });
+            h.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            View::parse_ui(&json!({ "view": "s", "header": h, "blocks": [] }), ui)
+                .map(|(_, v)| v.view["header"].clone())
+        };
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        let h = header(
+            json!({ "part": "card", "hook": "top", "markers": { "extra": "x" }, "banner": png }),
+            Some(&ui),
+        )
+        .unwrap();
+        assert_eq!(h["part"], "role.card");
+        assert_eq!(
+            h["values"],
+            json!({ "title": "BTB", "subtitle": "213 online", "extra": "x" })
+        );
+        assert!(h["banner"].is_object() || h["banner"].is_string());
+        assert!(h["image"].is_null());
+        // Bez dodatków – jak dotąd; hook spoza kontraktu, bez kontraktu i zły baner – odmowa.
+        assert!(header(json!({}), None).unwrap().get("hook").is_none());
+        assert!(header(json!({ "hook": "inny" }), Some(&ui)).is_err());
+        assert!(header(json!({ "hook": "top" }), None).is_err());
+        assert!(header(json!({ "banner": "%%" }), None).is_err());
     }
 
     #[test]

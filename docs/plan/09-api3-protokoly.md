@@ -67,7 +67,7 @@ commit w programie, potem w `Hejka-GG`):
    wysyłania plików”). Dla GG: obrazki w treści GG 11 (`<img name>`, prośba i odpowiedź z obrazkiem).
 4. ◐ **Przesyłanie plików** (2026-12-10 program ✅; część GG ◐ 2026-12-12 – **wysyłanie** ✅ w dodatku (funkcja `files`): jak klient GG – `PUT` do `OUTBOX` Dysku GG z treścią z programu (`http-request` z `file`), publiczny odnośnik (`/me/publink`), odnośnik wiadomością; kroki z biblioteki gadu `services::drive`; testy `file_goes_through_gg_drive` i w hoście programu `api3_file_through_gg_drive`, serwer testowy z Dyskiem GG; odebrane załączniki Dysku GG – w rozmowie nazwa, rozmiar i odnośnik (dodatek 3.11.0); ◐ 2026-12-12 obrazki i wiadomości głosowe z Dysku GG pokazane w rozmowie (obrazek / odtwarzacz) – `media` w akcji `message` (program 0.8.7, test sesji `api3_message_media`), dodatek 3.13 podaje `directDownloadLink` (test `voice_and_images_go_to_the_program`); ☐ prawdziwy serwer: host i dostęp `directDownloadLink` niesprawdzone (dodatek zakłada `drive.gg.pl` / `*.mpa.gg.pl`); odebrane przez `file-offer` obrazki i nagrania (do 16 MiB) też w rozmowie – zrzut 84h2; ✅ pobieranie w programie (`file-offer`, 2026-12-19): API – `http-request` z `save` (od 0.9.14) zapisuje treść odpowiedzi 2xx wprost do przyjętego odbioru (bez limitu 1 MiB, wynik `saved`/`complete`; test `api3_http_request_saves_to_file`), dodatek GG 3.22.0 zgłasza pliki i filmy z załączników z rozmiarem i wznawia przerwane pobranie z `Range` (test `drive_files_are_offered_and_saved_by_the_program`); ☐ prawdziwy serwer; ✅ prawdziwy serwer (numer testowy, 2026-12-12, test `real_drive_and_notices`): Dysk GG wymaga `User-Agent` w formacie klienta GG (`GG-Android/4.39.16 (OS;…) (HWD;…)`, z prawdziwym systemem) – program 0.8.6 przepuszcza `User-Agent` w `http-request`, dodatek 3.11.1; ścieżka z `X-Gged-Target-Path` dekodowana (libgadu-rs); odnośnik `www.gg.pl/dysk/…` działa – funkcja `files` w `protocol.features`, `hejka-wasm`
    `session/files.rs`, test sesji `api3_files`, zrzut 84h i odebrany plik w scenariuszu `siec-wtyczki`.
-   Decyzje: XMPP w Hejce nie ma okna zgody na transfer (pliki przez serwer, Jingle ☐), więc pytanie
+   Decyzje: XMPP w komunikatorze Hejka IM nie ma okna zgody na transfer (pliki przez serwer; Jingle doszło później – etap 6), więc pytanie
    „Przyjęcie pliku” (Przyjmij / Odrzuć – wzór `frmTransferAuth`) jest w oknie głównym, a transfer od razu na
    liście „Transfery plików”; porcje odbioru – do pliku tymczasowego w katalogu danych, po `file-done` – do
    folderu odebranych (jak pobranie z odnośnika, wolna nazwa); wysyłka – forma „Plik” okna „Forma doręczenia”,
@@ -209,7 +209,8 @@ commit w programie, potem w `Hejka-GG`):
      i archiwum – te same ścieżki co w rozmowach (`change_line`, `archive_amend` po adresie pokoju); okno pokoju
      ma menu wiersza tylko w konferencji sieci z tymi funkcjami. Decyzje: reakcje innych w konferencji to jeden
      zestaw (wtyczka podaje wszystkie reakcje uczestników – model ma jeden zestaw „ich” na wiersz); odpowiedzi
-     z okna pokoju – ☐ (okno pokoju nie ma cytatu); pokoje Jabbera bez zmian (XEP-0308/0424/0444 w MUC ☐). Test
+     z okna pokoju – ☐ (okno pokoju nie ma cytatu); pokoje Jabbera mają
+     poprawki, wycofanie i reakcje osobno (etap 8b D, ✅ 2026-12-23). Test
      `api3_room_message_changes`.
    - ✅ **Temat konferencji sieci wtyczki** (2026-12-15, punkt P9 dodatku Discord; „od 0.9.6”): akcja `room-subject`
      (`room`, `subject`, `from`) → `Event::RoomSubject`; funkcja `subject` (wymaga `rooms`) – „Zmień temat…”
@@ -277,7 +278,7 @@ commit w programie, potem w `Hejka-GG`):
        w sieciach z `formatting`, gdzie indziej treść bez zmian. Okno pokazuje style; poprawka własnej wiadomości
        wraca do pola ze znacznikami. Obrazki zmieniające treść – wiadomość bez stylów (pozycje by się rozjechały).
        Archiwum trzyma sam tekst (bez zmiany formatu);
-       ✅ poprawiona własna wiadomość zachowuje w nim adresy odnośników z napisem (2026-12-23); XMPP (XEP-0393/0394) – ☐. Testy
+       ✅ poprawiona własna wiadomość zachowuje w nim adresy odnośników z napisem (2026-12-23); XMPP: XEP-0393 ✅, XEP-0394 ✅ odbiór (etap 8b). Testy
        `markup_to_spans_and_back`, `styles_from_plugin_are_checked`, `api3_formatting_and_silent_rooms`.
      - ✅ **`silent` w `room-message`** – bez dźwięku, otwierania okna i licznika wzmianek (wyciszony kanał). Test jak wyżej.
      - ✅ **Miejsce poleceń `participant`** (tylko wtyczki sieci) – menu uczestnika na liście konferencji; zdarzenie
@@ -351,3 +352,12 @@ commit w programie, potem w `Hejka-GG`):
      - Testy: `hejka-wasm` `api3_` (74), `poll` i `channels` w `hejka-core`, `hejka-app` model (39), scenariusz okna
        `siec-wtyczki` (ankieta widoczna, głos z okna dociera do wtyczki).
      - ☐ Prawdziwe konto Discorda i telefon.
+15. ✅ **API 0.9.29** (zgoda użytkownika na trzy zmiany API: 2026-12-25; opis – SDK, „Od programu 0.9.29” i „Tłumaczenia
+    dodatku”). Sprawdzone testami jednostkowymi sesji i scenariuszem `siec-wtyczki` (rozmowa grupowa z dwoma łączami
+    natywnymi i obrazem próbnym).
+    - ✅ **Kłódka rozmowy**: akcja `chat-encryption` (`on`/`off`/`untrusted`/`none`) i zdarzenie `chat-encryption`
+      po kliknięciu. Stan podaje wtyczka, bo tylko ona zna swoje szyfrowanie; trwa do końca sesji.
+    - ✅ **Rozmowy grupowe**: sekcja opisu `group_calls` (`max` 3–4, sieć z `calls` i `rooms`), `host.group_calls`,
+      zdarzenia `group-call-start`/`-join`/`-leave`, akcje `group-call`, `group-call-peer`, `group-call-ended`
+      (`session/calls.rs`, `app/src/group_calls.rs`, okno `group-call`). ☐ Windows/WebRTC i telefon.
+    - ✅ **Tłumaczenia dodatków**: `languages`, `texts` w `start`, `host.language`, w JS `hejka.tr`/`hejka.trn`.

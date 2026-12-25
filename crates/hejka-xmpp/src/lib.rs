@@ -228,6 +228,8 @@ pub enum Command {
     /// tylko z [`Extras::markers`]); sieci wtyczek dostają
     /// zdarzenie `chat-read` / `room-read` (np. GG potwierdza serwerowi przeczytanie).
     MarkRead { jid: String },
+    /// Kliknięta kłódka rozmowy sieci wtyczki ([`Event::ChatEncryption`]); XMPP pomija.
+    EncryptionOpen { jid: String },
     /// Własny słuchany utwór w PEP (XEP-0118); `None` – koniec słuchania (pusty `<tune/>`).
     /// Pola przycina sesja jak przy odbiorze.
     PublishTune(Option<Tune>),
@@ -446,6 +448,15 @@ pub enum Command {
     },
     /// Serwery STUN/TURN serwera konta (XEP-0215) – wynik w [`Event::CallServers`].
     CallServers { call: u32 },
+    /// Rozmowa grupowa w konferencji sieci wtyczki: początek albo wejście do trwającej (`join`).
+    /// XMPP pomija.
+    GroupCallJoin {
+        room: String,
+        video: bool,
+        join: bool,
+    },
+    /// Wyjście z rozmowy grupowej (jej łącza kończy program).
+    GroupCallLeave { room: String },
     /// Powiadomienia push (XEP-0357): włączenie na serwerze konta (od razu albo po połączeniu),
     /// `None` – wyłączenie. Wynik w [`Event::Push`].
     SetPush(Option<PushTarget>),
@@ -807,6 +818,41 @@ pub struct SearchResults {
     pub rows: Vec<Vec<String>>,
 }
 
+/// Trwająca rozmowa grupowa.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupCallState {
+    pub video: bool,
+    /// Uczestnicy bez nas.
+    pub people: Vec<GroupPerson>,
+    /// Kto właśnie zaprasza (dzwoni u nas); `None` – sama zmiana stanu.
+    pub ring: Option<GroupPerson>,
+}
+
+/// Uczestnik rozmowy grupowej: adres kontaktu i pseudonim z konferencji.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupPerson {
+    pub jid: String,
+    pub nick: String,
+}
+
+/// Kłódka rozmowy sieci wtyczki.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EncryptionMark {
+    pub state: EncryptionState,
+    /// Podpowiedź kłódki (np. „Klucz komputera niesprawdzony”); pusta – tekst programu.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EncryptionState {
+    /// Rozmowa szyfrowana.
+    On,
+    /// Rozmowa bez szyfrowania, choć sieć je ma.
+    Off,
+    /// Szyfrowana, ale klucz rozmówcy jest niesprawdzony albo się zmienił.
+    Untrusted,
+}
+
 /// Zdarzenia połączenia.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
@@ -917,6 +963,12 @@ pub enum Event {
     /// Rozmowę z `peer` (kontakt albo pokój) przeczytano w innym programie na tym koncie –
     /// znika jej znacznik nieprzeczytanych; sieci zwrotnie nic nie zgłaszamy.
     ReadElsewhere { peer: String },
+    /// Stan szyfrowania rozmowy z `peer` podany przez wtyczkę sieci (kłódka w oknie rozmowy);
+    /// bez `mark` kłódka znika. Konta Jabbera mają OMEMO i tego nie używają.
+    ChatEncryption {
+        peer: String,
+        mark: Option<EncryptionMark>,
+    },
     /// Poprawiona wiadomość `replaces` (XEP-0308, [`Extras::corrections`]); `incoming` – od
     /// rozmówcy, inaczej z innego połączenia własnego konta. `peer` jak `from` w [`Event::Message`].
     Corrected {
@@ -1343,6 +1395,21 @@ pub enum Event {
     CallServers { call: u32, servers: Vec<IceServer> },
     /// Rozmowa zakończona (powód do pokazania).
     CallEnded { call: u32, reason: String },
+    /// Rozmowa grupowa w konferencji sieci wtyczki: kto w niej jest; bez `state` – nie trwa.
+    GroupCall {
+        room: String,
+        state: Option<GroupCallState>,
+    },
+    /// Nowe łącze z uczestnikiem rozmowy grupowej, w której jesteśmy: dalej jak zwykła rozmowa
+    /// `call`; `offer` – ofertę tworzy nasza strona.
+    GroupCallPeer {
+        room: String,
+        call: u32,
+        who: GroupPerson,
+        offer: bool,
+    },
+    /// Sieć zakończyła nasz udział w rozmowie grupowej.
+    GroupCallEnded { room: String, reason: String },
     /// Błąd, który nie kończy połączenia.
     Error(String),
     /// Połączenie zakończone (na polecenie albo po [`Event::AuthFailed`]).

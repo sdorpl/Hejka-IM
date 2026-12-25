@@ -15,7 +15,7 @@ body.chat-window { display: flex; flex-direction: column; }
   text-overflow: ellipsis;
 }
 /* Rozmówca spoza listy: plakietka z „Dodaj kontakt” / „Dodaj i zaproś” (sieć z funkcją `invite`). */
-#stranger-bar {
+#stranger-bar, #group-call-bar {
   flex: none;
   display: flex;
   align-items: center;
@@ -25,9 +25,9 @@ body.chat-window { display: flex; flex-direction: column; }
   border-bottom: 1px solid var(--hk-card-border);
   color: var(--hk-fg);
 }
-#stranger-bar[hidden] { display: none; }
-#stranger-bar .text { flex: 1; min-width: 0; color: var(--hk-muted); }
-#stranger-bar .add { flex: none; }
+#stranger-bar[hidden], #group-call-bar[hidden] { display: none; }
+#stranger-bar .text, #group-call-bar .text { flex: 1; min-width: 0; color: var(--hk-muted); }
+#stranger-bar .add, #group-call-bar .add { flex: none; }
 #stranger-bar .close { flex: none; border: 0; background: none; color: var(--hk-muted); font-size: 16px; cursor: pointer; padding: 0 4px; }
 #occupants {
   flex: none;
@@ -78,7 +78,9 @@ body.chat-window { display: flex; flex-direction: column; }
 .msg.encrypted .msg-time::before { content: "🔒 "; font-size: 10px; }
 .msg.encrypted.untrusted .msg-time::before { content: "🔓⚠ "; }
 .msg.untrusted .msg-body { text-decoration: underline dotted var(--hk-dim); }
-[data-tool=omemo].on, #conv-actions [data-tool=omemo].on { color: var(--hk-accent, #2a8a3a); font-weight: bold; }
+[data-tool=omemo].on, #conv-actions [data-tool=omemo].on,
+[data-tool=lock].on, #conv-actions [data-tool=lock].on { color: var(--hk-accent, #2a8a3a); font-weight: bold; }
+[data-tool=lock].untrusted, #conv-actions [data-tool=lock].untrusted { color: var(--hk-error); }
 #input.encrypted { box-shadow: inset 0 0 0 1px var(--hk-accent, #2a8a3a); }
 .msg-retracted { color: var(--hk-dim); font-style: italic; }
 .msg-quote {
@@ -142,6 +144,9 @@ body.chat-window { display: flex; flex-direction: column; }
 #compose-cancel:hover { color: var(--hk-error); }
 .msg-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.history { opacity: 0.6; }
+/* Wiadomość w pokoju z naszym pseudonimem. */
+.msg.mentioned { box-shadow: inset 3px 0 0 var(--hk-unread, #d92d20);
+  background-image: linear-gradient(color-mix(in srgb, var(--hk-unread, #d92d20) 12%, transparent) 0 0); }
 .msg-info { color: var(--hk-dim); font-style: italic; margin: 0 0 6px; }
 
 #bottom { flex: none; display: flex; flex-direction: column; height: 120px; border-top: 3px solid var(--hk-card-border); }
@@ -483,6 +488,8 @@ body.shake { animation: hk-shake 0.6s ease-in-out; }
   color: var(--hk-fg); }
 #conv-actions button:hover { border-color: var(--hk-card-border); background: var(--hk-card); }
 #conv-actions .conv-more { font-size: 16px; line-height: 1; padding: 2px 6px; }
+#conv-head.tight #conv-actions button[data-icon] { font-size: 0 !important; padding: 2px 5px; }
+#conv-head.tight #conv-actions button[data-icon]::before { margin-right: 0; }
 .conv-nav { flex: none; border: 0; background: none; color: var(--hk-fg); font-size: 22px; line-height: 1; padding: 0 4px; }
 /* Wąskie okno: same ikony. */
 @media (max-width: 560px) {

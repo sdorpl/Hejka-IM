@@ -76,12 +76,20 @@ object MessageNotifier {
   private fun clean(s: String?, max: Int): String =
     (s ?: "").filter { it == '\n' || !it.isISOControl() }.trim().take(max)
 
+  /** Identyfikator, nazwa i opis kanału powiadomień ([Texts.set]). */
+  fun channelTexts(context: Context): Triple<String, String, String?> = Triple(
+    CHANNEL_ID,
+    Texts.of(context, "Wiadomości"),
+    Texts.of(context, "Nowe wiadomości w rozmowach i pokojach – z treścią, odpowiedzią i „Oznacz jako przeczytane”"),
+  )
+
   private fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val nm = context.getSystemService(NotificationManager::class.java)
     if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-    val ch = NotificationChannel(CHANNEL_ID, "Wiadomości", NotificationManager.IMPORTANCE_HIGH)
-    ch.description = "Nowe wiadomości w rozmowach i pokojach – z treścią, odpowiedzią i „Oznacz jako przeczytane”"
+    val (_, name, description) = channelTexts(context)
+    val ch = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_HIGH)
+    ch.description = description
     ch.enableVibration(true)
     nm.createNotificationChannel(ch)
   }
@@ -273,9 +281,9 @@ object MessageNotifier {
     val content = PendingIntent.getActivity(
       context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val input = RemoteInput.Builder(KEY_REPLY).setLabel("Odpowiedz").build()
+    val input = RemoteInput.Builder(KEY_REPLY).setLabel(Texts.of(context, "Odpowiedz")).build()
     val reply = NotificationCompat.Action.Builder(
-      IconCompat.createWithResource(context, R.drawable.ic_stat_hejka), "Odpowiedz",
+      IconCompat.createWithResource(context, R.drawable.ic_stat_hejka), Texts.of(context, "Odpowiedz"),
       pending(context, ACTION_REPLY, id, mutable = true)
     )
       .addRemoteInput(input)
@@ -284,7 +292,7 @@ object MessageNotifier {
       .setShowsUserInterface(false)
       .build()
     val read = NotificationCompat.Action.Builder(
-      IconCompat.createWithResource(context, R.drawable.ic_stat_hejka), "Oznacz jako przeczytane",
+      IconCompat.createWithResource(context, R.drawable.ic_stat_hejka), Texts.of(context, "Oznacz jako przeczytane"),
       pending(context, ACTION_READ, id, mutable = false)
     )
       .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
@@ -311,7 +319,9 @@ object MessageNotifier {
       // Zablokowany ekran przy wyłączonej opcji: bez nadawcy, treści i pola odpowiedzi.
       b.setStyle(null)
         .setContentTitle("Hejka IM")
-        .setContentText(if (conv.lines.size > 1) "Nowe wiadomości" else "Nowa wiadomość")
+        .setContentText(
+          if (conv.lines.size > 1) Texts.of(context, "Nowe wiadomości") else Texts.of(context, "Nowa wiadomość")
+        )
         .clearActions()
     }
     if (conv.showContent) {
@@ -323,7 +333,7 @@ object MessageNotifier {
         NotificationCompat.Builder(context, channelId)
           .setSmallIcon(R.drawable.ic_stat_hejka)
           .setContentTitle("Hejka IM")
-          .setContentText("Nowa wiadomość")
+          .setContentText(Texts.of(context, "Nowa wiadomość"))
           .setCategory(NotificationCompat.CATEGORY_MESSAGE)
           .build()
       )
@@ -335,7 +345,7 @@ object MessageNotifier {
       val summary = NotificationCompat.Builder(context, channelId)
         .setSmallIcon(R.drawable.ic_stat_hejka)
         .setContentTitle("Hejka IM")
-        .setContentText("Nowe wiadomości")
+        .setContentText(Texts.of(context, "Nowe wiadomości"))
         .setStyle(NotificationCompat.InboxStyle().also { s ->
           if (!hide) conversations.values.forEach { c -> if (c.showContent || !locked) s.addLine(c.title) }
         })
@@ -380,13 +390,15 @@ class MessageActionReceiver : BroadcastReceiver() {
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(MessageNotifier.KEY_REPLY)
           ?.toString()?.trim().orEmpty()
         if (text.isEmpty()) {
-          MessageNotifier.notice(context, id, "Pusta odpowiedź – nic nie wysłano")
+          MessageNotifier.notice(context, id, Texts.of(context, "Pusta odpowiedź – nic nie wysłano"))
           return
         }
         if (MessageNotifier.send("reply", id, text)) {
           MessageNotifier.replied(context, id, text)
         } else {
-          MessageNotifier.notice(context, id, "Nie wysłano – Hejka IM nie działa. Otwórz program i odpowiedz w rozmowie.")
+          MessageNotifier.notice(
+            context, id, Texts.of(context, "Nie wysłano – Hejka IM nie działa. Otwórz program i odpowiedz w rozmowie.")
+          )
         }
       }
       MessageNotifier.ACTION_READ -> {

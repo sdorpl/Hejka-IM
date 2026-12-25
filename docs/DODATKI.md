@@ -47,6 +47,15 @@ Plik `.prepend` w katalogu wtyczki JS wskazuje skrypt wstawiany w paczce przed j
 
 Do tego część zależna od rodzaju (niżej). Plik w UTF-8, do 256 KiB.
 
+Od programu 0.9.29 (starszy program te pola pomija):
+
+- **`languages`** (dodatek każdego rodzaju) – tłumaczenia w paczce: kod języka → plik `.json`, np.
+  `{ "en": "lang/en.json" }`. Do 32 języków, plik do 512 KiB; polski nie ma pliku.
+- **`group_calls`** (wtyczka sieci API 3 z funkcjami `calls` i `rooms`) – `{ "max": 3 }` albo `{ "max": 4 }`: rozmowy
+  grupowe w konferencjach i najwięcej osób.
+
+Opis obu – SDK, `docs/WTYCZKI.md`.
+
 ## Skórka (`"kind": "skin"`)
 
 ```json
@@ -494,10 +503,10 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   `#conv-title` (wiersz nazwy i sieci), `#conv-name` (nazwa rozmówcy albo pokoju), `#conv-net` (sieć rozmowy (XMPP,
   nazwa sieci z dodatku)), `#conv-sub` (stan i opis rozmówcy albo liczba uczestników i pseudonim w pokoju),
   `#conv-actions` (przyciski akcji nagłówka (data-tool: call, call-video, find, history, invite, room, vcard,
-  occupants, more)), `.conv-more` („⋯” – pozostałe polecenia rozmowy), `#context` (szuflada rozmów i pokoi na
-  telefonie (z przyciemnionym tłem; klasa with-rail – z szyną kont)), `#context-rail` (szyna w szufladzie: konta, a w
-  nowym interfejsie telefonu – „Wszystkie rozmowy” i przestrzenie), `#context-tree` (treść szuflady: pokoje i rozmowy
-  konta, wspólna lista rozmów albo drzewo kanałów), `.rail-item` (konto na szynie (klasa active – wybrane)),
+  occupants, omemo, lock, more)), `.conv-more` („⋯” – pozostałe polecenia rozmowy), `#context` (szuflada rozmów i
+  pokoi na telefonie (z przyciemnionym tłem; klasa with-rail – z szyną kont)), `#context-rail` (szyna w szufladzie:
+  konta, a w nowym interfejsie telefonu – „Wszystkie rozmowy” i przestrzenie), `#context-tree` (treść szuflady: pokoje
+  i rozmowy konta, wspólna lista rozmów albo drzewo kanałów), `.rail-item` (konto na szynie (klasa active – wybrane)),
   `.rail-badge` (liczba rozmów z nieprzeczytanymi przy koncie), `.rail-all` („Wszystkie rozmowy” na szynie szuflady (z
   .rail-item; nowy interfejs telefonu)), `.rail-line` (kreska szyny pod „Wszystkie rozmowy”), `.ctx-title` (nagłówek
   szuflady (konto)), `.ctx-head` (nagłówek sekcji szuflady (Pokoje, Rozmowy) – pigułka jak nagłówek grupy),
@@ -524,15 +533,16 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   pliku), `.transfer-state` (stan transferu), `.transfer-info` (rozmówca, rozmiar i prędkość), `#transfer-bar` (pasek
   przycisków pod listą).
 - Okno `plugin-view`: `.plugin-view` (treść widoku; szkielet w atrybucie data-layout (sections, settings, form,
-  master-detail, wizard)), `.view-header` (nagłówek okna (obrazek, tytuł, podtytuł)), `.view-section-nav` (nawigacja
-  działów z boku), `.view-nav-group` (nagłówek grupy działów i uprawnień), `.view-section-title` (tytuł działu albo
-  podstrony), `.view-crumbs` (okruszki podstrony), `.view-subtabs` (zakładki podstrony), `.view-count` (licznik działu
-  albo elementu), `.view-list` (lista), `.view-item` (element listy), `.view-item-header` (nagłówek kategorii na
-  liście), `.view-item-selected` (wyróżniony element listy), `.view-switch` (przełącznik), `.view-perm` (wiersz
-  uprawnienia), `.view-tri` (trzy stany uprawnienia), `.view-card` (karta z tytułem), `.view-collapse` (zwijana
-  grupa), `.view-notice` (ostrzeżenie), `.view-card-option` (wybór jako karta), `.view-savebar` (pasek niezapisanych
-  zmian), `.view-changed` (pole zmienione, niezapisane), `.view-master` (lista układu master-detail), `.view-detail`
-  (szczegóły układu master-detail), `.view-steps` (kroki kreatora).
+  master-detail, wizard)), `.view-header` (nagłówek okna (obrazek, tytuł, podtytuł; od 0.9.29 klasa with-banner i
+  view-hooked, część i stan z kontraktu wtyczki)), `.view-banner` (baner nagłówka okna wtyczki (od 0.9.29)),
+  `.view-section-nav` (nawigacja działów z boku), `.view-nav-group` (nagłówek grupy działów i uprawnień),
+  `.view-section-title` (tytuł działu albo podstrony), `.view-crumbs` (okruszki podstrony), `.view-subtabs` (zakładki
+  podstrony), `.view-count` (licznik działu albo elementu), `.view-list` (lista), `.view-item` (element listy),
+  `.view-item-header` (nagłówek kategorii na liście), `.view-item-selected` (wyróżniony element listy), `.view-switch`
+  (przełącznik), `.view-perm` (wiersz uprawnienia), `.view-tri` (trzy stany uprawnienia), `.view-card` (karta z
+  tytułem), `.view-collapse` (zwijana grupa), `.view-notice` (ostrzeżenie), `.view-card-option` (wybór jako karta),
+  `.view-savebar` (pasek niezapisanych zmian), `.view-changed` (pole zmienione, niezapisane), `.view-master` (lista
+  układu master-detail), `.view-detail` (szczegóły układu master-detail), `.view-steps` (kroki kreatora).
 
 **Stany:** `.selected` (pozycja zaznaczona (kontakt, wiersz)), `.active` (zakładka albo widok wybrany), `.open` (menu
 rozwinięte), `.picked` (pozycja wybrana w liście), `.checked` (pozycja menu zaznaczona), `.unread` (zakładka, kontakt
@@ -542,20 +552,21 @@ albo nagłówek grupy z nieprzeczytanymi), `.some` („Zasoby” na karcie konta
 sieci z wtyczki (od 0.9.21; także notice-join, notice-leave, notice-error)), `.kind-sms` (SMS przekazany przez sieć z
 wtyczki (od 0.9.21; kind-system – wiadomość od samej sieci)), `.msg-kind` (znaczek „SMS” albo „Sieć” przed treścią
 takiej wiadomości), `.history` (wiadomość z historii), `.delivered` (wiadomość wysłana, której doręczenie potwierdził
-rozmówca (XEP-0184)), `.displayed` (wiadomość wysłana, którą rozmówca przeczytał (XEP-0333; gdy włączone)), `.edited`
-(wiadomość poprawiona przez nadawcę (XEP-0308; gdy włączone)), `.retracted` (wiadomość wycofana przez nadawcę
-(XEP-0424; zamiast treści span.msg-retracted)), `.msg-quote` (cytat wiadomości, na którą odpowiada wiadomość
-(XEP-0461) – na początku miejsca text; kliknięcie przewija do niej), `.failed` (wiadomość własna, której sieć wtyczki
-nie wysłała), `.msg-failed` (powód niewysłanej wiadomości – pod treścią), `.msg-poll` (karta ankiety sieci wtyczki w
-miejscu treści (.poll-question, przyciski .poll-answer – własny głos z klasą mine, .poll-votes, .poll-info)),
-`.quoted` (wiadomość, do której przeszło kliknięcie cytatu (przez 2 s)), `.msg-reactions` (reakcje pod treścią
-(XEP-0444; przyciski, własne – klasa mine; „☺+” – klasa react-add, w każdej wiadomości, na którą można zareagować; bez
-reakcji pojemnik ma klasę add-only) – na końcu miejsca text), `.next` (kolejna wiadomość tej samej osoby (do 5
-minut)), `.mobile` (ekran dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away, extended_away, busy,
-unavailable, connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”), `[data-hk-appearance]` (wygląd
-systemowy (na <html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona (Archiwum)),
-`[data-hk-plugin]` (okno widoku wtyczki: identyfikator dodatku (skórka celuje w nie sekcją „plugins”, od 0.9.20)),
-`[data-hk-view]` (widok wtyczki (razem z data-hk-plugin)), `[data-hk-part]` (część z kontraktu okien wtyczki
+rozmówca (XEP-0184)), `.displayed` (wiadomość wysłana, którą rozmówca przeczytał (XEP-0333; gdy włączone)),
+`.mentioned` (odebrana wiadomość w pokoju z naszym pseudonimem (od 0.9.29; wzmianka – ta sama reguła co licznik na
+karcie)), `.edited` (wiadomość poprawiona przez nadawcę (XEP-0308; gdy włączone)), `.retracted` (wiadomość wycofana
+przez nadawcę (XEP-0424; zamiast treści span.msg-retracted)), `.msg-quote` (cytat wiadomości, na którą odpowiada
+wiadomość (XEP-0461) – na początku miejsca text; kliknięcie przewija do niej), `.failed` (wiadomość własna, której
+sieć wtyczki nie wysłała), `.msg-failed` (powód niewysłanej wiadomości – pod treścią), `.msg-poll` (karta ankiety
+sieci wtyczki w miejscu treści (.poll-question, przyciski .poll-answer – własny głos z klasą mine, .poll-votes,
+.poll-info)), `.quoted` (wiadomość, do której przeszło kliknięcie cytatu (przez 2 s)), `.msg-reactions` (reakcje pod
+treścią (XEP-0444; przyciski, własne – klasa mine; „☺+” – klasa react-add, w każdej wiadomości, na którą można
+zareagować; bez reakcji pojemnik ma klasę add-only) – na końcu miejsca text), `.next` (kolejna wiadomość tej samej
+osoby (do 5 minut)), `.mobile` (ekran dotykowy (na <html>)), `[data-status]` (stan: available, chatty, away,
+extended_away, busy, unavailable, connecting), `[data-hk-window]` (okno (na <html>), nazwy z „windows”),
+`[data-hk-appearance]` (wygląd systemowy (na <html>) – arkusz skórki wtedy nie działa), `.found` (wiadomość znaleziona
+(Archiwum)), `[data-hk-plugin]` (okno widoku wtyczki: identyfikator dodatku (skórka celuje w nie sekcją „plugins”, od
+0.9.20)), `[data-hk-view]` (widok wtyczki (razem z data-hk-plugin)), `[data-hk-part]` (część z kontraktu okien wtyczki
 (wtyczka.nazwa)), `[data-hk-state]` (stany z kontraktu okien wtyczki (rozdzielone odstępem)), `[data-hk-busy]`
 (czekanie na wtyczkę (tylko tu animacje bez końca)), `[data-hk-skeleton]` (okno ma szkielet ze skórki (na <html>)),
 `[data-hk-frame]` (okno ma własną ramkę skórki (na <html>)), `[data-hk-active]` (okno aktywne: true, false (na <html>,

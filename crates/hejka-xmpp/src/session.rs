@@ -428,6 +428,11 @@ pub(crate) async fn run(
                 Some(Command::SendChatState { to, state }) => s.send_chat_state(&to, state).await,
                 Some(Command::SendAttention { to }) => s.send_attention(&to).await,
                 Some(Command::MarkRead { jid }) => s.mds_publish(&jid).await,
+                Some(
+                    Command::EncryptionOpen { .. }
+                    | Command::GroupCallJoin { .. }
+                    | Command::GroupCallLeave { .. },
+                ) => {}
                 Some(Command::PublishTune(tune)) if s.online => s.publish_tune(tune).await,
                 Some(Command::PublishTune(_)) => {}
                 Some(Command::AddContact { jid, name, groups }) => {

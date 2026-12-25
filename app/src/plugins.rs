@@ -258,6 +258,8 @@ pub struct ProtocolStart {
     pub http_max: Option<u32>,
     /// Własne nagłówki żądań (`plugin.headers`, API 3, od 0.9.4; małymi literami).
     pub headers: Vec<String>,
+    /// Tłumaczenia wtyczki w języku programu (`languages`, od 0.9.29).
+    pub texts: Option<Value>,
 }
 
 /// Wtyczki w programie.
@@ -1066,6 +1068,7 @@ impl Plugins {
             http,
             http_plain,
             headers,
+            texts: self.lib.plugin_texts(id),
         })
     }
 
@@ -3549,6 +3552,9 @@ pub fn plugin_host_start(app: AppHandle) -> HostStart {
             "platform": std::env::consts::OS,
             "api": API,
         } });
+        if let Some(texts) = plugins.lib.plugin_texts(id) {
+            context["texts"] = texts;
+        }
         if granted.contains(&Permission::StatusRead) {
             context["own"] = json!({ "status": own.0, "description": own.1 });
         }

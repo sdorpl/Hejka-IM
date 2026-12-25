@@ -50,12 +50,11 @@ class ConnectionService : Service() {
       }
     }
 
-    /** Bez treści z rdzenia – zanim pierwszy stan kont dotrze. */
-    private const val DEFAULT_TEXT = "Łączenie…"
     /** Najdłuższa treść powiadomienia (dłuższą skraca). */
     private const val MAX_TEXT = 120
 
-    @Volatile private var status = DEFAULT_TEXT
+    /** Pusty – zanim pierwszy stan kont dotrze z rdzenia („Łączenie…”). */
+    @Volatile private var status = ""
 
     /**
      * Treść stałego powiadomienia według stanu kont (rdzeń, `platform::background_text`); gdy usługa
@@ -81,11 +80,19 @@ class ConnectionService : Service() {
       context.stopService(Intent(context, ConnectionService::class.java))
     }
 
+    /** Identyfikator, nazwa i opis kanału powiadomień ([Texts.set]). */
+    fun channelTexts(context: Context): Triple<String, String, String?> = Triple(
+      CHANNEL_ID,
+      Texts.of(context, "Połączenie w tle"),
+      Texts.of(context, "Stałe powiadomienie, dzięki któremu Hejka IM pozostaje połączona po wyjściu z aplikacji"),
+    )
+
     private fun buildNotification(context: Context): Notification {
       val nm = context.getSystemService(NotificationManager::class.java)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
-        val channel = NotificationChannel(CHANNEL_ID, "Połączenie w tle", NotificationManager.IMPORTANCE_MIN)
-        channel.description = "Stałe powiadomienie, dzięki któremu Hejka IM pozostaje połączona po wyjściu z aplikacji"
+        val (_, name, description) = channelTexts(context)
+        val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_MIN)
+        channel.description = description
         channel.setShowBadge(false)
         nm.createNotificationChannel(channel)
       }
@@ -97,7 +104,7 @@ class ConnectionService : Service() {
       return NotificationCompat.Builder(context, CHANNEL_ID)
         .setSmallIcon(R.drawable.ic_stat_hejka)
         .setContentTitle("Hejka IM")
-        .setContentText(status)
+        .setContentText(status.ifEmpty { Texts.of(context, "Łączenie…") })
         .setContentIntent(pending)
         .setOngoing(true)
         .setShowWhen(false)

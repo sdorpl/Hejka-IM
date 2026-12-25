@@ -34,6 +34,12 @@ to nowy klucz: stare tłumaczenie wypada przy `update` i trzeba je wpisać od no
 - Sortowanie i porównywanie nazw: `localeCompare(b, I18n.language)`.
 - Wzór okna w całości na `tr()`: `app/ui/blocked.js`.
 
+## Teksty Androida (Kotlin)
+
+Napis w Kotlinie to `Texts.of(context, "…")` z polskim tekstem w cudzysłowie; ten sam tekst trzeba dopisać jako
+`tr_mark!` do listy w `app/src/android_texts.rs` (test `kotlin_texts_match_the_list` porównuje obie strony).
+Tłumaczenie wpisuje się w katalogu programu jak każde inne.
+
 ## Katalog języka
 
 `app/lang/<kod>.json`, wbudowany w program:
@@ -76,6 +82,14 @@ od następnego uruchomienia. Ustawienie z nieznanym językiem wraca do polskiego
   Tekst bez znaczników sztucznego języka nie przechodzi przez tłumaczenia; dłuższe napisy pokazują, gdzie brakuje
   miejsca. Bez `HEJKA_DATA_DIR` zmienna jest pomijana.
 
+Przebieg scenariuszy zrzutów w innym języku: `HEJKA_SHOTS_LANG=en tools/screenshots.sh` (katalog
+`app/lang/en.json`; okna są szukane po przetłumaczonych tytułach).
+
+## Dodatki
+
+Dodatek ma własne katalogi `lang/<kod>.json` w paczce, wskazane w `addon.json` polem `languages` (od programu 0.9.29);
+format jak katalogu programu. Opis API i narzędzie `tools/lang.py` – SDK, `docs/WTYCZKI.md`, „Tłumaczenia dodatku”.
+
 ## Witryna
 
 Źródłem jest polska strona `site/index.html`. Wersje w innych językach składa `site/_jezyki/build.py` (wołany przez
@@ -95,5 +109,4 @@ Co w angielskiej wersji zostaje po polsku – `docs/plan/wielojezycznosc.md`.
 - Odmowy niepoprawnych akcji wtyczki, które trafiają tylko do dziennika, zostają po polsku celowo. Dlatego
   `tools/i18n.py report` nie dochodzi do zera: liczy też teksty dziennika, testów, porównywane w kodzie i –
   w plikach JS – część tekstów już objętych.
-- Teksty w kodzie Kotlin Androida (powiadomienia, kanały i przyciski powiadomień, błędy plików).
-- Dodatki: wtyczka dostaje kod języka w `start.app.language`, ale API nie ma własnych katalogów tłumaczeń.
+- Dodatki bez własnego katalogu albo z katalogiem tylko opisu (stan – `docs/plan/wielojezycznosc.md`).

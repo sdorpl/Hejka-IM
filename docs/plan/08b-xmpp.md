@@ -224,6 +224,10 @@ osobnym commitem. Gałąź `xep-uzupelnienie`.
   - Rozmowy i pokoje Jabbera: `*pogrubienie*`, `_kursywa_`, `~przekreślenie~`, kod w wierszu, blok kodu i cytat jako
     zakresy stylów (`hejka-core::format::from_styling`, limit `MAX_SPANS`); reguły XEP-a, inne niż `from_markup`. Także
     poprawki, strona historii pokoju i własne wiadomości. `<unstyled/>` wyłącza formatowanie wiadomości.
+  - ✅ (od 0.9.29) Odbiór znaczników XEP-0394 (`urn:xmpp:markup:0`, `session/extras.rs`): pogrubienie, pochylenie,
+    przekreślenie, kod, blok kodu i cytat; mają pierwszeństwo przed znakami XEP-0393. Gdy program zmienił treść
+    (oczyszczenie, odcięty cytat odpowiedzi), zakresów nie ma, bo pozycje by się rozjechały. Listy zostają tekstem.
+    Wysyłania XEP-0394 nie ma.
   - Znaki formatujące zostają w treści, w oknie przygaszone (`Span::mark`, klasa `fmt-mark`); archiwum i kopiowanie mają
     oryginał. Wiersze wczytane z archiwum programu są bez stylów, jak w sieciach wtyczek.
   - Opcja „Formatowanie w rozmowach Jabbera” we „Współczesnych wiadomościach” (`chat.styling`), domyślnie włączona.

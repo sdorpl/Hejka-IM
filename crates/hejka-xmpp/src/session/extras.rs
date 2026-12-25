@@ -17,7 +17,7 @@ use super::Session;
 use super::mam::valid_stable_id;
 use crate::{Event, Extras, MessageExtra, Outgoing};
 use hejka_core::contact;
-use hejka_core::format::Span;
+use hejka_core::format::{Block, Span};
 
 pub(crate) const NS_MARKERS: &str = "urn:xmpp:chat-markers:0";
 pub(crate) const NS_CORRECT: &str = "urn:xmpp:message-correct:0";
@@ -26,6 +26,8 @@ pub(crate) const NS_REACTIONS: &str = "urn:xmpp:reactions:0";
 pub(crate) const NS_RETRACT: &str = "urn:xmpp:message-retract:1";
 pub(super) const NS_MODERATE: &str = "urn:xmpp:message-moderate:1";
 const NS_STYLING: &str = "urn:xmpp:styling:0";
+/// Znaczniki obok treści (XEP-0394) – tylko odbiór.
+const NS_MARKUP: &str = "urn:xmpp:markup:0";
 const NS_FALLBACK: &str = "urn:xmpp:fallback:0";
 const NS_HINTS: &str = "urn:xmpp:hints";
 
@@ -211,9 +213,59 @@ fn reply_fallback(m: &Message) -> Option<(usize, usize)> {
     (start <= end).then_some((start, end))
 }
 
-/// Zakresy stylów oczyszczonej treści `body` (XEP-0393); nadawca może je wyłączyć (`<unstyled/>`).
+/// Zakresy z `<markup/>` (XEP-0394). Pozycje dotyczą surowej treści, więc gdy program ją zmienił (oczyszczenie,
+/// odcięty cytat odpowiedzi), zakresów nie ma. Listy zostają zwykłym tekstem – znaki wyliczenia są w treści.
+fn markup_of(m: &Message, body: &str) -> Option<Vec<Span>> {
+    let markup = child(m, "markup", NS_MARKUP)?;
+    if m.bodies.values().all(|raw| raw != body) {
+        return Some(Vec::new());
+    }
+    let len = u32::try_from(body.chars().count()).unwrap_or(u32::MAX);
+    let mut out = Vec::new();
+    for e in markup.children().take(hejka_core::format::MAX_SPANS) {
+        let pos = |name| e.attr(name).and_then(|v| v.parse::<u32>().ok());
+        let (Some(start), Some(end)) = (pos("start"), pos("end")) else {
+            continue;
+        };
+        if start >= end || end > len {
+            continue;
+        }
+        let has = |name| e.get_child(name, NS_MARKUP).is_some();
+        let mut span = Span {
+            start,
+            end,
+            ..Span::default()
+        };
+        match e.name() {
+            "span" => {
+                span.bold = has("strong");
+                span.italic = has("emphasis");
+                span.strike = has("deleted");
+                span.code = has("code");
+                if !(span.bold || span.italic || span.strike || span.code) {
+                    continue;
+                }
+            }
+            "bcode" => span.block = Some(Block::Code),
+            "bquote" => span.block = Some(Block::Quote),
+            _ => continue,
+        }
+        out.push(span);
+    }
+    out.sort_by_key(|s| (s.start, s.end));
+    Some(out)
+}
+
+/// Zakresy stylów oczyszczonej treści `body`: znaczniki nadawcy (XEP-0394), a bez nich – znaki w treści (XEP-0393),
+/// które nadawca może wyłączyć (`<unstyled/>`).
 fn styles_of(m: &Message, ex: &Extras, body: &str) -> Vec<Span> {
-    if !ex.styling || child(m, "unstyled", NS_STYLING).is_some() {
+    if !ex.styling {
+        return Vec::new();
+    }
+    if let Some(spans) = markup_of(m, body) {
+        return spans;
+    }
+    if child(m, "unstyled", NS_STYLING).is_some() {
         return Vec::new();
     }
     hejka_core::format::from_styling(body)
@@ -538,6 +590,44 @@ mod tests {
         retraction: true,
         styling: true,
     };
+
+    #[test]
+    fn markup_beats_styling_and_is_checked() {
+        let styles = |body: &str, markup: &str| {
+            let m = msg(&format!(
+                "<body>{body}</body><markup xmlns='{NS_MARKUP}'>{markup}</markup>"
+            ));
+            extra_of(&m, &ALL).0.styles
+        };
+        let s = styles(
+            "żółw i *kod*",
+            "<span start='0' end='4'><strong/><emphasis/></span><span start='7' end='12'><code/></span>",
+        );
+        assert_eq!(s.len(), 2, "znaki `*` nie są już formatowaniem");
+        assert!(s[0].bold && s[0].italic && (s[0].start, s[0].end) == (0, 4));
+        assert!(s[1].code && (s[1].start, s[1].end) == (7, 12));
+        let s = styles("cytat", "<bquote start='0' end='5'/>");
+        assert_eq!(s[0].block, Some(Block::Quote));
+        // Poza treścią, odwrócone, bez pozycji, nieznany styl – pominięte.
+        for bad in [
+            "<span start='0' end='9'><code/></span>",
+            "<span start='3' end='1'><code/></span>",
+            "<span end='1'><code/></span>",
+            "<span start='-1' end='1'><code/></span>",
+            "<span start='0' end='1'><blink/></span>",
+        ] {
+            assert!(styles("cytat", bad).is_empty(), "{bad}");
+        }
+        let many = "<span start='0' end='1'><code/></span>".repeat(400);
+        assert_eq!(styles("cytat", &many).len(), hejka_core::format::MAX_SPANS);
+        // Odcięty cytat odpowiedzi przesunąłby pozycje – bez zakresów.
+        let m = msg(&format!(
+            "<body>&gt; a\nbc</body><reply xmlns='{NS_REPLY}' id='m1'/>\
+             <fallback xmlns='{NS_FALLBACK}' for='{NS_REPLY}'><body start='0' end='4'/></fallback>\
+             <markup xmlns='{NS_MARKUP}'><span start='4' end='5'><code/></span></markup>"
+        ));
+        assert!(extra_of(&m, &ALL).0.styles.is_empty());
+    }
 
     #[test]
     fn styling_follows_option_and_unstyled() {

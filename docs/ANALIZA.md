@@ -114,6 +114,8 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   zostaje dla emotek, pliku, nagrania, uwagi, gumki i poleceń wtyczek. W wąskim oknie (< 560 px) – same ikony.
 - **Treść:** kreska dnia („Dzisiaj”, „Wczoraj”, data) przed pierwszą wiadomością dnia. Temat pokoju w jednym
   wierszu – kliknięcie rozwija cały; pokój bez tematu – bez paska tematu.
+- **Wzmianka** (od 0.9.29): odebrana wiadomość w pokoju z naszym pseudonimem ma pasek z boku i tło (klasa
+  `mentioned`) – ta sama reguła co licznik wzmianek.
 - **Akcja `/me`** (XEP-0245; wzór obsługiwał `/me` osobnym znacznikiem szablonu): „* nadawca reszta” kursywą
   (szablon `message-info`, klasy `msg action in|out`) – także przy wyłączonym nowym widoku.
 - **Pokój (C2):** uczestnicy w grupach według roli – „Właściciele i moderatorzy”, „Uczestnicy”, „Goście” –
@@ -686,8 +688,9 @@ program w HTML/CSS, skórka ją tylko stylizuje (`skin.frame: true`, części `#
   **Zaokrąglenia na KDE i Windows 10 (2026-12-23):** KWin 6.7 (X11 i Wayland, skórka „Srebrna 7”) – rogi i cień
   przezroczyste. KWin nie dodaje oknu bez ramki własnego cienia ani zaokrąglenia, więc skórka z ramką
   nieprzezroczystą ma na KDE proste rogi. Okno przyklejone do krawędzi ekranu wygląda jak zmaksymalizowane
-  (`data-hk-maximized`, dodatkowo `data-hk-tiled`; zmiana rozmiaru działa) – stan z Waylanda, w X11 KWin go nie podaje
-  i margines cienia zostaje. Kompozytor włączony albo wyłączony w czasie pracy od razu zmienia ramkę
+  (`data-hk-maximized`, dodatkowo `data-hk-tiled`; zmiana rozmiaru działa) – stan z Waylanda; w X11 KWin go nie podaje,
+  więc od 0.9.29 program rozpoznaje przyklejenie z położenia okna (połowa albo ćwiartka obszaru roboczego ekranu,
+  `platform::snapped`; na żywo w KDE X11 niesprawdzone). Kompozytor włączony albo wyłączony w czasie pracy od razu zmienia ramkę
   (`platform::watch_window`). Windows 10 (z kodu, nie sprawdzone na maszynie): system nie zaokrągla okien, więc skórka
   nieprzezroczysta ma proste rogi, a zaokrąglone daje tylko `skin.frame_transparent`; Acrylic nie wchodzi z tym
   w konflikt, bo działa tylko w wyglądzie systemowym z ramką systemu.
@@ -950,7 +953,7 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
 - **Wykonanie.** Każda wtyczka to osobny Worker okna listy (okno istnieje przez cały czas, na Androidzie też),
   tworzony z adresu `blob:` – skrypt hosta (obiekt `hejka`) i skrypt wtyczki w jednym blobie. CSP okien dostało
   `worker-src blob:` (bez niego dla Workerów obowiązuje `script-src 'self'`, które wyklucza blob:). Worker z blob: **dziedziczy CSP okna**, więc
-  w wtyczce obowiązuje `default-src 'self' ipc: …; script-src 'self'` – bez `eval`, bez sieci i bez skryptów
+  w wtyczce obowiązuje `default-src 'self'; script-src 'self'` – bez `eval`, bez sieci i bez skryptów
   z zewnątrz. Skrypt hosta dodatkowo usuwa przed kodem wtyczki `fetch`, `XMLHttpRequest`, `WebSocket`,
   `EventSource`, `importScripts`, `Worker`, `BroadcastChannel`, `indexedDB`, `caches`, `navigator` i inne
   (także z prototypów) – to druga warstwa, pierwszą jest CSP.
@@ -975,10 +978,11 @@ użytkownika 2026-12-07 – wtyczki JS w Web Workerze teraz, WASM później. SDK
   nie dostał żadnego zapytania. Jak na komputerze **dostępny pozostaje adres IPC** (`http://ipc.localhost`):
   bez klucza – 500 „missing Tauri-Invoke-Key header”, z nagłówkami Tauri zapytanie nie przechodzi sprawdzenia
   wstępnego CORS. Ściślej niż na komputerze: `fetch` na własne pliki programu też odrzucony.
-- **Możliwe wzmocnienie (nie zrobione).** Bez `ipc:` i `http://ipc.localhost` w CSP Tauri przechodzi na most
-  `postMessage`, niedostępny w Workerze – wtedy IPC byłoby zamknięte już na poziomie CSP. Most `postMessage` nie
-  przenosi jednak surowych bajtów (paczki dodatków i pliki importu kontaktów przychodzą jako bajty w treści
-  wywołania), więc wymagałoby to zmiany tych komend.
+- **CSP bez adresu IPC (od 0.9.29).** Sprawdzenia wyżej opisują stan sprzed tej zmiany. CSP okien nie dopuszcza już
+  `ipc:` ani `http://ipc.localhost`, więc Tauri używa mostu `postMessage`, niedostępnego w Workerze – IPC jest
+  zamknięte już na poziomie CSP. Most nie przenosi surowych bajtów, więc okno wysyła pliki (paczki dodatków, import
+  kontaktów i inne) jako base64 na każdym systemie (`Hejka.fileBody`). Koszt: pełna lista 3674 kontaktów
+  (908 kB) wczytuje się w 118 ms zamiast 78 ms (Linux, wersja debug); małe polecenia bez zmian.
 - **Granica danych.** Wiadomości od wtyczki są obce: okno sprawdza wersję API (`api` 1 albo 2), rozmiar (do 64 KiB)
   i częstotliwość (ponad 50 na sekundę – zatrzymanie i wyłączenie, „zalew wiadomości”); akcje przekazuje do rdzenia
   (`plugin_action`), który sprawdza wersję, rozmiar (16 KiB), częstotliwość (20 naraz, 5 na sekundę), nazwę,
@@ -2083,6 +2087,13 @@ lokalnej z API 3 (`protocol.lan`, SDK `docs/WTYCZKI.md`).
   zaproszenia się nie gubią. Osobę określa klucz – po zmianie adresu (DHCP) zostaje w pokoju. Wiadomość idzie do
   każdego osobno; nieobecny jej nie dostanie (nadawca widzi, do kogo nie dotarła). Każdy uczestnik może zapraszać.
   Pokoje wracają po ponownym połączeniu.
+- **Kłódka (1.5.0, program 0.9.29):** dodatek podaje stan każdej rozmowy (tylko zmiany): szyfrowana, także
+  z niezweryfikowanym komputerem (sam brak porównania numeru to nie alarm – mówi o tym podpowiedź), inny klucz niż
+  zweryfikowany, bez szyfrowania. Kliknięcie przy kontakcie otwiera „Zweryfikuj komputer…”. Program trzyma kłódki do
+  rozłączenia konta.
+- **Rozmowy grupowe (1.5.0, program 0.9.29):** w konferencji do 4 osób; dodatek przekazuje w niej, zawsze
+  zaszyfrowane, kto jest w rozmowie, i sygnalizację łączy, a media prowadzi program. Sprawdzone testami dodatku;
+  w prawdziwej sieci lokalnej – nie.
 - **Granice danych:** pakiet UDP do 65 507 B, pola z kontrolą granic, nazwy bez znaków sterujących; program
   przyjmuje pakiety i połączenia tylko z adresów prywatnych, łącza lokalnego i pętli zwrotnej, wysyła tylko na
   nie i na `255.255.255.255`, tylko na porty z `protocol.lan`.
@@ -2318,6 +2329,9 @@ nowych ustawień i braku klucza w pliku – zapisane wcześniej wartości (takż
   w rozmowach i pokojach, oprócz oznaczonych przez nadawcę jako niesformatowane. Znak działa tylko na granicy wyrazu
   i w jednym wierszu, więc `nazwa_pliku` i `2*3*4` zostają zwykłym tekstem. Wiadomości wczytane z archiwum programu są
   bez stylów, tak jak w sieciach dodatków.
+- **Znaczniki obok treści (XEP-0394, tylko odbiór; od 0.9.29):** gdy nadawca je przysłał, zastępują znaki XEP-0393.
+  Zakresy poza treścią i nieznane style są pomijane; po zmianie treści przez program (oczyszczenie, odcięty cytat
+  odpowiedzi) zakresów nie ma.
 - **Szybkie akcje (2026-12-22, przebudowa 2026-12-23 – decyzja użytkownika):** pasek przy treści wiadomości pod
   kursorem – pięć najczęstszych reakcji, „☺+” (okno wyboru), „Popraw” (ostatnia własna) i „Wycofaj” (własne; z pytaniem,
   Shift+klik – bez). Te same reguły i opcje co menu wiadomości. Miejsce liczone z samej treści (tekst, obrazki), nie
@@ -2919,6 +2933,15 @@ Zestawienie formularzy i tekstów (`TFRMTRANSFERS.dfm`, `TFRMDELIVERYTYPE.dfm`, 
   ekranie systemowe Wstecz schodzi do blokady (rozmowa trwa), a nie do list programu.
   Nieodebrana po 70 s (dłużej niż minuta dzwoniącego) – odrzucenie i komunikat „Nieodebrana rozmowa od …”.
 
+- **Rozmowa grupowa** (od 0.9.29, ponad wzór; konferencje sieci wtyczek z `group_calls`, najwyżej 4 osoby): przyciski
+  „Zadzwoń” i „Wideo” w konferencji zaczynają rozmowę, a gdy już trwa, nad rozmową jest pasek z uczestnikami
+  i „Dołącz”. Zaproszenie dzwoni tym samym okienkiem co rozmowa z kontaktem; w czasie innej rozmowy nie dzwoni,
+  zostaje pasek. Okno `group-call` ma siatkę kafelków (uczestnicy i własny), mikrofon, „Rozłącz się”, kamerę
+  i głośność, a po zakończeniu ekran z powodem i „Zamknij”. Jedna rozmowa programu naraz – grupowa i z kontaktem
+  wykluczają się. Każdy łączy się z każdym (bez serwera mediów), stąd limit osób: łącze i procesor rosną z ich
+  liczbą. Linux: kamera otwarta raz (`SharedCamera`), osobny obieg na uczestnika; tłumienie echa obejmuje tylko
+  dźwięk własnego łącza.
+
 ### Kamera i mikrofon w ustawieniach (wzór: strona „Rozmowa Audio/Video” okna ustawień, 2026-12-15)
 
 Wzór (DFM `TFRMSETTINGS`, strona `tsVoiceCall`): „Korzystaj z urządzenia” (`cbxDevices` – tylko kamera),
@@ -3093,6 +3116,13 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
 - Rdzeń ustawia język przy starcie i wstawia katalog każdemu oknu przed skryptami strony; ramki telefonu biorą go
   z okna głównego. Teksty z plików HTML tłumaczą się same. Polski jest domyślny, angielski wybiera się na stronie „Język”
   w ustawieniach (2026-12-24). Zasady i dodawanie języka: `docs/TLUMACZENIA.md`.
+- **Android (od 0.9.29):** Kotlin nie czyta katalogu. Rdzeń przy starcie podaje mu przetłumaczone teksty
+  (`app/src/android_texts.rs`), a `Texts.kt` zapisuje je w `SharedPreferences`, bo usługi i odbiorniki działają też bez
+  rdzenia; bez zapisu – tekst polski. Kanały powiadomień są tworzone ponownie z tym samym identyfikatorem. Na
+  telefonie niesprawdzone.
+- **Dodatki (od 0.9.29):** tłumaczenia są w paczce dodatku (`languages`), więc nowy dodatek nie wymaga zmian
+  w katalogu programu. Opis tłumaczy program (i sprawdza przy instalacji, czy po przetłumaczeniu mieści się
+  w limitach), a katalog bieżącego języka dostaje wtyczka przy starcie.
 
 ### Nowy interfejs telefonu (etap 13, eksperyment – ponad wzór)
 

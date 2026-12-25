@@ -2479,7 +2479,8 @@ function showRinging(c) {
     else window.dispatchEvent(new CustomEvent("hejka-ring"));
   }).catch(stopRinging), 3000) };
 }
-listen("call-incoming", ({ id, name, jid, video }) => showRinging({ id, name, jid, video }));
+// Pełne dane (np. nazwa pokoju zaproszenia do rozmowy grupowej) – z rdzenia.
+listen("call-incoming", () => invoke("call_current").then((c) => { if (HejkaRinging.isRinging(c)) showRinging(c); }).catch(() => {}));
 listen("call-changed", () => {
   if (!ringing) return;
   invoke("call_current").then((c) => { if (!HejkaRinging.isRinging(c) || c.id !== ringing.id) stopRinging(); })

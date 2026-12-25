@@ -36,12 +36,20 @@ object CallNotifier {
   private fun clean(s: String?, max: Int): String =
     (s ?: "").filter { !it.isISOControl() }.trim().take(max)
 
+  /** Identyfikator, nazwa i opis kanału powiadomień ([Texts.set]). */
+  fun channelTexts(context: Context): Triple<String, String, String?> = Triple(
+    CHANNEL_ID,
+    Texts.of(context, "Rozmowy głosowe i wideo"),
+    Texts.of(context, "Przychodzące rozmowy – z „Odbierz” i „Odrzuć”"),
+  )
+
   private fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val nm = context.getSystemService(NotificationManager::class.java)
     if (nm.getNotificationChannel(CHANNEL_ID) != null) return
-    val ch = NotificationChannel(CHANNEL_ID, "Rozmowy głosowe i wideo", NotificationManager.IMPORTANCE_HIGH)
-    ch.description = "Przychodzące rozmowy – z „Odbierz” i „Odrzuć”"
+    val (_, name, description) = channelTexts(context)
+    val ch = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_HIGH)
+    ch.description = description
     ch.enableVibration(true)
     ch.vibrationPattern = longArrayOf(0, 800, 600, 800, 600)
     ch.setSound(
@@ -70,8 +78,8 @@ object CallNotifier {
     val app = context.applicationContext
     if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) return false
     ensureChannel(app)
-    val who = clean(name, MAX_NAME).ifEmpty { "Nieznany rozmówca" }
-    val kind = if (video) "Przychodząca rozmowa wideo" else "Przychodząca rozmowa głosowa"
+    val who = clean(name, MAX_NAME).ifEmpty { Texts.of(app, "Nieznany rozmówca") }
+    val kind = if (video) Texts.of(app, "Przychodząca rozmowa wideo") else Texts.of(app, "Przychodząca rozmowa głosowa")
     val icon = IconCompat.createWithResource(app, R.drawable.ic_stat_hejka)
     val decline = PendingIntent.getBroadcast(
       app, ID, Intent(app, MessageActionReceiver::class.java).setAction(ACTION_DECLINE),
@@ -90,8 +98,10 @@ object CallNotifier {
       .setContentIntent(open)
       .setFullScreenIntent(open, true)
       .setTimeoutAfter(90_000)
-      .addAction(NotificationCompat.Action.Builder(icon, "Odrzuć", decline).build())
-      .addAction(NotificationCompat.Action.Builder(icon, "Odbierz", activity(app, ID + 1, answer = true)).build())
+      .addAction(NotificationCompat.Action.Builder(icon, Texts.of(app, "Odrzuć"), decline).build())
+      .addAction(
+        NotificationCompat.Action.Builder(icon, Texts.of(app, "Odbierz"), activity(app, ID + 1, answer = true)).build()
+      )
     MessageNotifier.avatarBitmap(app, avatarPath)?.let { b.setLargeIcon(it) }
     return try {
       val n = b.build()

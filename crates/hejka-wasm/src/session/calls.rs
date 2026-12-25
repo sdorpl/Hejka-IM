@@ -12,6 +12,12 @@
 //! `call-proceed`, `call-sdp` `{call, sdp, offer}`, `call-candidate`, `call-servers`
 //! `{call, servers}`, `call-ended` `{call, reason}`.
 //!
+//! Rozmowa grupowa (od 0.9.29, sekcja opisu `group_calls`, konferencja z funkcją `rooms`): program →
+//! wtyczka `group-call-start` `{room, video}`, `group-call-join` `{room, video}` i `group-call-leave`
+//! `{room}`; wtyczka → program `group-call` `{room, active, video, participants, ring}` (stan rozmowy
+//! w konferencji), `group-call-peer` `{room, call, id, offer}` (łącze z uczestnikiem – dalej jak zwykła
+//! rozmowa `call-*`) i `group-call-ended` `{room, reason}`. Jedna rozmowa grupowa sesji naraz.
+//!
 //! Granica danych: akcje tylko dla rozmów tej sesji (do [`MAX_CALLS`] naraz), opis sesji do
 //! [`MAX_SDP`] bajtów zaczynający się od `v=0`, bez znaków sterujących poza końcem wiersza,
 //! kandydat do [`MAX_CANDIDATE`] (`candidate:…`), `mid` – krótki token, serwery – do
@@ -22,7 +28,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use hejka_core::contact;
-use hejka_xmpp::{Command, Event, IceServer};
+use hejka_xmpp::{Command, Event, GroupCallState, GroupPerson, IceServer};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -45,6 +51,8 @@ pub const SERVERS_WAIT: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub(super) struct CallSlot {
     servers_until: Option<Instant>,
+    /// Łącze rozmowy grupowej.
+    group: bool,
 }
 
 pub(super) type Calls = HashMap<u32, CallSlot>;
@@ -183,6 +191,196 @@ impl Session {
             }
             _ => None,
         }
+    }
+
+    /// Najwięcej osób w rozmowie grupowej tej sieci (0 – bez takich rozmów).
+    fn group_max(&self) -> usize {
+        if self.calls_on() && self.rooms_on() {
+            usize::from(self.cfg.group_calls)
+        } else {
+            0
+        }
+    }
+
+    /// Polecenia okna rozmowy grupowej → zdarzenia dla wtyczki.
+    pub(super) fn group_command(&mut self, cmd: Command) -> Option<Value> {
+        match cmd {
+            Command::GroupCallJoin { room, video, join } => {
+                let id = self.room_local(&room).map(str::to_owned);
+                let known = id.filter(|r| self.rooms.contains(r.as_str()) && self.group_max() > 0);
+                let Some(id) = known else {
+                    self.emit(Event::GroupCallEnded {
+                        room,
+                        reason: tr!("W tym pokoju nie ma rozmów grupowych."),
+                    });
+                    return None;
+                };
+                if self.group.is_some() {
+                    self.emit(Event::GroupCallEnded {
+                        room,
+                        reason: tr!("Trwa już inna rozmowa."),
+                    });
+                    return None;
+                }
+                self.group = Some(id.clone());
+                let name = if join {
+                    "group-call-join"
+                } else {
+                    "group-call-start"
+                };
+                Some(self.event(name, json!({ "room": id, "video": video })))
+            }
+            Command::GroupCallLeave { room } => {
+                let id = self.room_local(&room)?.to_owned();
+                if self.group.as_ref() != Some(&id) {
+                    return None;
+                }
+                self.group_over();
+                Some(self.event("group-call-leave", json!({ "room": id })))
+            }
+            _ => None,
+        }
+    }
+
+    /// Koniec naszego udziału: łącza przestają istnieć razem z rozmową.
+    fn group_over(&mut self) {
+        self.group = None;
+        self.calls.retain(|_, c| !c.group);
+    }
+
+    /// Koniec sesji: nasz udział i wiadomości o trwających rozmowach.
+    pub(super) fn groups_closed(&mut self) {
+        if let Some(room) = self.group.clone() {
+            self.group_over();
+            self.emit(Event::GroupCallEnded {
+                room: self.room_jid(&room),
+                reason: tr!("Połączenie z siecią zostało zakończone."),
+            });
+        }
+        for room in std::mem::take(&mut self.group_live) {
+            self.emit(Event::GroupCall {
+                room: self.room_jid(&room),
+                state: None,
+            });
+        }
+    }
+
+    /// Wyjście z konferencji kończy jej rozmowę grupową.
+    pub(super) fn group_room_left(&mut self, room: &str) {
+        if self.group_live.remove(room) {
+            self.emit(Event::GroupCall {
+                room: self.room_jid(room),
+                state: None,
+            });
+        }
+        if self.group.as_deref() == Some(room) {
+            self.group_over();
+            self.emit(Event::GroupCallEnded {
+                room: self.room_jid(room),
+                reason: tr!("Konferencja została zamknięta."),
+            });
+        }
+    }
+
+    /// Akcje `group-call*` wtyczki.
+    pub(super) fn group_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
+        let max = self.group_max();
+        if max == 0 {
+            return Err("sieć bez rozmów grupowych (sekcja „group_calls” opisu)".into());
+        }
+        let room = str_id(args, "room")?.to_owned();
+        if !self.rooms.contains(&room) {
+            return Err(format!("sesja nie jest w konferencji „{room}”"));
+        }
+        let jid = self.room_jid(&room);
+        let flag = |k: &str| args.get(k).and_then(Value::as_bool) == Some(true);
+        // Osoby podaje wtyczka identyfikatorem, jak w `room-participant`.
+        let person = |s: &Self, v: &Value| {
+            let id = v.as_str().filter(|i| super::valid_id(i))?;
+            Some(GroupPerson {
+                jid: s.jid(id),
+                nick: s.nick_of(&room, id),
+            })
+        };
+        match name {
+            "group-call" => {
+                let state = if flag("active") {
+                    let people = args
+                        .get("participants")
+                        .and_then(Value::as_array)
+                        .filter(|l| l.len() <= max)
+                        .ok_or_else(|| format!("„participants”: lista do {max}"))?
+                        .iter()
+                        .map(|v| person(self, v))
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or("zły identyfikator w „participants”")?;
+                    let ring = match args.get("ring") {
+                        None | Some(Value::Null) => None,
+                        Some(v) => Some(person(self, v).ok_or("zły „ring”")?),
+                    };
+                    Some(GroupCallState {
+                        video: flag("video"),
+                        people,
+                        ring,
+                    })
+                } else {
+                    None
+                };
+                if state.is_some() {
+                    self.group_live.insert(room.clone());
+                } else {
+                    self.group_live.remove(&room);
+                }
+                self.emit(Event::GroupCall { room: jid, state });
+            }
+            "group-call-peer" => {
+                if self.group.as_ref() != Some(&room) {
+                    return Err(format!("nie jesteśmy w rozmowie grupowej w „{room}”"));
+                }
+                let call = u32_arg(args, "call").ok_or("brak „call”")?;
+                if call >= OUT_BASE {
+                    return Err(format!("numery rozmów od {OUT_BASE} nadaje program"));
+                }
+                if self.calls.contains_key(&call) {
+                    return Err(format!("rozmowa {call} już trwa"));
+                }
+                if self.calls.values().filter(|c| c.group).count() + 1 >= max {
+                    return Err(format!("najwięcej {max} osób w rozmowie grupowej"));
+                }
+                let who = args
+                    .get("id")
+                    .and_then(|v| person(self, v))
+                    .ok_or("zły „id”")?;
+                self.calls.insert(
+                    call,
+                    CallSlot {
+                        group: true,
+                        ..Default::default()
+                    },
+                );
+                self.emit(Event::GroupCallPeer {
+                    room: jid,
+                    call,
+                    who,
+                    offer: flag("offer"),
+                });
+            }
+            "group-call-ended" => {
+                if self.group.as_ref() != Some(&room) {
+                    return Ok(());
+                }
+                self.group_over();
+                let reason = args
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .map(|r| contact::clean_text(r, MAX_REASON))
+                    .filter(|r| !r.is_empty())
+                    .unwrap_or_else(|| tr!("Rozmowa grupowa została zakończona."));
+                self.emit(Event::GroupCallEnded { room: jid, reason });
+            }
+            other => return Err(format!("nieznana akcja „{other}”")),
+        }
+        Ok(())
     }
 
     /// Najbliższa chwila, w której minie czekanie na serwery od wtyczki.

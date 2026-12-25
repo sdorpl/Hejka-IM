@@ -53,11 +53,13 @@
       <button type="button" data-tool="vcard" data-icon="vcard" title="Wizytówka rozmówcy" hidden>Wizytówka</button>
       <button type="button" data-tool="occupants" data-icon="account" title="Uczestnicy pokoju" hidden>Uczestnicy</button>
       <button type="button" data-tool="omemo" data-icon="notice-secure" title="Szyfrowanie OMEMO" aria-pressed="false" hidden>OMEMO</button>
+      <button type="button" data-tool="lock" data-icon="notice-secure" title="Szyfrowanie rozmowy" hidden>Szyfrowanie</button>
       <button type="button" data-tool="more" class="conv-more" title="Więcej poleceń" aria-label="Więcej poleceń">⋯</button>
     </div>
   </header>
   <div id="room-head" hidden title="Temat pokoju"></div>
   <div id="stranger-bar" hidden role="note"></div>
+  <div id="group-call-bar" hidden role="note"></div>
   <div id="middle">
     <main id="messages" aria-live="polite"></main>
     <aside id="occupants" hidden aria-label="Uczestnicy pokoju">
@@ -95,6 +97,7 @@
       <span id="voice-time" class="dim" hidden></span>
       <button type="button" data-tool="attention" data-icon="attention" title="Poproś kontakt o uwagę">Uwaga</button>
       <button type="button" data-tool="omemo" data-icon="notice-secure" title="Szyfrowanie OMEMO" aria-pressed="false" hidden>OMEMO</button>
+      <button type="button" data-tool="lock" data-icon="notice-secure" title="Szyfrowanie rozmowy" hidden>Szyfrowanie</button>
       <button type="button" data-tool="call" data-icon="call" title="Rozmowa głosowa z kontaktem" hidden>Zadzwoń</button>
       <button type="button" data-tool="call-video" data-icon="call-video" title="Rozmowa wideo z kontaktem" hidden>Wideo</button>
       <button type="button" data-tool="history" data-icon="history" title="Archiwum rozmów z kontaktem">Archiwum</button>

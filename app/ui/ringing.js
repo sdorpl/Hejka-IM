@@ -32,7 +32,10 @@
       answer(accept);
     };
     const name = c.name || c.jid;
-    const kind = c.video ? tr("Przychodząca rozmowa wideo") : tr("Przychodząca rozmowa głosowa");
+    const kind = c.group ? (c.video ? tr("Przychodząca grupowa rozmowa wideo") : tr("Przychodząca grupowa rozmowa głosowa"))
+      : c.video ? tr("Przychodząca rozmowa wideo") : tr("Przychodząca rozmowa głosowa");
+    // Rozmowa grupowa: pod nazwą zapraszającego – nazwa konferencji zamiast adresu.
+    const under = c.group || c.jid;
     // Ekran – szablon Lit (lit.js), rysowany raz do fragmentu; wywołujący wstawia gotowy węzeł.
     const { html, render, nothing } = Lit;
     const box = document.createDocumentFragment();
@@ -41,7 +44,7 @@
       <div class="ring-avatar" aria-hidden="true"><span class="ring-wave"></span><span class="ring-wave ring-wave-late"></span><span
         class="ring-initial">${initial(name)}</span>${avatarNode(c.jid, "ring-photo")}</div>
       <h1 class="ring-name" title=${name}>${name}</h1>
-      ${name !== c.jid ? html`<p class="ring-jid" title=${c.jid}>${c.jid}</p>` : nothing}
+      ${name !== under ? html`<p class="ring-jid" title=${under}>${under}</p>` : nothing}
       <p class="ring-status">${tr("dzwoni…")}</p>
       <div class="ring-buttons">
         <button type="button" class="ring-button ring-decline" aria-label=${tr("Odrzuć rozmowę")} @click=${() => pick(false)}

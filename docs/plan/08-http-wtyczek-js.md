@@ -37,7 +37,8 @@ czy jest `hejka.http.request`, i ukrywa funkcje, których program nie ma. `http-
   musi to napisać. Na starszym programie te przyciski są ukryte.
   Kod i testy bez sieci ✅, zapytania sprawdzone osobnym skryptem na prawdziwym Gofile ✅, test okna `wtyczki-pliki` ✅ (konto
   gościa przez `http-request`, plik z tokenem); ☐ okna listy, folderu i konta w programie
-  i na telefonie, ☐ wydanie.
+  i na telefonie. Gofile 1.3.0 jest na `main` repozytorium dodatku (wypchnięte 2026-12-25); ☐ paczki
+  nie wydano.
 
 ## Decyzje użytkownika (2026-12-25)
 

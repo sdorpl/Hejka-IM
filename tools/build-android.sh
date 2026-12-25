@@ -115,7 +115,7 @@ cp -rf "$root/app/icons/android/." "$gen/app/src/main/res/"
 # Aktywność (paski systemu, Wstecz, bateria), usługa połączenia w tle i plugin, przez który włącza ją
 # rdzeń w Ruście (packaging/android/*.kt).
 src_dir="$gen/app/src/main/java/pl/hejka/im"
-for f in MainActivity ConnectionService ConnectionPlugin HejkaPushService MessageNotifier CallNotifier; do
+for f in MainActivity ConnectionService ConnectionPlugin HejkaPushService MessageNotifier CallNotifier Texts; do
     cp -f "$root/packaging/android/$f.kt" "$src_dir/$f.kt"
 done
 # Starszy app/gen/android (sprzed akcji powiadomień o wiadomościach) – wpisy programu przed </application>

@@ -190,7 +190,8 @@ function lineNode(c, line, prev, link, group) {
     cls: `msg ${dir}${line.kind ? ` kind-${line.kind}` : ""}${line.history ? " history" : ""}${next ? " next" : ""}${line.delivered ? " delivered" : ""}`
       + `${line.displayed ? " displayed" : ""}${line.edited ? " edited" : ""}${line.retracted ? " retracted" : ""}`
       + `${line.encrypted ? " encrypted" : ""}${line.untrusted ? " untrusted" : ""}${typeof line.failed === "string" ? " failed" : ""}`
-      + `${!line.retracted && !line.reply && HejkaStickers.only(line.body) ? " sticker-only" : ""}`,
+      + `${!line.retracted && !line.reply && HejkaStickers.only(line.body) ? " sticker-only" : ""}`
+      + `${room && line.incoming && !line.retracted && mentions(line.body, c.room.nick) ? " mentioned" : ""}`,
   });
   return el;
 }
@@ -1616,6 +1617,32 @@ const strangerHidden = new Set();
 
 /** Rozmówca spoza listy: plakietka z „Dodaj kontakt”; sieć z funkcją `invite` (GG) – „Dodaj i zaproś”
  * (sieć dodaje go do listy i wysyła zaproszenie), inne – okno „Dodaj kontakt” z wpisanym adresem. */
+/** Konferencja, w której można rozmawiać w grupie. */
+const groupCalls = (c) => !!c && !!c.room && !!c.room.joined && !!c.net && (Hejka.roomProtocolOf(c.jid) || {}).group_calls > 0;
+
+const startGroupCall = (c, video) => invoke("group_call_start", { account: c.account, jid: c.jid, video }).catch(notice);
+
+/** Pasek „Trwa rozmowa grupowa” z „Dołącz” nad rozmową konferencji. */
+function renderGroupCall(c) {
+  const bar = $("#group-call-bar");
+  if (!c) { bar.hidden = true; return; }
+  const k = key(c);
+  invoke("group_call_state", { account: c.account, jid: c.jid }).then((g) => {
+    const now = current();
+    if (!now || key(now) !== k) return;
+    bar.hidden = !g;
+    if (!g) return;
+    const who = g.people.join(", ");
+    draw(Lit.keyed(k, html`<span class="text">${g.video ? tr("Trwa grupowa rozmowa wideo") : tr("Trwa grupowa rozmowa głosowa")}${
+      who ? `: ${who}` : ""}</span>${g.joined ? html`<span>${tr("Jesteś w rozmowie")}</span>` : html`<button type="button" class="button add"
+      @click=${() => startGroupCall(c, g.video)}>${tr("Dołącz")}</button>`}`), bar);
+  }).catch(() => { bar.hidden = true; });
+}
+listen("group-call-changed", ({ account, jid }) => {
+  const c = current();
+  if (c && c.account === account && c.jid === jid) renderGroupCall(groupCalls(c) ? c : null);
+});
+
 function renderStranger() {
   const c = current();
   const bar = $("#stranger-bar");
@@ -1666,7 +1693,15 @@ function renderRoom() {
   // (WebRTC ma okno rozmowy, nie to okno).
   const net = c && Hejka.protocolOf(c.jid);
   const calls = !!c && !room && !c.net && (!net || Hejka.hasFeature(net, "calls"));
-  for (const t of ["call", "call-video"]) setTool(t, !calls);
+  // Konferencja sieci z rozmowami grupowymi (`group_calls`) – te same przyciski zaczynają rozmowę grupową.
+  const group = groupCalls(c);
+  for (const t of ["call", "call-video"]) setTool(t, !calls && !group);
+  for (const b of document.querySelectorAll("[data-tool=call], [data-tool=call-video]")) {
+    const video = b.dataset.tool === "call-video";
+    b.title = group ? (video ? tr("Grupowa rozmowa wideo w tym pokoju") : tr("Grupowa rozmowa głosowa w tym pokoju"))
+      : video ? tr("Rozmowa wideo z kontaktem") : tr("Rozmowa głosowa z kontaktem");
+  }
+  renderGroupCall(group ? c : null);
   renderOmemo(c);
   pluginToolsFor(c);
   // Konferencja tylko do odczytu (sieć wtyczki, od 0.9.8): pole pisania wyłączone z powodem w podpowiedzi.
@@ -2178,6 +2213,37 @@ const omemoOn = new Map();
 const omemoFor = (c) => !!c && !c.net && !c.jid.includes("/")
   && (c.room ? c.room.omemo || !!omemoOn.get(key(c)) : !Hejka.protocolOf(c.jid));
 
+/** Kłódka rozmowy sieci wtyczki (akcja `chat-encryption`): stan i podpowiedź podaje wtyczka, kliknięcie do niej wraca. */
+function paintNetLock(mark) {
+  const text = mark && (mark.text || (mark.state === "on" ? tr("Rozmowa jest szyfrowana")
+    : mark.state === "off" ? tr("Rozmowa nie jest szyfrowana") : tr("Rozmowa jest szyfrowana, ale klucz nie jest sprawdzony")));
+  setTool("lock", !mark);
+  document.querySelectorAll("[data-tool=lock]").forEach((b) => {
+    b.classList.toggle("on", !!mark && mark.state === "on");
+    b.classList.toggle("untrusted", !!mark && mark.state === "untrusted");
+    if (mark) b.title = text;
+    if (mark) b.setAttribute("aria-label", text);
+  });
+  $("#input").classList.toggle("encrypted", !!mark && mark.state !== "off");
+}
+
+/** Rozmowa sieci wtyczki: konferencja (`net`) albo kontakt z jej domeny. */
+const pluginChat = (c) => !!c && !!(c.net || Hejka.protocolOf(c.jid));
+
+function renderNetLock(c) {
+  if (!pluginChat(c)) return setTool("lock", true);
+  const k = key(c);
+  invoke("chat_encryption", { account: c.account, jid: c.jid }).then((mark) => {
+    const now = current();
+    if (now && key(now) === k) paintNetLock(mark);
+  }).catch(() => {});
+}
+
+listen("chat-encryption", ({ account, jid }) => {
+  const c = current();
+  if (c && c.account === account && c.jid === jid) renderNetLock(c);
+});
+
 function paintOmemo(on) {
   document.querySelectorAll("[data-tool=omemo]").forEach((b) => {
     b.classList.toggle("on", on);
@@ -2190,6 +2256,11 @@ function paintOmemo(on) {
 function renderOmemo(c) {
   const ok = omemoFor(c);
   setTool("omemo", !ok);
+  if (pluginChat(c)) {
+    paintOmemo(false);
+    return renderNetLock(c);
+  }
+  setTool("lock", true);
   // Pokój: zapisany wybór trzeba znać także bez możliwości szyfrowania – wtedy kłódka służy do wyłączenia.
   if (!ok && !(c && c.room && !c.net)) return paintOmemo(false);
   const k = key(c);
@@ -2931,6 +3002,7 @@ document.addEventListener("click", (ev) => {
   if (b.dataset.tool === "voice-send") sendVoiceDraft();
   if (b.dataset.tool === "voice-discard") closeVoiceDraft();
   if (b.dataset.tool === "omemo" && c) toggleOmemo(c);
+  if (b.dataset.tool === "lock" && c) invoke("chat_encryption_open", { account: c.account, jid: c.jid }).catch(notice);
   if (b.dataset.tool === "attention" && c) {
     invoke("chat_attention", { account: c.account, jid: c.jid })
       .then((line) => appendLine(c, line))
@@ -2938,7 +3010,9 @@ document.addEventListener("click", (ev) => {
   }
   if ((b.dataset.tool === "call" || b.dataset.tool === "call-video") && c) {
     ev.stopPropagation();
-    startCall(c, b.dataset.tool === "call-video", b.getBoundingClientRect());
+    const video = b.dataset.tool === "call-video";
+    if (groupCalls(c)) startGroupCall(c, video);
+    else startCall(c, video, b.getBoundingClientRect());
   }
   if (b.dataset.tool === "history" && c) {
     invoke("open_archive", { account: c.account, jid: c.jid }).catch(notice);
@@ -3454,6 +3528,14 @@ window.hejkaViewShown = () => started.then(() => { view.active = null; return lo
     if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add("tight");
   };
   new ResizeObserver(fit).observe(bar);
+  // Nagłówek rozmowy tak samo: gdy na nazwę zostaje za mało miejsca, przyciski są bez napisów.
+  const head = $("#conv-head");
+  const fitHead = () => {
+    head.classList.remove("tight");
+    if (head.scrollWidth > head.clientWidth + 1 || $("#conv-info").clientWidth < 160) head.classList.add("tight");
+  };
+  new ResizeObserver(fitHead).observe(head);
+  new MutationObserver(fitHead).observe($("#conv-actions"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
   new MutationObserver(fit).observe(bar, { subtree: true, attributes: true, attributeFilter: ["hidden"], childList: true });
 })();
 

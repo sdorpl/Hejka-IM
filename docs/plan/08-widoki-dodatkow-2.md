@@ -1,4 +1,4 @@
-# Widoki dodatków 2 – okno ustawień serwera, własne okna, szkielety układu i skórki okien wtyczek ◐ (zlecenie użytkownika 2026-12-21; A–D i E1–E8 ✅ w 0.9.20, zostało E9)
+# Widoki dodatków 2 – okno ustawień serwera, własne okna, szkielety układu i skórki okien wtyczek ◐ (zlecenie użytkownika 2026-12-21; A–D i E1–E8 ✅ w 0.9.20, zostało E9 – dodatek Discord)
 
 Spis etapów: [PLAN.md](../PLAN.md)
 
@@ -199,7 +199,8 @@ te same zasady bezpieczeństwa: bez skryptów, ścisły podzbiór HTML i CSS spr
   kontrakt i to, że widok używa tylko zadeklarowanych części, stanów, hooków i zmiennych; `hejka-ui` (D3) daje typy
   z nazwami z kontraktu. Przewodnik: co wystawiać (kolory i odstępy – zawsze; hooki – dla powtarzalnych wierszy
   i nagłówków), jak zmieniać wersję kontraktu bez psucia skórek.
-- ☐ **E9 – własny układ nagłówka okna** (wpis na polecenie użytkownika 2026-12-21, na później; żadna obecna skórka
+- ◐ **E9 – własny układ nagłówka okna** (program i SDK ✅ od 0.9.29: `views.rs`, `plugin-view.js`, także obraz tła
+  `banner`; ☐ dodatek Discord – hook `server-header`) (wpis na polecenie użytkownika 2026-12-21, na później; żadna obecna skórka
   tego nie potrzebuje): `header` widoku przyjmuje opcjonalne `hook`, `markers`, `part`, `state` i `vars` z kontraktu,
   jak element listy. Skórka może wtedy ułożyć górę okna po swojemu, np. w oknie serwera Discorda baner w tle, na nim
   ikona, pod spodem nazwa i liczba osób online. Znaczniki `title` i `subtitle` oraz miejsce `image` wypełnia program;

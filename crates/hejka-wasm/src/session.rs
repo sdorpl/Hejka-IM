@@ -83,7 +83,7 @@ pub use views::{
 /// Największa wiadomość WebSocket (`ws-*`, API 3, od 0.9.4).
 pub use ws::MAX_MESSAGE as WS_MAX_MESSAGE;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -95,7 +95,7 @@ use hejka_core::contact::{
 };
 use hejka_core::tr;
 use hejka_xmpp::stream::{self, OpenError};
-use hejka_xmpp::{Command, Event, Handle, Network};
+use hejka_xmpp::{Command, EncryptionMark, EncryptionState, Event, Handle, Network};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
@@ -351,6 +351,9 @@ impl Allow {
     }
 }
 
+/// Najwięcej osób w rozmowie grupowej, jakie przyjmuje program (jak `hejka_theme::plugin::MAX_GROUP_CALL`).
+pub const MAX_GROUP_CALL: u8 = 4;
+
 /// Dane sesji.
 #[derive(Clone)]
 pub struct Config {
@@ -403,6 +406,10 @@ pub struct Config {
     /// Własne nagłówki żądań z opisu wtyczki (`plugin.headers`, API 3; małymi literami) – ponad
     /// listę programu w `http-request` i `ws-open`.
     pub headers: Vec<String>,
+    /// Najwięcej osób w rozmowie grupowej (`group_calls.max` opisu, od 0.9.29); 0 – sieć ich nie ma.
+    pub group_calls: u8,
+    /// Tłumaczenia dodatku w języku programu (`{ language, texts }`, sekcja `languages`); w `start`.
+    pub texts: Option<Value>,
     /// Plik magazynu konta (`store-*`, funkcja `store`); `None` – niedostępny.
     pub store: Option<std::path::PathBuf>,
 }
@@ -593,6 +600,10 @@ struct Session {
     store: store::AccountStore,
     /// Rozmowy głosowe i wideo sesji (`call-*`).
     calls: calls::Calls,
+    /// Konferencja, w której rozmowie grupowej jesteśmy.
+    group: Option<String>,
+    /// Konferencje z trwającą rozmową grupową (do odwołania przy wyjściu i końcu sesji).
+    group_live: BTreeSet<String>,
     /// Prośby o starsze wiadomości bez odpowiedzi (`history-request`).
     history: history::Pending,
 }
@@ -674,6 +685,8 @@ async fn run(
         extras: hejka_xmpp::Extras::default(),
         store: store::AccountStore::default(),
         calls: calls::Calls::new(),
+        group: None,
+        group_live: BTreeSet::new(),
         history: history::Pending::default(),
     };
     s.store = store::AccountStore::new(s.cfg.store.clone());
@@ -928,6 +941,7 @@ impl Session {
                     reason: tr!("Połączenie z siecią zostało zakończone."),
                 });
             }
+            self.groups_closed();
             self.close_dialog();
             self.close_views();
             self.files_closed();
@@ -1038,6 +1052,51 @@ impl Session {
         Some(self.event("chat-read", json!({ "to": id })))
     }
 
+    /// Kliknięta kłódka: `chat-encryption` `{ to }` albo `{ room }`.
+    fn encryption_open(&self, jid: &str) -> Option<Value> {
+        if !self.v3() {
+            return None;
+        }
+        let data = match self.room_local(jid) {
+            Some(room) if self.rooms_on() && self.rooms.contains(room) => json!({ "room": room }),
+            Some(_) => return None,
+            None => json!({ "to": self.local(jid)? }),
+        };
+        Some(self.event("chat-encryption", data))
+    }
+
+    /// Akcja `chat-encryption` `{ to | room, state, text? }` – kłódka w oknie rozmowy.
+    fn chat_encryption(&self, args: &Value) -> Result<(), String> {
+        let given = |k: &str| args.get(k).filter(|v| !v.is_null());
+        let peer = match (given("to"), given("room")) {
+            (Some(_), None) => self.jid(str_id(args, "to")?),
+            (None, Some(_)) => {
+                let room = str_id(args, "room")?;
+                if !(self.rooms_on() && self.rooms.contains(room)) {
+                    return Err(format!("sesja nie jest w konferencji „{room}”"));
+                }
+                self.room_jid(room)
+            }
+            _ => return Err("„to” albo „room”".into()),
+        };
+        let state = match args.get("state").and_then(Value::as_str) {
+            Some("on") => Some(EncryptionState::On),
+            Some("off") => Some(EncryptionState::Off),
+            Some("untrusted") => Some(EncryptionState::Untrusted),
+            Some("none") => None,
+            _ => return Err("„state”: „on”, „off”, „untrusted” albo „none”".into()),
+        };
+        let text = args.get("text").and_then(Value::as_str).unwrap_or("");
+        self.emit(Event::ChatEncryption {
+            peer,
+            mark: state.map(|state| EncryptionMark {
+                state,
+                text: contact::clean_text(text, 200),
+            }),
+        });
+        Ok(())
+    }
+
     /// Adres kontaktu z polecenia → identyfikator dla wtyczki (z komunikatem przy złym adresie).
     fn target(&self, jid: &str) -> Option<String> {
         let id = self.local(jid).map(str::to_owned);
@@ -1053,6 +1112,12 @@ impl Session {
     fn command(&mut self, cmd: Command) {
         if let Command::MarkRead { jid } = &cmd {
             if let Some(ev) = self.mark_read(jid) {
+                self.deliver(ev);
+            }
+            return;
+        }
+        if let Command::EncryptionOpen { jid } = &cmd {
+            if let Some(ev) = self.encryption_open(jid) {
                 self.deliver(ev);
             }
             return;
@@ -1095,6 +1160,13 @@ impl Session {
                 Some(ev) => ev,
                 None => return,
             },
+            // Rozmowy grupowe w konferencjach (`group_calls`, od 0.9.29).
+            cmd @ (Command::GroupCallJoin { .. } | Command::GroupCallLeave { .. }) => {
+                match self.group_command(cmd) {
+                    Some(ev) => ev,
+                    None => return,
+                }
+            }
             // Głos w ankiecie (od 0.9.26) – sieć, która przysłała ankietę, zna to zdarzenie.
             Command::PollVote {
                 to,
@@ -2344,6 +2416,8 @@ impl Session {
                 let (peer, id) = self.own_message(args)?;
                 self.emit(Event::SentEncrypted { peer, id });
             }
+            // Od 0.9.29: kłódka rozmowy albo konferencji.
+            "chat-encryption" if self.v3() => self.chat_encryption(args)?,
             "poll-update" if self.v3() => self.poll_update(args)?,
             "attention" => {
                 let from = self.jid(str_id(args, "from")?);
@@ -2395,6 +2469,9 @@ impl Session {
             "ws-open" | "ws-send" | "ws-close" => self.ws_action(name, args)?,
             "call-incoming" | "call-proceed" | "call-sdp" | "call-candidate" | "call-servers"
             | "call-ended" => self.call_action(name, args)?,
+            "group-call" | "group-call-peer" | "group-call-ended" if self.v3() => {
+                self.group_action(name, args)?
+            }
             "store-get" | "store-set" | "store-keys" => self.store_action(name, args)?,
             "message-correct" | "message-retract" | "message-react" | "history-message"
             | "history-done" | "own-status" | "random-get" => self.change_action(name, args)?,
@@ -2604,7 +2681,7 @@ fn avatar_key(jid: &str, version: &str) -> String {
 /// Wiadomość `start`: `host.utc_offset` (od 0.9.3) – przesunięcie strefy czasowej systemu w minutach
 /// (moduł nie zna strefy, a sieci podają czas w UTC, np. znaczniki dat Discorda).
 fn start_message(cfg: &Config, utc_offset: i32) -> Value {
-    json!({
+    let mut start = json!({
         "api": cfg.api, "type": "start",
         "plugin": { "id": cfg.plugin, "name": cfg.name, "version": cfg.version },
         "settings": cfg.settings,
@@ -2627,8 +2704,17 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "stickers": stickers::host(),
             // Wyszukiwarka GIF-ów (`gif-support`, `gif-search`) i `media` w `message-correct`.
             "gifs": gifs::host(),
+            // Od 0.9.29: język programu i akcja `chat-encryption` (kłódka rozmowy).
+            "language": hejka_core::i18n::language(),
+            "chat_encryption": true,
+            // Od 0.9.29: rozmowy grupowe (`group-call*`) – najwięcej osób według programu.
+            "group_calls": MAX_GROUP_CALL,
         },
-    })
+    });
+    if let Some(texts) = &cfg.texts {
+        start["texts"] = texts.clone();
+    }
+    start
 }
 
 /// Strefy czasowe mieszczą się w UTC−12 … UTC+14.

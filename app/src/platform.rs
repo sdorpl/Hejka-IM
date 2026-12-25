@@ -602,7 +602,7 @@ fn window_built(app: &AppHandle, w: &WebviewWindow) {
 #[cfg(target_os = "linux")]
 pub fn watch_window(app: &AppHandle, w: &WebviewWindow) {
     use gtk::gdk::WindowState;
-    use gtk::prelude::{Cast, WidgetExt};
+    use gtk::prelude::{Cast, MonitorExt, ObjectExt, WidgetExt};
     let (app, window) = (app.clone(), w.clone());
     let _ = w.with_webview(move |view| {
         static COMPOSITOR: std::sync::Once = std::sync::Once::new();
@@ -626,6 +626,25 @@ pub fn watch_window(app: &AppHandle, w: &WebviewWindow) {
             | WindowState::RIGHT_TILED
             | WindowState::BOTTOM_TILED
             | WindowState::LEFT_TILED;
+        // KWin na X11 nie podaje stanu przyklejenia – tam rozstrzyga położenie okna.
+        if top.display().type_().name() == "GdkX11Display" {
+            let on = std::cell::Cell::new(false);
+            let window = window.clone();
+            top.connect_configure_event(move |top, ev| {
+                let ((x, y), (w, h)) = (ev.position(), ev.size());
+                let area = top
+                    .window()
+                    .and_then(|gdk| top.display().monitor_at_window(&gdk))
+                    .map(|m| m.workarea());
+                let (w, h) = (w.cast_signed(), h.cast_signed());
+                let now = area
+                    .is_some_and(|a| snapped((x, y, w, h), (a.x(), a.y(), a.width(), a.height())));
+                if on.replace(now) != now {
+                    let _ = window.emit_to(window.label(), "frame-tiled", now);
+                }
+                false
+            });
+        }
         top.connect_window_state_event(move |_, ev| {
             if ev.changed_mask().intersects(tiled) {
                 let on = ev.new_window_state().intersects(tiled);
@@ -634,6 +653,29 @@ pub fn watch_window(app: &AppHandle, w: &WebviewWindow) {
             gtk::glib::Propagation::Proceed
         });
     });
+}
+
+/// Czy okno (x, y, szerokość, wysokość) zajmuje połowę albo ćwiartkę obszaru roboczego ekranu, jak po przyklejeniu
+/// do krawędzi. Połowa może mieć dowolny podział (KWin pozwala go przesunąć), ćwiartka – środek ekranu.
+#[cfg(target_os = "linux")]
+fn snapped(win: (i32, i32, i32, i32), area: (i32, i32, i32, i32)) -> bool {
+    /// Zaokrąglenia przy skalowaniu ekranu i nieparzystych wymiarach.
+    const SLACK: i32 = 2;
+    let near = |a: i32, b: i32| (a - b).abs() <= SLACK;
+    let ((x, y, w, h), (ax, ay, aw, ah)) = (win, area);
+    if w <= 0 || h <= 0 || w > aw + SLACK || h > ah + SLACK {
+        return false;
+    }
+    let (left, right) = (near(x, ax), near(x + w, ax + aw));
+    let (top, bottom) = (near(y, ay), near(y + h, ay + ah));
+    let (full_w, full_h) = (left && right, top && bottom);
+    // Cały obszar to maksymalizacja – ma własny stan.
+    match (full_w, full_h) {
+        (true, true) => false,
+        (false, true) => left || right,
+        (true, false) => top || bottom,
+        (false, false) => (left || right) && (top || bottom) && near(w, aw / 2) && near(h, ah / 2),
+    }
 }
 
 /// Otwiera okno albo pokazuje otwarte (`focus` – na wierzch). `Ok(true)` – okno już było.
@@ -878,11 +920,9 @@ pub fn bring_to_front<R: Runtime>(w: &WebviewWindow<R>) {
     let _ = w.set_focus();
 }
 
-/// Bajty z treści wywołania okna (`invoke(cmd, Uint8Array, { headers })`). Na komputerze przychodzą jako
-/// surowa treść; na Androidzie IPC idzie przez `postMessage` i bajty docierają jako tablica liczb JSON
-/// (albo obiekt „indeks → bajt”) – każda wartość spoza 0–255 to błąd, nie obcięcie. Okno na Androidzie
-/// wysyła plik jako `{ "b64": "<base64>" }` (`Hejka.fileBody`): obiekt „indeks → bajt” to ~10 bajtów JSON
-/// na bajt pliku i przy kilkudziesięciu zdjęciach przygotowanie trwało długo.
+/// Bajty z treści wywołania okna (`Hejka.fileBody`): IPC idzie przez `postMessage` (CSP bez `ipc:`), więc okno
+/// wysyła plik jako `{ "b64": "<base64>" }`. Przyjmowane są też surowa treść i tablica liczb JSON (albo obiekt
+/// „indeks → bajt”, ~10 bajtów JSON na bajt pliku) – każda wartość spoza 0–255 to błąd, nie obcięcie.
 pub fn invoke_bytes(
     body: &tauri::ipc::InvokeBody,
     max: usize,
@@ -1739,6 +1779,17 @@ mod android {
         pub data: String,
     }
 
+    /// Teksty Kotlina w języku programu (`Texts.kt` zapisuje je dla usług działających bez rdzenia).
+    pub fn set_texts(app: &AppHandle) {
+        if let Some(p) = plugin(app) {
+            let texts = serde_json::json!(crate::android_texts::translated()).to_string();
+            let _ = p.run_mobile_plugin::<serde_json::Value>(
+                "setTexts",
+                serde_json::json!({ "texts": texts }),
+            );
+        }
+    }
+
     pub fn read_content(app: &AppHandle, uri: &str, max: usize) -> Result<ContentFile, String> {
         plugin(app)
             .ok_or_else(|| tr!("brak wtyczki systemu"))?
@@ -1793,6 +1844,14 @@ mod android {
             let _ = p.run_mobile_plugin::<serde_json::Value>("batteryRequest", ());
         }
     }
+}
+
+/// Android: podaje kodowi Kotlin teksty w języku programu; na komputerach nic. Po [`crate::i18n::init`].
+pub fn android_texts(app: &AppHandle) {
+    #[cfg(target_os = "android")]
+    android::set_texts(app);
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
 }
 
 /// Android: zapis tekstu do dokumentu dostawcy treści (`content://` z okna „Zapisz jako”) przez
@@ -2255,6 +2314,31 @@ mod tests {
             assert!(!test_phone_from(Some(OsStr::new(v)), d), "{v:?}");
         }
         assert!(!test_phone_from(None, d));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn snapped_windows_fill_half_or_quarter() {
+        let area = (0, 30, 1920, 1050);
+        for on in [
+            (0, 30, 960, 1050),
+            (960, 30, 960, 1050),
+            (0, 30, 700, 1050),
+            (0, 30, 1920, 525),
+            (961, 554, 959, 526),
+        ] {
+            assert!(snapped(on, area), "{on:?}");
+        }
+        for off in [
+            (0, 30, 1920, 1050),
+            (0, 30, 305, 630),
+            (300, 30, 960, 1050),
+            (960, 300, 960, 525),
+            (0, 0, 960, 1080),
+            (0, 30, 0, 0),
+        ] {
+            assert!(!snapped(off, area), "{off:?}");
+        }
     }
 
     #[test]

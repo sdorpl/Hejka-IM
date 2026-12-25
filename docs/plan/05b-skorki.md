@@ -171,8 +171,8 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   kolumnach (części kontraktu `.dashboard`, `.category`; stan `.some`), wiersz pokoju w „Czatach” z ikoną, liczbą
   osób i zieloną kropką; przycisk i menu kompaktowe jak belka Standard. Zrzuty podglądu odświeżone. Bez zmian:
   data „Dzisiaj, gg:mm:ss” (tekst programu – arkusz nie zmienia formatu), awatar w nagłówku wiadomości (etap 6),
-  wzmianka w przerywanej ramce (program liczy wzmianki – licznik karty pokoju i drzewa kanałów, `mentions`
-  w `chat.js` – ale nie oznacza wiersza wiadomości; ☐ klasa wiersza z wzmianką).
+  wzmianka w przerywanej ramce (skórka jej nie ma; ✅ od 0.9.29 odebrana wiadomość w pokoju z naszym pseudonimem ma
+  klasę `mentioned` – `chat.js`, `chat.css`, kontrakt skórek; reguła jak przy liczniku wzmianek).
 - ✅ **„Dostosuj wygląd”** (wzór `frmThemeOptions` 771×478; AQQ-RS `app/src/theme_options.rs`,
   `app/ui/theme_options.*`): przycisk „Dostosuj…” na stronie Skórki, zakładki „Ogólne” / „Aktywna skórka”, opcje
   programu `settings.appearance` (nagłówek konta, pasek stanu i lista zakładek rozmowy, efekty, animacje; awatary

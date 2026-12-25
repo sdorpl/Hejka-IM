@@ -34,6 +34,8 @@ pub const MAX_CLOSED_TABS: usize = 10;
 pub const MAX_AUTH_REQUESTS: usize = 64;
 /// Najmniejszy odstęp (s) między prośbami o uwagę z jednym rozmówcą – w każdą stronę.
 pub const ATTENTION_INTERVAL: i64 = 10;
+/// Najwięcej zapamiętanych kłódek rozmów sieci wtyczek (wszystkie konta).
+const MAX_ENCRYPTION_MARKS: usize = 4096;
 /// Komunikaty w rozmowie (wzór: tekst AQQ „Prosi o Twoją uwagę.”).
 pub const ATTENTION_IN: &str = tr_mark!("Prosi o Twoją uwagę.");
 pub const ATTENTION_OUT: &str = tr_mark!("Wysłano prośbę o uwagę.");
@@ -534,6 +536,11 @@ pub enum Ui {
         account: u32,
         jid: String,
     },
+    /// Zmieniona kłódka rozmowy sieci wtyczki – okno rozmów pobiera ją komendą `chat_encryption`.
+    ChatEncryption {
+        account: u32,
+        jid: String,
+    },
     /// Strofa dla konsoli XML (hasła zamaskowane przez `hejka-xmpp`).
     Xml {
         account: u32,
@@ -559,6 +566,8 @@ pub struct Model {
     pub blocked: BTreeMap<AccountId, BTreeSet<String>>,
     /// Czas ostatniej prośby o uwagę (przyjętej albo wysłanej) z rozmówcą – limit częstotliwości.
     attention_at: BTreeMap<(AccountId, String, bool), i64>,
+    /// Kłódki rozmów sieci wtyczek (akcja `chat-encryption`), do rozłączenia konta.
+    encryption: BTreeMap<(AccountId, String), hejka_xmpp::EncryptionMark>,
     /// Identyfikatory wysyłanych wiadomości: przedrostek tego uruchomienia i licznik.
     stanza_prefix: String,
     stanza_seq: u64,
@@ -1435,6 +1444,7 @@ impl Model {
         self.roster.remove_account(account);
         self.conn.remove(&account);
         self.push.remove(&account);
+        self.encryption.retain(|(a, _), _| *a != account);
         self.chats.retain(|c| c.account != account.0);
         self.auth_requests.retain(|(a, ..)| *a != account);
         self.blocked.remove(&account);
@@ -1443,6 +1453,26 @@ impl Model {
         self.recent_changed(changed);
         let changed = self.events.remove_account(account);
         self.events_changed(changed);
+    }
+
+    /// Kłódka rozmowy sieci wtyczki.
+    pub fn encryption(&self, account: AccountId, jid: &str) -> Option<&hejka_xmpp::EncryptionMark> {
+        self.encryption.get(&(account, jid.to_owned()))
+    }
+
+    /// Koniec sesji konta – jego kłódki znikają (wtyczka poda je od nowa po połączeniu).
+    fn drop_encryption(&mut self, account: AccountId) -> Vec<Ui> {
+        let mut gone = Vec::new();
+        self.encryption.retain(|(a, jid), _| {
+            if *a == account {
+                gone.push(Ui::ChatEncryption {
+                    account: account.0,
+                    jid: jid.clone(),
+                });
+            }
+            *a != account
+        });
+        gone
     }
 
     /// Zakładka oglądana (aktywna w aktywnym oknie): rozmowa przeczytana.
@@ -1830,6 +1860,7 @@ impl Model {
                 self.suspended.remove(&account);
                 self.own_resources.remove(&account);
                 self.rooms_offline(account);
+                ui.extend(self.drop_encryption(account));
                 self.conn.insert(account, ConnState::Connecting);
                 self.roster.account_offline(account);
                 ui.extend([Ui::AccountsChanged, Ui::RosterChanged]);
@@ -1924,6 +1955,7 @@ impl Model {
                 }
                 self.roster.account_offline(account);
                 self.rooms_offline(account);
+                ui.extend(self.drop_encryption(account));
                 self.own_resources.remove(&account);
                 ui.extend([Ui::AccountsChanged, Ui::RosterChanged]);
             }
@@ -2130,6 +2162,27 @@ impl Model {
                     ui.push(Ui::ReadElsewhere {
                         account: account.0,
                         jid: peer,
+                    });
+                }
+            }
+            Event::ChatEncryption { peer, mark } => {
+                let key = (account, peer);
+                let changed = match mark {
+                    Some(mark) => {
+                        // Limit na wypadek wtyczki, która zgłasza coraz to nowe adresy.
+                        if self.encryption.len() >= MAX_ENCRYPTION_MARKS
+                            && !self.encryption.contains_key(&key)
+                        {
+                            return ui;
+                        }
+                        self.encryption.insert(key.clone(), mark.clone()) != Some(mark)
+                    }
+                    None => self.encryption.remove(&key).is_some(),
+                };
+                if changed {
+                    ui.push(Ui::ChatEncryption {
+                        account: account.0,
+                        jid: key.1,
                     });
                 }
             }
@@ -2843,7 +2896,10 @@ impl Model {
             | Event::CallRemoteSdp { .. }
             | Event::CallCandidate { .. }
             | Event::CallServers { .. }
-            | Event::CallEnded { .. }) => ui.push(Ui::Calls {
+            | Event::CallEnded { .. }
+            | Event::GroupCall { .. }
+            | Event::GroupCallPeer { .. }
+            | Event::GroupCallEnded { .. }) => ui.push(Ui::Calls {
                 account: account.0,
                 event: Box::new(ev),
             }),
@@ -4138,6 +4194,28 @@ mod tests {
         });
         assert_eq!(m.add_notice("inny", 7), Ok(false));
         assert_eq!(m.events.items().len(), 1);
+    }
+
+    #[test]
+    fn encryption_mark_changes_once_and_ends_with_the_session() {
+        use hejka_xmpp::{EncryptionMark, EncryptionState};
+        let mut m = Model::default();
+        let mark = |state| Event::ChatEncryption {
+            peer: "bob@emlan".into(),
+            mark: Some(EncryptionMark {
+                state,
+                text: String::new(),
+            }),
+        };
+        assert_eq!(m.apply(A, mark(EncryptionState::On), 1).len(), 1);
+        assert!(m.apply(A, mark(EncryptionState::On), 2).is_empty());
+        assert_eq!(m.apply(A, mark(EncryptionState::Untrusted), 3).len(), 1);
+        assert_eq!(
+            m.encryption(A, "bob@emlan").map(|e| e.state),
+            Some(EncryptionState::Untrusted)
+        );
+        m.apply(A, Event::Closed, 4);
+        assert!(m.encryption(A, "bob@emlan").is_none());
     }
 
     #[test]

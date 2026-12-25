@@ -23,11 +23,11 @@ use crate::net::{Net, lock};
 use crate::state::AppState;
 
 /// Największy opis sesji z okna.
-const MAX_SDP: usize = 64 * 1024;
+pub(crate) const MAX_SDP: usize = 64 * 1024;
 /// Najdłuższy kandydat ICE.
-const MAX_CANDIDATE: usize = 1024;
+pub(crate) const MAX_CANDIDATE: usize = 1024;
 /// Najwięcej zdarzeń czekających na okno.
-const MAX_QUEUE: usize = 256;
+pub(crate) const MAX_QUEUE: usize = 256;
 /// Numery rozmów wychodzących (jak transferów – bit 31).
 const OUT_BASE: u32 = 0x8000_0000;
 /// Jak długo dzwoni rozmowa wychodząca bez odbioru (jak w Conversations – minuta); potem koniec
@@ -67,6 +67,9 @@ pub struct CallInfo {
     pub video: bool,
     pub incoming: bool,
     pub state: CallState,
+    /// Zaproszenie do rozmowy grupowej w konferencji `jid` (`group_calls.rs`) – bez łącza `call`; nazwa
+    /// konferencji (`name` – kto zaprasza).
+    pub group: Option<String>,
     /// Rozmowa ponowiona (po nieudanym zestawieniu) przez zapasowy serwer TURN.
     #[serde(skip)]
     relay: bool,
@@ -136,16 +139,21 @@ fn to_window(app: &AppHandle, ev: Value) {
 fn current_of(app: &AppHandle, account: u32, call: u32) -> bool {
     lock(&app.state::<Calls>().current)
         .as_ref()
-        .is_some_and(|c| c.account == account && c.call == call)
+        .is_some_and(|c| c.group.is_none() && c.account == account && c.call == call)
 }
 
 /// Zdarzenia rozmów z sesji konta.
 pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
+    if crate::group_calls::on_event(app, account, &ev) {
+        return;
+    }
     match ev {
         Event::CallIncoming { call, from, video } => {
             let calls = app.state::<Calls>();
             let mut g = lock(&calls.current);
-            if g.as_ref().is_some_and(|c| c.state != CallState::Ended) {
+            if g.as_ref().is_some_and(|c| c.state != CallState::Ended)
+                || crate::group_calls::active(app)
+            {
                 drop(g);
                 // Trwa inna rozmowa – odrzucenie bez pytania.
                 let _ = app.state::<Net>().send(
@@ -168,21 +176,14 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
                 video,
                 incoming: true,
                 state: CallState::Ringing,
+                group: None,
                 relay: false,
                 call,
                 ready: false,
                 queue: VecDeque::new(),
             });
             drop(g);
-            crate::addons::play(app, "call_in");
-            // Przed powiadomieniem: jego pełnoekranowe otwarcie pokaże program już nad blokadą ekranu.
-            crate::platform::call_on_lock_screen(app, true);
-            show_ringing(app, id, &from, &name, video);
-            let app2 = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(INCOMING_TIMEOUT);
-                missed(&app2, id);
-            });
+            ring(app, id, &from, &name, video);
         }
         Event::CallProceed { call } if current_of(app, account, call) => {
             set_state(app, CallState::Connecting);
@@ -240,6 +241,70 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             ended(app, &reason);
         }
         _ => {}
+    }
+}
+
+/// Dzwonek, okienko przychodzącej rozmowy i koniec dzwonienia po czasie.
+fn ring(app: &AppHandle, id: u64, jid: &str, name: &str, video: bool) {
+    crate::addons::play(app, "call_in");
+    // Przed powiadomieniem: jego pełnoekranowe otwarcie pokaże program już nad blokadą ekranu.
+    crate::platform::call_on_lock_screen(app, true);
+    show_ringing(app, id, jid, name, video);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(INCOMING_TIMEOUT);
+        missed(&app, id);
+    });
+}
+
+/// Zaproszenie do rozmowy grupowej w konferencji `room` od `from` – dzwoni jak rozmowa z kontaktem.
+/// W czasie innej rozmowy bez dzwonka: pasek w pokoju pokazuje, że rozmowa trwa.
+pub fn ring_group(app: &AppHandle, account: u32, room: &str, from: &str, video: bool) {
+    if in_call(app) {
+        return;
+    }
+    let calls = app.state::<Calls>();
+    let id = calls.next.fetch_add(1, Ordering::Relaxed) + 1;
+    let title = {
+        let net = app.state::<Net>();
+        let model = net.model();
+        crate::net::room_title(&model, AccountId(account), room)
+    };
+    // Powiadomienie systemu (telefon) ma jeden wiersz na osobę i konferencję.
+    let notice = tr!(
+        "{from} – rozmowa grupowa „{room}”",
+        from = from,
+        room = title
+    );
+    *lock(&calls.current) = Some(CallInfo {
+        id,
+        account,
+        jid: room.to_owned(),
+        name: from.to_owned(),
+        video,
+        incoming: true,
+        state: CallState::Ringing,
+        group: Some(title),
+        relay: false,
+        call: 0,
+        ready: false,
+        queue: VecDeque::new(),
+    });
+    ring(app, id, room, &notice, video);
+}
+
+/// Rozmowa grupowa w `room` skończyła się, zanim ktoś odebrał zaproszenie.
+pub fn group_ring_over(app: &AppHandle, account: u32, room: &str) {
+    let ringing = lock(&app.state::<Calls>().current)
+        .as_ref()
+        .is_some_and(|c| {
+            c.group.is_some()
+                && c.account == account
+                && c.jid == room
+                && c.state == CallState::Ringing
+        });
+    if ringing {
+        ended(app, "");
     }
 }
 
@@ -365,7 +430,7 @@ pub fn turn_secret_set(state: State<'_, AppState>, secret: String) -> Result<(),
 /// Serwery rozmowy: (w rozmowie ponowionej po nieudanym zestawieniu najpierw zapasowy TURN – `extra`),
 /// własne z ustawień, potem z serwera konta albo DNS; gdy żadne nie jest STUN/TURN
 /// ([`hejka_xmpp::has_stun`]) i zapas jest włączony – publiczny STUN.
-fn merge_servers(
+pub(crate) fn merge_servers(
     media: &hejka_core::settings::MediaSettings,
     found: Vec<hejka_xmpp::IceServer>,
     extra: &[IceEntry],
@@ -560,6 +625,10 @@ fn current(calls: &Calls, id: u64) -> Result<CallInfo, String> {
 }
 
 fn send(app: &AppHandle, c: &CallInfo, cmd: Command) -> Result<(), String> {
+    // Zaproszenie do rozmowy grupowej nie ma łącza – odmowa zostaje u nas.
+    if c.group.is_some() {
+        return Ok(());
+    }
     app.state::<Net>().send(AccountId(c.account), cmd)
 }
 
@@ -589,7 +658,9 @@ pub async fn call_start(
     let calls = app.state::<Calls>();
     let id = {
         let mut g = lock(&calls.current);
-        if g.as_ref().is_some_and(|c| c.state != CallState::Ended) {
+        if g.as_ref().is_some_and(|c| c.state != CallState::Ended)
+            || crate::group_calls::active(&app)
+        {
             return Err(tr!("Trwa już inna rozmowa."));
         }
         let id = calls.next.fetch_add(1, Ordering::Relaxed) + 1;
@@ -601,6 +672,7 @@ pub async fn call_start(
             video,
             incoming: false,
             state: CallState::Ringing,
+            group: None,
             relay,
             call: OUT_BASE | (id as u32 & 0x7fff_ffff),
             ready: false,
@@ -675,6 +747,10 @@ fn accept_call(app: &AppHandle, id: u64) -> Result<(), String> {
     if !c.incoming || c.state != CallState::Ringing {
         return Err(tr!("Tej rozmowy nie można już odebrać"));
     }
+    if c.group.is_some() {
+        set_state(app, CallState::Ended);
+        return crate::group_calls::enter(app, c.account, &c.jid, c.video);
+    }
     set_state(app, CallState::Connecting);
     open_window(app)
 }
@@ -712,7 +788,10 @@ pub fn call_hangup(app: AppHandle, calls: State<'_, Calls>, id: u64) -> Result<(
 pub fn call_ready(app: AppHandle, calls: State<'_, Calls>) -> Result<Value, String> {
     let (info, queued) = {
         let mut g = lock(&calls.current);
-        let c = g.as_mut().ok_or_else(|| tr!("Nie ma rozmowy"))?;
+        let c = g
+            .as_mut()
+            .filter(|c| c.group.is_none())
+            .ok_or_else(|| tr!("Nie ma rozmowy"))?;
         c.ready = true;
         (c.clone(), c.queue.drain(..).collect::<Vec<_>>())
     };
@@ -814,6 +893,31 @@ fn native_do(
     f(n)
 }
 
+/// Serwery z okna dla natywnego obiegu; zły rodzaj albo host – pominięty.
+#[cfg(target_os = "linux")]
+pub(crate) fn ice_of(servers: Vec<IceDraft>) -> Vec<crate::media::Ice> {
+    servers
+        .into_iter()
+        .filter(|s| {
+            matches!(s.kind.as_str(), "stun" | "turn" | "turns")
+                && !s.host.is_empty()
+                && s.host.len() <= 255
+                && s.host
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || ".-:[]".contains(ch))
+        })
+        .take(8)
+        .map(|s| crate::media::Ice {
+            kind: s.kind,
+            host: s.host,
+            port: s.port,
+            transport: s.transport.filter(|t| t == "udp" || t == "tcp"),
+            username: s.username,
+            password: s.password,
+        })
+        .collect()
+}
+
 /// Start dźwięku (i obrazu w rozmowie wideo): mikrofon, kamera, `webrtcbin`; własny opis
 /// i kandydaci idą prosto do sesji. `true` – obraz z kamery idzie do rozmówcy.
 #[tauri::command]
@@ -826,26 +930,7 @@ pub fn call_native_start(
     #[cfg(target_os = "linux")]
     {
         let c = current(&calls, id)?;
-        let servers: Vec<crate::media::Ice> = servers
-            .into_iter()
-            .filter(|s| {
-                matches!(s.kind.as_str(), "stun" | "turn" | "turns")
-                    && !s.host.is_empty()
-                    && s.host.len() <= 255
-                    && s.host
-                        .chars()
-                        .all(|ch| ch.is_ascii_alphanumeric() || ".-:[]".contains(ch))
-            })
-            .take(8)
-            .map(|s| crate::media::Ice {
-                kind: s.kind,
-                host: s.host,
-                port: s.port,
-                transport: s.transport.filter(|t| t == "udp" || t == "tcp"),
-                username: s.username,
-                password: s.password,
-            })
-            .collect();
+        let servers = ice_of(servers);
         let handle = app.clone();
         let (account, call) = (c.account, c.call);
         let sink: std::sync::Arc<dyn Fn(crate::media::Out) + Send + Sync> =
@@ -940,7 +1025,8 @@ pub fn frame_response(app: &AppHandle, label: &str, path: &str) -> tauri::http::
     };
     let frame = slot
         .filter(|_| label == crate::mic::CALL_WINDOW)
-        .and_then(|i| lock(&app.state::<Calls>().frames)[i].clone());
+        .and_then(|i| lock(&app.state::<Calls>().frames)[i].clone())
+        .or_else(|| crate::group_calls::frame_at(app, label, path));
     let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
     match frame {
         Some(jpeg) => builder.header("Content-Type", "image/jpeg").body(jpeg),
@@ -1035,11 +1121,16 @@ pub fn in_call(app: &AppHandle) -> bool {
     lock(&app.state::<Calls>().current)
         .as_ref()
         .is_some_and(|c| c.state != CallState::Ended)
+        || crate::group_calls::active(app)
 }
 
 /// Zamknięcie okna rozmowy kończy rozmowę.
 pub fn window_closed(app: &AppHandle) {
-    let id = lock(&app.state::<Calls>().current).as_ref().map(|c| c.id);
+    // Okno poprzedniej rozmowy zamknięte w czasie zaproszenia do grupowej – zaproszenie dzwoni dalej.
+    let id = lock(&app.state::<Calls>().current)
+        .as_ref()
+        .filter(|c| c.group.is_none())
+        .map(|c| c.id);
     if let Some(id) = id {
         let _ = call_hangup(app.clone(), app.state::<Calls>(), id);
         let calls = app.state::<Calls>();
@@ -1066,6 +1157,7 @@ mod tests {
             video: false,
             incoming: false,
             state: CallState::Ringing,
+            group: None,
             relay: false,
             call: OUT_BASE | 3,
             ready: true,

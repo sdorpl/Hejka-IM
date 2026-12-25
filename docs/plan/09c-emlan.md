@@ -24,20 +24,19 @@ Dodatek „Sieć EmLan” – **osobne repozytorium `Hejka-EmLan`** (`emlan.wasm
 - ☐ Test okna i z Mirandą NG w prawdziwej sieci lokalnej; Android – odbiór rozgłoszeń przy uśpionym ekranie
   (blokada multicast Wi-Fi).
 
-### Rozbudowa EmLan (zlecenie użytkownika 2026-12-14) ◐ (A ◐, B ✅, C ✅, D ☐)
+### Rozbudowa EmLan (zlecenie użytkownika 2026-12-14) ◐ (A ✅, B ✅, C ✅, D ✅ – ☐ próby w prawdziwej sieci)
 
 EmLanProto nie ma szyfrowania, rozmów ani grup – to **rozszerzenia dodatku**, zgodne wstecz: nowe pola pakietu UDP
 (Miranda pomija nieznane) i nowe ramki TCP tylko do komputera, który ogłosił możliwości. Z Mirandą działa dalej
 czysty EmLan.
 
-- ◐ **A. Szyfrowanie end-to-end** (dodatek 1.4.0, 2026-12-22; `Hejka-EmLan/src/proto/secure.rs`, `src/keys.rs`).
+- ✅ **A. Szyfrowanie end-to-end** (dodatek 1.4.0, 2026-12-22; `Hejka-EmLan/src/proto/secure.rs`, `src/keys.rs`).
   - ✅ Noise `IK` (`snow`) dla wiadomości, sygnalizacji rozmów, plików i konferencji; TOFU, ostrzeżenie o zmianie
     klucza, „Zweryfikuj komputer…”, „Wymagaj szyfrowania”. Bez Ed25519 – tożsamość potwierdza sam klucz X25519.
   - ✅ Klucz w magazynie konta (`store`, od programu 0.9.4) – bez nowej usługi „sekret wtyczki”: `secrets.json` ma tę
     samą ochronę (plik tylko dla właściciela).
-  - ☐ Kłódka w programie (zmiana API, czeka na zgodę użytkownika): pole `encrypted` akcji `message`/`room-message`
-    i oznaczenie własnych wiadomości; znaczek kontaktu dla wtyczek sieci. Dziś stan szyfrowania jest w oknie
-    „Komputery w sieci” i w oknie weryfikacji.
+  - ✅ Kłódka rozmowy (dodatek 1.5.0, gałąź `program-0.9.29`, wymaga programu 0.9.29; zgoda na API 2026-12-25): akcja
+    `chat-encryption`, kliknięcie otwiera „Zweryfikuj komputer…”; zaszyfrowane wiadomości mają też kłódkę przy czasie.
 - ✅ **B. Konferencje (`rooms`)** (dodatek 1.4.0, 2026-12-22; `Hejka-EmLan/src/rooms.rs`): pokój bez serwera do 20
   osób, zaproszenia, lista scalana wpis po wpisie (zamiast „ostatnia wersja wygrywa” – ta gubiła równoczesne zmiany),
   powrót po ponownym połączeniu i zmianie adresu.
@@ -51,5 +50,8 @@ czysty EmLan.
   - **Nowe API wtyczek** (warunek): `call-*` – wtyczka przekazuje sygnalizację, program prowadzi okno rozmowy,
     urządzenia i media (`protocol.features`: `calls`); wspólne z przyszłymi sieciami wtyczek (np. GG, Discord).
     Projekt API przed kodem dodatku; okno rozmowy audio/wideo – to samo co dla XMPP.
-- ☐ **D. Rozmowy grupowe** – siatka połączeń do 4 osób na uczestnikach z B. Wymaga programu (zgoda użytkownika na API):
-  dziś jest jedna rozmowa z jednym rozmówcą – jedno `RTCPeerConnection` w `call.js` i jeden obieg GStreamer na Linuksie.
+- ✅ **D. Rozmowy grupowe** (program 0.9.29 i dodatek 1.5.0, `Hejka-EmLan/src/group.rs`; zgoda na API 2026-12-25) –
+  siatka połączeń do 4 osób na uczestnikach z B. Program: osobne łącze na uczestnika (`group_calls.rs`, okno
+  `group-call`); Linux – jeden wspólny obieg kamery (`SharedCamera`) i jedno połączenie na osobę.
+  Ograniczenie: na Linuksie tłumienie echa obejmuje tylko dźwięk własnego łącza.
+  ☐ Prawdziwa sieć lokalna, Windows (WebRTC), telefon.

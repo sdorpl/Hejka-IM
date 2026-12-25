@@ -121,12 +121,16 @@ object PushBridge {
     }
   }
 
+  /** Identyfikator i nazwa kanału powiadomień ([Texts.set]). */
+  fun channelTexts(context: Context): Triple<String, String, String?> =
+    Triple(CHANNEL_ID, Texts.of(context, "Nowe wiadomości (push)"), null)
+
   /** Powiadomienie bez rdzenia: dotknięcie otwiera program. */
   fun notifyCold(context: Context) {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       nm.createNotificationChannel(
-        NotificationChannel(CHANNEL_ID, "Nowe wiadomości (push)", NotificationManager.IMPORTANCE_HIGH)
+        NotificationChannel(CHANNEL_ID, channelTexts(context).second, NotificationManager.IMPORTANCE_HIGH)
       )
     }
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -137,7 +141,7 @@ object PushBridge {
     val n = NotificationCompat.Builder(context, CHANNEL_ID)
       .setSmallIcon(R.drawable.ic_stat_hejka)
       .setContentTitle("Hejka IM")
-      .setContentText("Nowe wiadomości – dotknij, aby odebrać")
+      .setContentText(Texts.of(context, "Nowe wiadomości – dotknij, aby odebrać"))
       .setAutoCancel(true)
       .setContentIntent(pi)
       .build()

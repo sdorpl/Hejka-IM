@@ -1474,6 +1474,12 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
             }
             Ui::BlocklistChanged { account } => app.emit("blocklist-changed", account),
             Ui::ChannelsChanged { account } => app.emit("channels-changed", account),
+            Ui::ChatEncryption { account, jid } => crate::platform::emit_to(
+                app,
+                "chat",
+                "chat-encryption",
+                serde_json::json!({ "account": account, "jid": jid }),
+            ),
             Ui::ReadElsewhere { account, jid } => {
                 // Powiadomienie systemu o rozmowie przeczytanej w innym programie też znika (telefon).
                 crate::platform::message_seen(app, account, &jid);
@@ -2477,6 +2483,18 @@ pub fn account_nets(app: &AppHandle) -> BTreeMap<u32, (String, String)> {
         .collect()
 }
 
+/// Tytuł konferencji sieci wtyczki (jak na karcie rozmowy); bez tytułu – jej numer.
+pub fn room_title(model: &Model, account: AccountId, jid: &str) -> String {
+    model
+        .chats
+        .iter()
+        .find(|c| c.account == account.0 && c.jid == jid)
+        .and_then(|c| c.room.as_ref())
+        .map(|r| r.subject.clone())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| jid.split('@').next().unwrap_or(jid).to_owned())
+}
+
 /// Nazwa pokoju w listach programu (ostatnie rozmowy, „Powiadomienia”, zamknięte zakładki).
 /// Konferencja sieci z wtyczki (`…@rooms.<sieć>` konta tej sieci, `net` z [`account_nets`]) –
 /// „Konferencja GG: uczestnicy” jak w tytule okna rozmów, a bez otwartej rozmowy (uczestnicy
@@ -3061,6 +3079,44 @@ pub(crate) fn send_from_plugin(
     crate::plugins::message_out(app, account.0, &jid, &body, Some(plugin));
     tabs_changed(app);
     Ok(())
+}
+
+/// Kłódka rozmowy sieci wtyczki: `state` („on”, „off”, „untrusted”) i podpowiedź.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct EncryptionView {
+    state: &'static str,
+    text: String,
+}
+
+/// Stan szyfrowania podany przez wtyczkę sieci; bez niego okno rozmów nie pokazuje kłódki.
+#[tauri::command]
+pub fn chat_encryption(net: State<'_, Net>, account: u32, jid: String) -> Option<EncryptionView> {
+    use hejka_xmpp::EncryptionState::*;
+    let m = net.model();
+    let mark = m.encryption(AccountId(account), &jid)?;
+    Some(EncryptionView {
+        state: match mark.state {
+            On => "on",
+            Off => "off",
+            Untrusted => "untrusted",
+        },
+        text: mark.text.clone(),
+    })
+}
+
+/// Kliknięta kłódka rozmowy sieci wtyczki – resztą (okno, menu) zajmuje się wtyczka.
+#[tauri::command]
+pub fn chat_encryption_open(
+    state: State<'_, AppState>,
+    net: State<'_, Net>,
+    account: u32,
+    jid: String,
+) -> Result<(), String> {
+    let account = account_id(&state, account)?;
+    if net.model().encryption(account, &jid).is_none() {
+        return Err(tr!("Brak rozmowy"));
+    }
+    net.send(account, Command::EncryptionOpen { jid })
 }
 
 /// Prośba o uwagę rozmówcy (XEP-0224): tylko rozmowa z kontaktem (nie pokój), gdy opcja jest

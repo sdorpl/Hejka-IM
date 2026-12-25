@@ -10,6 +10,7 @@
 #   bez scenariuszy – pełny przebieg (wszystkie po kolei); z nazwami – wspólny początek (serwer testowy,
 #   połączone konto), wskazane scenariusze i te, których wymagają; program domyślnie
 #   target/release/hejka-im. Testujemy zrzutami tylko to, co właśnie zmieniliśmy (CLAUDE.md).
+#   HEJKA_SHOTS_LANG=en – program po angielsku, scenariusze te same (okna szukane po przetłumaczonych tytułach).
 # tools/screenshots.sh --list – lista scenariuszy.
 # Wymaga: xvfb-run, xwininfo, ImageMagick (import, convert), python3, libXtst.
 set -eu
@@ -162,13 +163,52 @@ fail() {
     exit 1
 }
 
+# Test w innym języku: HEJKA_SHOTS_LANG=en uruchamia program z tym katalogiem (`app/lang/`), a scenariusze dalej
+# szukają okien po polskich tytułach – ta funkcja zamienia tytuł $1 (albo jego początek) na tytuł w języku testu.
+# Tytuł spoza katalogu (nazwa kontaktu, okno systemu) zostaje bez zmian.
+if [ -n "${HEJKA_SHOTS_LANG:-}" ]; then
+    export HEJKA_TEST_LANG="$root/app/lang/$HEJKA_SHOTS_LANG.json"
+    [ -f "$HEJKA_TEST_LANG" ] || { echo "Nie ma katalogu języka $HEJKA_TEST_LANG" >&2; exit 1; }
+fi
+window_title() {
+    if [ -z "${HEJKA_SHOTS_LANG:-}" ]; then
+        printf '%s' "$1"
+        return
+    fi
+    python3 -I - "$HEJKA_TEST_LANG" "$1" <<'PY'
+import json, re, sys
+texts = {k: v for k, v in json.load(open(sys.argv[1], encoding="utf-8"))["texts"].items() if isinstance(v, str) and v}
+title = sys.argv[2]
+out = texts.get(title)
+# „Archiwum” z „Archiwum {name}”: część tłumaczenia przed pierwszym polem.
+if out is None:
+    for key, text in texts.items():
+        if "{" in key and key.split("{")[0].strip() == title.strip() and text.split("{")[0].strip():
+            out = text.split("{")[0].rstrip()
+            break
+# „Pokój ogolny” z „Pokój {jid}”: jedyne pole na końcu, najdłuższy pasujący początek.
+if out is None:
+    fits = [k for k in texts if k.count("{") == 1 and k.endswith("}") and len(k.split("{")[0].strip()) > 3
+            and title.startswith(k.split("{")[0]) and texts[k].count("{") == 1]
+    if fits:
+        key = max(fits, key=lambda k: len(k.split("{")[0]))
+        out = re.sub(r"\{\w+\}", lambda _: title[len(key.split("{")[0]):], texts[key])
+print(title if out is None else out, end="")
+PY
+}
+
 # Położenie i identyfikator okna o tytule „Hejka IM” (albo zaczynającym się od $1): ustawia WID, WX, WY.
 locate() {
-    WID="$(xwininfo -root -tree | grep "\"${1:-Hejka IM}" | awk '{print $1}' | head -1)"
+    WID="$(xwininfo -root -tree | grep -F "\"$(window_title "${1:-Hejka IM}")" | awk '{print $1}' | head -1)"
     [ -n "$WID" ] || return 1
     info="$(xwininfo -id "$WID")"
     WX="$(echo "$info" | awk '/Absolute upper-left X/ {print $4}')"
     WY="$(echo "$info" | awk '/Absolute upper-left Y/ {print $4}')"
+}
+
+# Czy jest okno o tytule zaczynającym się od $1.
+has_window() {
+    xwininfo -root -tree | grep -qF "\"$(window_title "$1")"
 }
 
 # Wolny port 127.0.0.1 – stałe porty zderzały się z testami innych sesji.
@@ -353,7 +393,7 @@ shot 07-rozmowa
 echo "Ustawienia"
 $X key ctrl+w                    # zamknięcie jedynej zakładki zamyka okno rozmów
 sleep 1
-xwininfo -root -tree | grep -q '"ola@hejka.test' && fail "okno rozmów nie zamknęło się"
+has_window "ola@hejka.test" && fail "okno rozmów nie zamknęło się"
 wait_window "Hejka IM"
 click 30 12
 click 60 65                      # „Ustawienia” w menu Program
@@ -366,7 +406,7 @@ echo "Archiwum"
 grep -q 'Hej, to test' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "wiadomość nie trafiła do archiwum"
 $X key Escape                    # zamknięcie ustawień
 sleep 1
-xwininfo -root -tree | grep -q '"Ustawienia' && fail "okno ustawień nie zamknęło się"
+has_window "Ustawienia" && fail "okno ustawień nie zamknęło się"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
 shot 09-menu-kontakty
@@ -419,7 +459,7 @@ click 170 68                     # pole „Pseudonim”
 $X type "Janek"
 click 570 407                    # „OK” – zapis na serwerze zamyka okno
 sleep 2
-xwininfo -root -tree | grep -q '"Wizytówka' && fail "wizytówka nie została zapisana"
+has_window "Wizytówka" && fail "wizytówka nie została zapisana"
 wait_window "Hejka IM"
 click 30 12
 click 60 35                      # ponownie „Moja wizytówka” – pobrana z serwera
@@ -445,7 +485,7 @@ $X key Return
 sleep 0.5
 click 287 285
 sleep 1
-xwininfo -root -tree | grep -q '"Lista zablokowanych' && fail "lista zablokowanych nie zapisana"
+has_window "Lista zablokowanych" && fail "lista zablokowanych nie zapisana"
 wait_window "Hejka IM"
 click 104 12
 click 130 217
@@ -463,7 +503,7 @@ click 104 12                     # menu Kontakty
 click 130 111                    # „Pokoje rozmów” – podmenu
 shot 18-menu-pokoje
 click 200 137                    # „Dołącz do pokoju…”
-wait_window "Dołącz do pokoju"
+wait_window "Dołącz do pokoju rozmów"
 click 130 50                     # pole „Nazwa pokoju”
 $X type "ogolny@muc.hejka.test"
 shot 19-dolacz
@@ -482,7 +522,7 @@ wait_window "Hejka IM"
 click 104 12
 click 130 111
 click 200 160                    # „Utwórz nowy pokój…”
-wait_window "Utwórz nowy pokój"
+wait_window "Utwórz nowy pokój rozmów"
 click 130 98                     # „Identyfikator nowego pokoju”
 $X key ctrl+a
 $X type "kawiarnia"
@@ -499,7 +539,7 @@ sleep 0.5
 shot 23-powiazania
 click 326 515                    # „OK” – zapis konfiguracji zamyka okno
 sleep 1
-xwininfo -root -tree | grep -q '"Konfiguracja pokoju' && fail "konfiguracja pokoju nie zapisana"
+has_window "Konfiguracja pokoju" && fail "konfiguracja pokoju nie zapisana"
 wait_window "Pokój kawiarnia"
 shot 24-nowy-pokoj-otwarty
 
@@ -793,7 +833,7 @@ for _ in 1 2; do
     click 210 450                # „Zakończ”, potem „Zamknij”
     sleep 1
 done
-xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
+has_window "Rozmowa audio/video" && fail "okno rozmowy nie zamknęło się"
 wait_window "Hejka IM"
 kill "$dom_pid" "$praca_pid" 2>/dev/null || true
 wait "$dom_pid" "$praca_pid" 2>/dev/null || true
@@ -1339,7 +1379,7 @@ echo "Import i eksport kontaktów"
 wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
 click 130 348                    # „Import i eksport…”
-wait_window "Import / Eksport"
+wait_window "Import / Eksport kontaktów"
 click 214 300                    # fokus okna (lista możliwości)
 shot 58-import-eksport
 $X key Down
@@ -1352,7 +1392,7 @@ $X key Return                    # plan w „Liście zadań”
 wait_window "Lista zadań"
 shot 60-lista-zadan
 $X key Escape
-wait_window "Import / Eksport"
+wait_window "Import / Eksport kontaktów"
 click 214 300
 $X key Right                     # zakładka „Eksport”
 $X key Down                      # „Do pliku CSV”
@@ -1528,7 +1568,7 @@ sleep 2
 click 104 12                     # menu Kontakty
 click 130 111                    # „Pokoje rozmów”
 click 200 137                    # „Dołącz do pokoju…”
-wait_window "Dołącz do pokoju"
+wait_window "Dołącz do pokoju rozmów"
 click 130 50
 $X type "zarzad@muc.hejka.test"
 $X key Return
@@ -1568,7 +1608,7 @@ wait_window "Hejka IM"
 click 104 12                     # menu Kontakty
 click 130 111                    # „Pokoje rozmów”
 click 200 137                    # „Dołącz do pokoju…”
-wait_window "Dołącz do pokoju"
+wait_window "Dołącz do pokoju rozmów"
 click 130 50
 $X type "redakcja@muc.hejka.test"
 $X key Return
@@ -1694,12 +1734,12 @@ sleep 2
 shot 90a-okno-rozmowy            # „Dzwonię…” (Ola nie odbiera – serwer testowy bez drugiego klienta)
 # „Zakończ”, potem „Zamknij” (WebKitGTK bez WebRTC – okno kończy rozmowę samo i ma już „Zamknij” w tym miejscu).
 for _ in 1 2; do
-    xwininfo -root -tree | grep -q '"Rozmowa audio/video' || break
+    has_window "Rozmowa audio/video" || break
     locate "Rozmowa audio/video" && $X raise "$WID"
     click 210 450                # „Zakończ”, potem „Zamknij” (to samo miejsce, środek na dole)
     sleep 1
 done
-xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
+has_window "Rozmowa audio/video" && fail "okno rozmowy nie zamknęło się"
 wait_window "ola@hejka.test"
 click 200 260                    # fokus okna rozmów (pole wpisywania)
 $X key ctrl+w
@@ -1766,7 +1806,7 @@ for _ in 1 2; do
     click 210 450                # „Zakończ”, potem „Zamknij” (to samo miejsce, środek na dole)
     sleep 1
 done
-xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy nie zamknęło się"
+has_window "Rozmowa audio/video" && fail "okno rozmowy nie zamknęło się"
 stop_peer
 wait_window "ola@hejka.test"
 click 200 260
@@ -1793,13 +1833,13 @@ done
 wait_window "Przychodząca rozmowa"
 sleep 1.5                        # awatar i fale dzwonka
 shot 96-przychodzaca-rozmowa
-xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "okno rozmowy otwarte bez odbioru"
+has_window "Rozmowa audio/video" && fail "okno rozmowy otwarte bez odbioru"
 click 83 312                     # „Odrzuć”
 sleep 1.5
-xwininfo -root -tree | grep -q '"Przychodząca rozmowa' && fail "okienko nie zniknęło po odrzuceniu"
+has_window "Przychodząca rozmowa" && fail "okienko nie zniknęło po odrzuceniu"
 wait_window "Przychodząca rozmowa" # druga rozmowa – Ola rozłącza się po 6 s
 i=0
-while xwininfo -root -tree | grep -q '"Przychodząca rozmowa'; do
+while has_window "Przychodząca rozmowa"; do
     i=$((i + 1))
     [ "$i" -lt 15 ] || fail "okienko nie zniknęło po rozłączeniu przez dzwoniącego"
     sleep 1
@@ -2756,6 +2796,7 @@ mkdir -p "$out/przekaznik"
 cp "$wasm_dir/wasm32-unknown-unknown/release/hejka_net_demo.wasm" "$out/przekaznik/relay.wasm"
 cat >"$out/przekaznik/addon.json" <<'JSON'
 {"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
+ "group_calls": {"max": 4},
  "plugin": {"api": 3, "module": "relay.wasm",
   "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
    "limits": {"message": 20, "description": 30}, "features": ["formatting", "rooms", "room-list", "images", "files", "vcard", "typing", "blocking", "calls", "reactions", "channels", "history", "subject"],
@@ -2801,7 +2842,7 @@ d=json.load(open(s)); d.setdefault("passwords",{})["99"]="tajne"; json.dump(d,op
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"
 # Własny katalog domowy – odebrany plik nie trafi do Pobranych użytkownika.
 mkdir -p "$out/dom-siec"
-HOME="$out/dom-siec" start_app
+HEJKA_TEST_CALL_AUDIO=1 HOME="$out/dom-siec" start_app   # rozmowa grupowa z obrazem i dźwiękiem próbnym
 wait_window "Aktywne sesje"
 grep -q '"event": "connect"' "$out/relay.log" || fail "wtyczka nie połączyła się z serwerem testowym"
 shot 84a-okno-wtyczki
@@ -2899,7 +2940,7 @@ shot 85d5-kanal-poczatek
 [ "$(grep '"event": "history-request"' "$out/relay.log" | grep -c '"room": "c2"')" = 2 ] \
     || fail "history-request: dwie strony kanału, nie więcej"
 # Menu konferencji sieci z funkcją `subject` (od 0.9.6): „Zmień temat…”.
-click 575 19                     # „Pokój ▾”
+click 676 19                     # „Pokój ▾”
 shot 85d7-kanal-menu-pokoju
 $X key Escape
 sleep 0.3
@@ -2950,7 +2991,7 @@ click 60 270                     # pierwszy GIF
 sleep 1.5
 grep '"event": "room-send"' "$out/relay.log" | grep -q 'https://gify.pl/1' || fail "GIF nie wysłany"
 shot 85d9g-gify-rozmowa
-click 412 19                     # „Archiwum” – emoji sieci jako obrazki także w archiwum
+click 616 19                     # „Archiwum” – emoji sieci jako obrazki także w archiwum
 wait_window "Archiwum"
 sleep 1.5
 shot 85d9c-archiwum-emoji
@@ -2981,6 +3022,38 @@ sleep 1
 shot 85d9f-konferencja-z-odnosnika
 $X key ctrl+w                    # z powrotem w „#pomoc”
 wait_window "Konferencja Przekaźnik: #c2 – Serwer testowy"
+# Od 0.9.29: rozmowa grupowa – dzwonek, odmowa, pasek z „Dołącz”, kłódka i wzmianka, okno z dwoma łączami.
+click 450 385                    # pole pisania (fokus)
+$X type "Grupa"
+$X key Return
+wait_window "Przychodząca rozmowa"
+sleep 0.5
+shot 85d9h-rozmowa-grupowa-dzwoni
+locate "Przychodząca rozmowa"
+click 85 318                     # „Odrzuć”
+wait_gone "Przychodząca rozmowa" || fail "okienko zaproszenia do rozmowy grupowej zostało po odmowie"
+grep -q '"event": "call-hangup"' "$out/relay.log" && fail "odmowa rozmowy grupowej wysłała koniec łącza"
+wait_window "Konferencja Przekaźnik: #c2 – Serwer testowy"
+$X raise "$WID"
+sleep 0.5
+shot 85d9i-pokoj-rozmowa-klodka-wzmianka
+click 717 78                     # „Dołącz”
+wait_window "Rozmowa grupowa"
+grep -q '"event": "group-call-join"' "$out/relay.log" || fail "wejście do rozmowy grupowej nie dotarło do wtyczki"
+sleep 6
+shot 85d9j-rozmowa-grupowa
+$X resize "$WID" 340 480
+sleep 1
+shot 85d9k-rozmowa-grupowa-waska
+click 170 440                    # „Rozłącz się”
+sleep 1
+grep -q '"event": "group-call-leave"' "$out/relay.log" || fail "wyjście z rozmowy grupowej nie dotarło do wtyczki"
+shot 85d9l-rozmowa-grupowa-koniec
+click 170 440                    # „Zamknij” (to samo miejsce; bez menedżera okien klawiatura zostaje w oknie rozmów)
+wait_gone "Rozmowa grupowa" || fail "okno rozmowy grupowej nie zamknęło się"
+wait_window "Konferencja Przekaźnik: #c2 – Serwer testowy"
+$X raise "$WID"
+sleep 0.5
 $X move $((WX + 300)) $((WY + 150))   # wskaźnik w oknie także po zmniejszeniu – fokus zostaje
 $X resize "$WID" 460 336
 sleep 0.5
@@ -3290,7 +3363,7 @@ python3 -I -c 'import json,sys; p=sys.argv[1]; s=json.load(open(p)); s["show_spl
 pid=$!
 # Okno istnieje ukryte do wczytania obrazka i znika po 2,2 s – zrzut zaraz po pokazaniu.
 waited=0
-until locate "Ekran powitalny" && xwininfo -id "$WID" | grep -q IsViewable; do
+until locate "Ekran powitalny – Hejka IM" && xwininfo -id "$WID" | grep -q IsViewable; do
     waited=$((waited + 1))
     [ "$waited" -lt 100 ] || fail "nie ma ekranu powitalnego"
     sleep 0.1
@@ -3299,7 +3372,7 @@ sleep 0.5
 import -window "$WID" "$out/98-ekran-powitalny.png" || fail "zrzut ekranu powitalnego"
 echo "  zrzut: $out/98-ekran-powitalny.png"
 sleep 4
-locate "Ekran powitalny" && fail "ekran powitalny nie zamknął się sam"
+locate "Ekran powitalny – Hejka IM" && fail "ekran powitalny nie zamknął się sam"
 wait_window "Hejka IM"
 }
 
@@ -3328,7 +3401,7 @@ wait_window "Hejka IM"
 click 105 39                     # menu Kontakty (pasek menu pod paskiem tytułu: +27 px, +1 px)
 click 131 138                    # „Pokoje rozmów” – podmenu
 click 201 164                    # „Dołącz do pokoju…”
-wait_window "Dołącz do pokoju"
+wait_window "Dołącz do pokoju rozmów"
 shot 99d-ramka-okno-dialogowe
 $X key Escape
 wait_window "Hejka IM"
@@ -3508,7 +3581,7 @@ wait_window "Hejka IM"
 echo "Telefon: okno „Dołącz do pokoju” (pola i przyciski ≥ 44 px)"
 nav menu
 click 306 275                    # szybkie polecenie „Dołącz do pokoju”
-wait_window "Dołącz do pokoju"
+wait_window "Dołącz do pokoju rozmów"
 $X type "ogolny@muc.hejka.test"
 shot t19a-telefon-dolacz
 $X key Escape
@@ -4151,19 +4224,19 @@ $X key BackSpace
 $X key BackSpace
 sleep 0.8
 click 180 "${CREATE_Y:-560}"     # „Utwórz pokój”
-wait_window "Utwórz nowy pokój"
+wait_window "Utwórz nowy pokój rozmów"
 sleep 1
 shot x36-czaty-nowy-pokoj
 $X key Escape
 wait_window "Hejka IM"
 click 150 "${ROOM_Y:-200}"       # pierwszy pokój
-wait_window "Dołącz do pokoju"
+wait_window "Dołącz do pokoju rozmów"
 sleep 1
 shot x34-czaty-dolacz
 click 180 640                    # „Dołącz” – nazwa pokoju podana z listy
 sleep 3
 xwininfo -root -tree | grep hejka
-xwininfo -root -tree | grep -q '"Dołącz do pokoju' && fail "okno dołączania nie zamknęło się po „Dołącz”"
+has_window "Dołącz do pokoju rozmów" && fail "okno dołączania nie zamknęło się po „Dołącz”"
 # Okno główne na wierzch – okno rozmów zostaje otwarte (jego zamknięcie wychodzi ze wszystkich pokoi).
 locate "Hejka IM"
 $X raise "$WID"
@@ -4181,7 +4254,7 @@ shot x35-czaty-opuszczony
 click 270 30                     # „Przeglądaj” – nowy pokój do końca, potem jego konfiguracja
 sleep 2
 click 180 "${CREATE_Y:-560}"     # „Utwórz pokój”
-wait_window "Utwórz nowy pokój"
+wait_window "Utwórz nowy pokój rozmów"
 click 180 640                    # „Utwórz”
 wait_window "Konfiguracja pokoju"
 sleep 1
@@ -4193,7 +4266,7 @@ click 26 28                      # „‹” – klawisze ma tu okno pokoju (Xvf
 sleep 0.8
 click 180 640                    # „Zapisz”
 sleep 2
-xwininfo -root -tree | grep -q '"Konfiguracja pokoju' && fail "konfiguracja pokoju nie zapisana"
+has_window "Konfiguracja pokoju" && fail "konfiguracja pokoju nie zapisana"
 echo "Telefon: kształt awatara z „Dostosuj wygląd” – kwadrat i koło"
 for shape in square circle; do
     kill "$pid" 2>/dev/null || true
@@ -4249,7 +4322,7 @@ for _ in 1 2; do
     click 180 585                # „Zakończ”, potem „Zamknij” (to samo miejsce)
     sleep 1
 done
-xwininfo -root -tree | grep -q '"Rozmowa audio/video' && fail "widok rozmowy nie zamknął się"
+has_window "Rozmowa audio/video" && fail "widok rozmowy nie zamknął się"
 kill "$peer_pid" 2>/dev/null || true
 wait "$peer_pid" 2>/dev/null || true
 kill "$pid" 2>/dev/null || true

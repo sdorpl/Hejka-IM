@@ -4,6 +4,8 @@
 extern crate hejka_core;
 
 mod addons;
+#[cfg(any(target_os = "android", test))]
+mod android_texts;
 mod archive;
 mod archive_writer;
 mod auto;
@@ -16,6 +18,7 @@ mod emoji;
 mod files;
 mod filetype;
 mod gifs;
+mod group_calls;
 mod i18n;
 mod impexp;
 #[cfg(target_os = "linux")]
@@ -85,6 +88,7 @@ pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
         "console" => net::set_console(app, false),
         "transfers" => files::transfers_closed(app),
         "call" => calls::window_closed(app),
+        group_calls::WINDOW => group_calls::window_closed(app),
         location::WINDOW => location::window_closed(app),
         "plugin-dialog" => protocols::dialog_window_closed(app),
         l if protocols::is_view_window(l) => protocols::view_window_closed(app, l),
@@ -157,6 +161,7 @@ pub fn run() {
             app.manage(protocols::Views::default());
             app.manage(register::Registrations::default());
             app.manage(calls::Calls::default());
+            app.manage(group_calls::GroupCalls::default());
             app.manage(prompts::Prompts::default());
             app.manage(devices::DeviceTests::default());
             app.manage(share::Shares::default());
@@ -167,6 +172,7 @@ pub fn run() {
             app.manage(platform::Views::default());
             platform::ask_notifications(app.handle());
             platform::init_dns();
+            platform::android_texts(app.handle());
             push::init(app.handle());
             app.manage(impexp::Tasks::default());
             app.manage(files::Files::default());
@@ -328,6 +334,12 @@ pub fn run() {
             calls::call_native_remote,
             calls::call_native_candidate,
             calls::call_native_controls,
+            group_calls::group_call_start,
+            group_calls::group_call_state,
+            group_calls::group_call_ready,
+            group_calls::group_call_leave,
+            group_calls::group_call_link,
+            group_calls::group_call_controls,
             devices::media_devices,
             devices::media_test_start,
             devices::media_test_stop,
@@ -376,6 +388,8 @@ pub fn run() {
             net::chat_suggest,
             net::chat_typing,
             net::chat_attention,
+            net::chat_encryption,
+            net::chat_encryption_open,
             net::chat_read,
             net::chat_load_previous,
             net::chat_history_older,

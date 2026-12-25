@@ -232,6 +232,8 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         ui: None,
         http_test: None,
         headers: Vec::new(),
+        group_calls: 0,
+        texts: None,
         store: None,
     }
 }
@@ -3079,6 +3081,15 @@ fn start_gives_host_utc_offset() {
     );
     assert_eq!(m["host"]["message_media"], json!(["empty", "sent"]));
     assert_eq!(m["host"]["api"], API);
+    // Tłumaczenia dodatku (od 0.9.29) – tylko, gdy ma katalog w języku programu.
+    assert_eq!(m["host"]["language"], "pl");
+    assert!(m.get("texts").is_none());
+    let texts = json!({ "language": "en", "texts": { "Komputery": "Computers" } });
+    let translated = Config {
+        texts: Some(texts.clone()),
+        ..cfg.clone()
+    };
+    assert_eq!(start_message(&translated, 0)["texts"], texts);
     // Spoza zakresu stref – przycięte.
     assert_eq!(start_message(&cfg, -5000)["host"]["utc_offset"], -840);
     assert!(utc_offset_minutes().abs() <= MAX_UTC_OFFSET);
@@ -4170,6 +4181,117 @@ async fn api3_calls_need_feature() {
         until(&mut rx, |e| matches!(e, Event::CallEnded { .. } | Event::CallIncoming { .. })).await,
         Event::CallEnded { ref reason, .. } if reason.contains("nie ma rozmów")
     ));
+    handle.send(Command::Disconnect);
+    until(&mut rx, |e| *e == Event::Closed).await;
+}
+
+/// Rozmowy grupowe (`group_calls`, od 0.9.29): stan w konferencji, udział, łącza jak zwykłe `call-*`,
+/// koniec z wyjściem i końcem sesji.
+#[tokio::test]
+async fn group_calls_in_a_room() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["calls".into(), "rooms".into()];
+    cfg.group_calls = 3;
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    let room = "k1@rooms.demo";
+    let ended = |e: &Event| matches!(e, Event::GroupCallEnded { .. });
+    let person = |id: &str| hejka_xmpp::GroupPerson {
+        jid: format!("{id}@demo"),
+        nick: id.into(),
+    };
+    // Nie ma nas w konferencji.
+    handle.send(Command::GroupCallJoin {
+        room: room.into(),
+        video: false,
+        join: false,
+    });
+    until(&mut rx, ended).await;
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob", "ela"] }),
+    );
+    until(&mut rx, |e| matches!(e, Event::RoomJoined { .. })).await;
+    // Ktoś zaczął rozmowę; za długa lista osób odrzucona.
+    peer.act(
+        "group-call",
+        json!({ "room": "k1", "active": true, "participants": ["a", "b", "c", "d"] }),
+    );
+    peer.act(
+        "group-call",
+        json!({ "room": "k1", "active": true, "video": true, "participants": ["bob"], "ring": "bob" }),
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::GroupCall { .. })).await,
+        Event::GroupCall {
+            room: room.into(),
+            state: Some(hejka_xmpp::GroupCallState {
+                video: true,
+                people: vec![person("bob")],
+                ring: Some(person("bob")),
+            }),
+        }
+    );
+    // Łącze bez udziału – odrzucone; po wejściu – przyjęte, najwyżej max − 1.
+    peer.act(
+        "group-call-peer",
+        json!({ "room": "k1", "call": 5, "id": "bob", "offer": true }),
+    );
+    peer.act(
+        "group-call",
+        json!({ "room": "k1", "active": true, "participants": ["bob"] }),
+    );
+    until(&mut rx, |e| matches!(e, Event::GroupCall { .. })).await;
+    handle.send(Command::GroupCallJoin {
+        room: room.into(),
+        video: true,
+        join: true,
+    });
+    assert_eq!(
+        peer.event("group-call-join").await,
+        json!({ "room": "k1", "video": true })
+    );
+    for (call, nick) in [(6, "bob"), (7, "ela"), (8, "jan")] {
+        peer.act(
+            "group-call-peer",
+            json!({ "room": "k1", "call": call, "id": nick, "offer": call == 6 }),
+        );
+    }
+    let is_peer = |e: &Event| matches!(e, Event::GroupCallPeer { .. });
+    for (call, nick) in [(6, "bob"), (7, "ela")] {
+        assert_eq!(
+            until(&mut rx, is_peer).await,
+            Event::GroupCallPeer {
+                room: room.into(),
+                call,
+                who: person(nick),
+                offer: call == 6,
+            }
+        );
+    }
+    // Łącze działa jak zwykła rozmowa.
+    handle.send(Command::CallSdp {
+        call: 6,
+        sdp: "v=0\r\ns=-\r\n".into(),
+    });
+    assert_eq!(peer.event("call-sdp").await["call"], 6);
+    peer.act("call-ended", json!({ "call": 7 }));
+    until(&mut rx, |e| matches!(e, Event::CallEnded { call: 7, .. })).await;
+    // Druga rozmowa grupowa naraz – odmowa; wyjście z konferencji kończy udział i stan.
+    handle.send(Command::GroupCallJoin {
+        room: room.into(),
+        video: false,
+        join: true,
+    });
+    until(&mut rx, ended).await;
+    peer.act("room-left", json!({ "room": "k1" }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::GroupCall { .. })).await,
+        Event::GroupCall {
+            room: room.into(),
+            state: None,
+        }
+    );
+    until(&mut rx, ended).await;
     handle.send(Command::Disconnect);
     until(&mut rx, |e| *e == Event::Closed).await;
 }
@@ -5578,6 +5700,43 @@ async fn api3_conversation_additions() {
             id: "r1".into()
         }
     );
+
+    // Kłódka rozmowy: stan od wtyczki, kliknięcie wraca do niej.
+    peer.act("chat-encryption", json!({ "room": "obca", "state": "on" }));
+    peer.act("chat-encryption", json!({ "to": "bob", "state": "może" }));
+    peer.act(
+        "chat-encryption",
+        json!({ "to": "bob", "room": "k1", "state": "on" }),
+    );
+    peer.act(
+        "chat-encryption",
+        json!({ "to": "bob", "state": "untrusted", "text": "Klucz\nniesprawdzony" }),
+    );
+    peer.act("chat-encryption", json!({ "room": "k1", "state": "none" }));
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::ChatEncryption { .. })).await,
+        Event::ChatEncryption {
+            peer: "bob@demo".into(),
+            mark: Some(EncryptionMark {
+                state: EncryptionState::Untrusted,
+                text: "Klucz niesprawdzony".into(),
+            }),
+        }
+    );
+    assert_eq!(
+        until(&mut rx, |e| matches!(e, Event::ChatEncryption { .. })).await,
+        Event::ChatEncryption {
+            peer: room.into(),
+            mark: None,
+        }
+    );
+    for (jid, data) in [
+        ("bob@demo", json!({ "to": "bob" })),
+        (room, json!({ "room": "k1" })),
+    ] {
+        handle.send(Command::EncryptionOpen { jid: jid.into() });
+        assert_eq!(peer.event("chat-encryption").await, data);
+    }
 
     // Ankieta: zła – zostaje sama wiadomość; głos wraca do wtyczki.
     let poll =

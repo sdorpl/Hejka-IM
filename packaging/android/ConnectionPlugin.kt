@@ -35,6 +35,7 @@ class ConnectedArgs {
  * niego uprawnień (`app/capabilities/`), więc strony w ramkach widoków go nie wywołają.
  *  - `setConnected` – któreś konto łączy się albo jest połączone: [MainActivity] włącza usługę [ConnectionService];
  *    `text` – treść jej stałego powiadomienia (łączenie, ponawianie, połączono).
+ *  - `setTexts` – teksty Kotlina w języku programu ([Texts]); przy starcie rdzenia.
  *  - `batteryStatus` / `batteryRequest` – wyjątek od oszczędzania baterii (Ustawienia → Ogólne).
  *  - `writeContent` – zapis tekstu (UTF-8) do dokumentu `content://` wybranego w oknie „Zapisz jako” (eksport
  *    kontaktów); rdzeń sprawdza adres i rozmiar, tu – tylko schemat.
@@ -64,6 +65,12 @@ class BarColorsArgs {
   var top: Int = 0
   var bottom: Int = 0
   var reset: Boolean = false
+}
+
+/** Obiekt JSON: polski tekst → tekst w języku programu ([Texts]). */
+@InvokeArg
+class TextsArgs {
+  var texts: String = "{}"
 }
 
 @InvokeArg
@@ -274,7 +281,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   fun showMessage(invoke: Invoke) {
     val args = invoke.parseArgs(MessageArgs::class.java)
     if (args.id < 1000) {
-      invoke.reject("nieprawidłowy identyfikator powiadomienia")
+      invoke.reject(Texts.of(act, "nieprawidłowy identyfikator powiadomienia"))
       return
     }
     val ret = JSObject()
@@ -344,18 +351,24 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun setTexts(invoke: Invoke) {
+    Texts.set(act, invoke.parseArgs(TextsArgs::class.java).texts)
+    invoke.resolve()
+  }
+
+  @Command
   fun writeContent(invoke: Invoke) {
     val args = invoke.parseArgs(WriteContentArgs::class.java)
     val uri = Uri.parse(args.uri)
     if (uri.scheme != "content") {
-      invoke.reject("nieprawidłowe miejsce zapisu")
+      invoke.reject(Texts.of(act, "nieprawidłowe miejsce zapisu"))
       return
     }
     try {
       // "wt" – nadpisanie od początku (bez resztek dłuższego pliku).
       val out = act.contentResolver.openOutputStream(uri, "wt")
       if (out == null) {
-        invoke.reject("system nie otworzył pliku do zapisu")
+        invoke.reject(Texts.of(act, "system nie otworzył pliku do zapisu"))
         return
       }
       out.use { it.write(args.text.toByteArray(Charsets.UTF_8)) }
@@ -370,13 +383,13 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(ReadContentArgs::class.java)
     val uri = Uri.parse(args.uri)
     if (uri.scheme != "content" || args.max <= 0) {
-      invoke.reject("nieprawidłowy plik")
+      invoke.reject(Texts.of(act, "nieprawidłowy plik"))
       return
     }
     try {
       val input = act.contentResolver.openInputStream(uri)
       if (input == null) {
-        invoke.reject("system nie otworzył pliku")
+        invoke.reject(Texts.of(act, "system nie otworzył pliku"))
         return
       }
       val out = java.io.ByteArrayOutputStream()
@@ -386,7 +399,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
           val n = it.read(buf)
           if (n < 0) break
           if (out.size() + n > args.max) {
-            invoke.reject("plik jest za duży")
+            invoke.reject(Texts.of(act, "plik jest za duży"))
             return
           }
           out.write(buf, 0, n)
@@ -420,7 +433,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(FileArgs::class.java)
     val src = ownFile(args.target)
     if (src == null) {
-      invoke.reject("nie ma takiego pliku")
+      invoke.reject(Texts.of(act, "nie ma takiego pliku"))
       return
     }
     val ret = JSObject()
@@ -438,11 +451,11 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     }
     val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
     if (uri == null) {
-      invoke.reject("system nie utworzył pliku w Pobranych")
+      invoke.reject(Texts.of(act, "system nie utworzył pliku w Pobranych"))
       return
     }
     try {
-      val out = resolver.openOutputStream(uri, "w") ?: throw IllegalStateException("brak strumienia zapisu")
+      val out = resolver.openOutputStream(uri, "w") ?: throw IllegalStateException(Texts.of(act, "system nie otworzył pliku do zapisu"))
       out.use { o -> src.inputStream().use { it.copyTo(o) } }
       values.clear()
       values.put(MediaStore.MediaColumns.IS_PENDING, 0)
@@ -468,7 +481,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       } else {
         val src = ownFile(args.target)
         if (src == null) {
-          invoke.reject("nie ma takiego pliku")
+          invoke.reject(Texts.of(act, "nie ma takiego pliku"))
           return
         }
         // Katalog danych nie jest udostępniany – kopia w cache (ścieżka „cache-path” FileProvidera).
@@ -483,7 +496,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       act.startActivity(intent)
       invoke.resolve()
     } catch (e: ActivityNotFoundException) {
-      invoke.reject("brak programu, który otworzy ten plik")
+      invoke.reject(Texts.of(act, "brak programu, który otworzy ten plik"))
     } catch (e: Exception) {
       invoke.reject(e.message ?: e.toString())
     }
@@ -495,7 +508,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
       act.startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
       invoke.resolve()
     } catch (e: ActivityNotFoundException) {
-      invoke.reject("brak programu do przeglądania Pobranych")
+      invoke.reject(Texts.of(act, "brak programu do przeglądania Pobranych"))
     }
   }
 

@@ -7,6 +7,7 @@
     "main",
     "chat",
     "call",
+    "group-call",
     "news-sources",
     "settings",
     "archive",

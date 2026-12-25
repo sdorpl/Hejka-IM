@@ -147,5 +147,6 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
     efektach pulpitu, przy zmaksymalizowaniu i przyklejeniu do krawędzi.
   Wynik (2026-12-23, ANALIZA § „Ramka okna skórki”): ✅ KWin 6.7 na X11 i Waylandzie – rogi i cień przezroczyste, po
   zmaksymalizowaniu znikają; ✅ naprawione: okno przyklejone do krawędzi miało szparę na cień (Wayland), wyłączenie
-  kompozytora w czasie pracy zostawiało czarne rogi. ☐ X11 pod KWin – szpara zostaje (KWin nie podaje tam stanu
-  przyklejenia). ☐ Windows 10 – tylko przegląd kodu, bez zrzutów (brak maszyny).
+  kompozytora w czasie pracy zostawiało czarne rogi. ✅ X11 pod KWin (od 0.9.29): KWin nie podaje tam stanu
+  przyklejenia, więc program rozpoznaje je z położenia okna (połowa albo ćwiartka obszaru roboczego,
+  `platform.rs` `snapped`, test jednostkowy); ☐ na żywo w KDE X11 niesprawdzone. ☐ Windows 10 – tylko przegląd kodu, bez zrzutów (brak maszyny).

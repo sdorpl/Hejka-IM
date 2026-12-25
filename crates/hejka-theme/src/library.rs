@@ -278,11 +278,17 @@ impl Package {
             .and_then(|b| Manifest::parse(b))?;
         let pkg = Self { manifest, files };
         check(&pkg.manifest, &pkg)?;
+        crate::lang::check(&pkg.manifest, &pkg, check)?;
         Ok(pkg)
     }
 
     pub fn info(&self) -> AddonInfo {
-        AddonInfo::checked(&self.manifest, self, None)
+        AddonInfo::checked(&self.localized(), self, None)
+    }
+
+    /// Opis w bieżącym języku programu.
+    fn localized(&self) -> Manifest {
+        crate::lang::localized(self.manifest.clone(), self)
     }
 
     /// Liczba plików i ich łączny rozmiar.
@@ -450,7 +456,7 @@ impl Library {
                 "rodzaj albo identyfikator w opisie nie zgadza się z katalogiem"
             )));
         }
-        Ok((m, files))
+        Ok((crate::lang::localized(m, &files), files))
     }
 
     /// Dodatki danego rodzaju: najpierw wbudowany, potem zainstalowane według nazwy.
@@ -750,6 +756,12 @@ impl Library {
         (list, complete)
     }
 
+    /// Katalog bieżącego języka programu z paczki wtyczki (sekcja `languages`, od 0.9.29).
+    pub fn plugin_texts(&self, id: &str) -> Option<serde_json::Value> {
+        let (m, files) = self.load_manifest(Kind::Plugin, id).ok()?;
+        crate::lang::texts(&m, &files)
+    }
+
     /// Wtyczka protokołowa: ikony stanów sieci, stan → (typ MIME, bajty); sprawdzone jak przy
     /// instalacji.
     pub fn plugin_icons(
@@ -777,7 +789,7 @@ impl Library {
 
     /// Opis paczki z uwagami o oknach zainstalowanych wtyczek (instalator).
     pub fn package_info(&self, pkg: &Package) -> AddonInfo {
-        AddonInfo::checked(&pkg.manifest, pkg, Some(self))
+        AddonInfo::checked(&pkg.localized(), pkg, Some(self))
     }
 
     /// Czego skórka nie zmieni w oknach zainstalowanych wtyczek; wtyczka, której nie ma, jest pomijana.

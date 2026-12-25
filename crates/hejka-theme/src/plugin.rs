@@ -636,6 +636,8 @@ pub struct Protocol {
     /// Nagrania głosowe sieci (`voice` na najwyższym poziomie opisu, od 0.9.22); `None` – nagranie idzie
     /// bez przeróbki.
     pub voice: Option<Voice>,
+    /// Rozmowy grupowe w konferencjach: najwięcej osób (sekcja `group_calls`, od 0.9.29); 0 – sieć ich nie ma.
+    pub group_calls: u8,
     /// Polecenia sieci w oknie „Import / Eksport kontaktów” (`impexp`, od 0.9.22).
     pub impexp: ImpExp,
 }
@@ -833,6 +835,27 @@ pub struct Plugin {
 
 /// Najdłuższy powód prośby o położenie (`location.reason`).
 pub const MAX_LOCATION_REASON: usize = 160;
+
+/// Najwięcej osób w rozmowie grupowej: każdy łączy się z każdym, więc łącze i procesor rosną z ich liczbą.
+pub const MAX_GROUP_CALL: u8 = 4;
+
+/// `group_calls` `{ "max": 3–4 }` (od 0.9.29).
+fn group_calls(v: &serde_json::Value) -> Result<u8, Error> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Raw {
+        max: u8,
+    }
+    let raw: Raw =
+        serde_json::from_value(v.clone()).map_err(|e| bad(format!("group_calls: {e}")))?;
+    if !(3..=MAX_GROUP_CALL).contains(&raw.max) {
+        return Err(bad(tr!(
+            "group_calls.max: od 3 do {max} osób",
+            max = MAX_GROUP_CALL
+        )));
+    }
+    Ok(raw.max)
+}
 
 /// Sprawdza `location` z opisu dodatku (od 0.9.25).
 fn location(v: &serde_json::Value) -> Result<String, Error> {
@@ -1514,6 +1537,18 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         match protocol.as_mut() {
             Some(p) if p.has("files") => p.voice = Some(voice(v)?),
             _ => return Err(bad(tr!("voice – tylko dla sieci z funkcją „files”"))),
+        }
+    }
+    if let Some(v) = m.section("group_calls") {
+        match protocol.as_mut() {
+            Some(p) if raw.api >= 3 && p.has("calls") && p.has("rooms") => {
+                p.group_calls = group_calls(v)?;
+            }
+            _ => {
+                return Err(bad(tr!(
+                    "group_calls – tylko dla sieci z funkcjami „calls” i „rooms”"
+                )));
+            }
         }
     }
     let location = m.section("location").map(location).transpose()?;
@@ -2371,6 +2406,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         conversation,
         suggest,
         voice: None,
+        group_calls: 0,
         impexp: ImpExp::default(),
     })
 }
@@ -2699,6 +2735,42 @@ mod tests {
                 .to_string()
                 .contains("send_limits")
         );
+    }
+
+    /// Od 0.9.29: `group_calls` poza `plugin` – starszy program sekcję pomija.
+    #[test]
+    fn group_calls_section() {
+        let load_with = |features: &str, section: &str| {
+            let m = Manifest::parse(
+                format!(
+                    r#"{{"format":1,"kind":"plugin","id":"p","name":"P"{section},
+                    "plugin":{{"api":3,"module":"p.wasm","permissions":["network"],
+                      "protocol":{{"name":"S","domain":"siec","login":{{"label":"L"}},
+                        "network":[{{"host":"a.example.org","port":1}}],"features":{features}}}}}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            let files = Mem(BTreeMap::from([(
+                "p.wasm".to_owned(),
+                b"\0asm\x01\0\0\0".to_vec(),
+            )]));
+            load(&m, &files).map(|(p, _)| p.protocol.unwrap().group_calls)
+        };
+        let both = r#"["calls","rooms"]"#;
+        assert_eq!(load_with(both, "").unwrap(), 0);
+        assert_eq!(load_with(both, r#","group_calls":{"max":4}"#).unwrap(), 4);
+        for (features, section) in [
+            (r#"["calls"]"#, r#","group_calls":{"max":4}"#),
+            (both, r#","group_calls":{"max":5}"#),
+            (both, r#","group_calls":{"max":2}"#),
+            (both, r#","group_calls":4"#),
+        ] {
+            assert!(
+                load_with(features, section).is_err(),
+                "{features} {section}"
+            );
+        }
     }
 
     /// Od 0.9.25: `location` poza `plugin` – starszy program sekcję pomija.

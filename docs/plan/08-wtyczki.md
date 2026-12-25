@@ -98,8 +98,9 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
       wtyczki); **zwykłe HTTP z hostów `plain`** (`plugin.http` `{"host", "plain": true}` – tylko wtyczki
       protokołowe, port 80, instalator pokazuje dopisek; decyzja: HTTPS, zapasowo HTTP – serwer awatarów GG
       w oficjalnych klientach działał po HTTP).
-- ☐ Twardsza izolacja IPC: CSP bez `ipc:` (most `postMessage`, niedostępny w Workerze) – wymaga przerobienia komend
-  przyjmujących surowe bajty (paczki, import kontaktów).
+- ✅ Twardsza izolacja IPC (od 0.9.29): CSP bez `ipc:` i `http://ipc.localhost` – polecenia idą mostem
+  `postMessage`, niedostępnym w Workerze; surowe bajty (paczki, import kontaktów) idą jako base64. Zmierzone
+  2026-12-25 (Linux, wersja debug): `roster_view` z 3674 kontaktami (908 kB) – 118 ms zamiast 78 ms, małe polecenia bez zmian.
 - ✅ Android: izolacja Workera w Chromium WebView sprawdzona na telefonie (2026-12-08; wynik – `docs/ANALIZA.md`
   „Sprawdzenie izolacji (Android…)”); na komputerze (WebKitGTK) – wcześniej.
 - ✅ Menedżer wtyczek (2026-12-09): opis wtyczki w polach jak w instalatorze – Stan, Autor, Licencja,

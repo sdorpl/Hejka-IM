@@ -359,6 +359,103 @@ fn camera_available() -> bool {
 /// asercją `GST_BUFFER_DURATION_IS_VALID`.
 const TEST_VIDEO_SRC: &str = "videotestsrc is-live=true pattern=ball ! video/x-raw,framerate=30/1";
 
+/// Kanał wspólnej kamery rozmowy grupowej (`intervideosink` → `intervideosrc` w tym procesie).
+const SHARED_CHANNEL: &str = "hejka-camera";
+
+/// Kamera rozmowy grupowej: otwarta raz, obraz idzie do każdego połączenia ([`Native::start_shared`])
+/// i do podglądu.
+pub struct SharedCamera {
+    pipeline: gst::Pipeline,
+}
+
+impl SharedCamera {
+    /// `sink` dostaje klatki podglądu (JPEG).
+    pub fn start(camera: &str, sink: Arc<dyn Fn(Vec<u8>) + Send + Sync>) -> Result<Self, String> {
+        gst::init().map_err(|e| tr!("GStreamer niedostępny: {error}", error = e))?;
+        if !camera_available() {
+            return Err(tr!(
+                "Nie wykryto kamery – inni nie zobaczą obrazu, ale ich obraz będzie widoczny."
+            ));
+        }
+        let chosen = device_desc(DeviceKind::Camera, camera);
+        let src = if test_audio() {
+            TEST_VIDEO_SRC
+        } else {
+            chosen.as_deref().unwrap_or("autovideosrc")
+        };
+        let desc = format!(
+            "{src} ! videoconvert ! videoscale ! videorate ! \
+             video/x-raw,format=I420,width=640,height=480,framerate=15/1 ! valve name=camvalve ! \
+             tee name=t \
+             t. ! queue max-size-buffers=2 leaky=downstream ! intervideosink channel={SHARED_CHANNEL} sync=false \
+             t. ! queue max-size-buffers=1 leaky=downstream ! videorate drop-only=true \
+             max-rate={PREVIEW_FPS} ! videoscale ! video/x-raw,width={PREVIEW_WIDTH},height=150 ! \
+             videoconvert ! jpegenc quality=70 ! appsink name=hkpreview"
+        );
+        let failed = |e: String| tr!("Nie udało się uruchomić kamery ({error})", error = e);
+        let pipeline = gst::parse::launch(&desc)
+            .map_err(|e| failed(e.to_string()))?
+            .downcast::<gst::Pipeline>()
+            .map_err(|_| failed("pipeline".into()))?;
+        if let Some(s) = pipeline.by_name("hkpreview") {
+            frames_to(
+                &s,
+                false,
+                Arc::new(move |out| {
+                    if let Out::Frame { jpeg, .. } = out {
+                        sink(jpeg);
+                    }
+                }),
+            );
+        }
+        let camera = Self { pipeline };
+        camera
+            .pipeline
+            .set_state(gst::State::Playing)
+            .map_err(|e| failed(e.to_string()))?;
+        Ok(camera)
+    }
+
+    /// Wyłączenie obrazu (kamera i podgląd bez klatek).
+    pub fn off(&self, off: bool) {
+        if let Some(v) = self.pipeline.by_name("camvalve") {
+            v.set_property("drop", off);
+        }
+    }
+}
+
+impl Drop for SharedCamera {
+    fn drop(&mut self) {
+        let _ = self.pipeline.set_state(gst::State::Null);
+    }
+}
+
+/// Wysyłanie obrazu ze wspólnej kamery ([`SharedCamera`]) – bez podglądu.
+fn shared_send_bin() -> Result<gst::Bin, String> {
+    let desc = format!(
+        "intervideosrc channel={SHARED_CHANNEL} ! \
+         video/x-raw,format=I420,width=640,height=480,framerate=15/1 ! \
+         queue max-size-buffers=2 leaky=downstream ! valve name=camvalve ! {}",
+        vp8_send()
+    );
+    gst::parse::bin_from_description(&desc, true).map_err(|e| {
+        tr!(
+            "Nie udało się uruchomić kamery albo kodeka VP8 ({error})",
+            error = e
+        )
+    })
+}
+
+/// Kodowanie VP8 → RTP dla `webrtcbin`.
+fn vp8_send() -> String {
+    format!(
+        "videoconvert ! \
+         vp8enc deadline=1 cpu-used=8 end-usage=cbr target-bitrate=600000 keyframe-max-dist=60 \
+         error-resilient=partitions ! rtpvp8pay pt={VP8_PT} picture-id-mode=15-bit ! \
+         capsfilter caps=\"application/x-rtp,media=video,encoding-name=VP8,payload={VP8_PT}\""
+    )
+}
+
 /// Wysyłanie obrazu: kamera → 640×480 → VP8 → RTP; odgałęzienie – podgląd w rogu okna (JPEG).
 fn video_send_bin(camera: &str) -> Result<gst::Bin, String> {
     let chosen = device_desc(DeviceKind::Camera, camera);
@@ -370,13 +467,11 @@ fn video_send_bin(camera: &str) -> Result<gst::Bin, String> {
     let desc = format!(
         "{src} ! videoconvert ! videoscale ! videorate ! \
          video/x-raw,width=640,height=480,framerate=15/1 ! tee name=hkvtee \
-         hkvtee. ! queue max-size-buffers=2 leaky=downstream ! valve name=camvalve ! videoconvert ! \
-         vp8enc deadline=1 cpu-used=8 end-usage=cbr target-bitrate=600000 keyframe-max-dist=60 \
-         error-resilient=partitions ! rtpvp8pay pt={VP8_PT} picture-id-mode=15-bit ! \
-         capsfilter caps=\"application/x-rtp,media=video,encoding-name=VP8,payload={VP8_PT}\" \
+         hkvtee. ! queue max-size-buffers=2 leaky=downstream ! valve name=camvalve ! {vp8} \
          hkvtee. ! queue max-size-buffers=1 leaky=downstream ! valve name=prevalve ! videorate drop-only=true \
          max-rate={PREVIEW_FPS} ! videoscale ! video/x-raw,width={PREVIEW_WIDTH},height=150 ! \
-         videoconvert ! jpegenc quality=70 ! appsink name=hkpreview"
+         videoconvert ! jpegenc quality=70 ! appsink name=hkpreview",
+        vp8 = vp8_send()
     );
     gst::parse::bin_from_description(&desc, true).map_err(|e| {
         tr!(
@@ -502,7 +597,25 @@ impl Native {
         sink: SinkFn,
     ) -> Result<Self, String> {
         gst::init().map_err(|e| tr!("GStreamer niedostępny: {error}", error = e))?;
-        Self::start_full(servers, video, video && camera_available(), devices, sink)
+        Self::start_full(
+            servers,
+            video,
+            video && camera_available(),
+            false,
+            devices,
+            sink,
+        )
+    }
+
+    /// Połączenie z jednym uczestnikiem rozmowy grupowej; `camera` – działa [`SharedCamera`].
+    pub fn start_shared(
+        servers: &[Ice],
+        video: bool,
+        camera: bool,
+        devices: &Devices,
+        sink: SinkFn,
+    ) -> Result<Self, String> {
+        Self::start_full(servers, video, camera, true, devices, sink)
     }
 
     /// Jak [`Native::start`], z podanym stanem kamery (`camera` – obraz idzie do rozmówcy).
@@ -513,13 +626,14 @@ impl Native {
         camera: bool,
         sink: SinkFn,
     ) -> Result<Self, String> {
-        Self::start_full(servers, video, camera, &Devices::default(), sink)
+        Self::start_full(servers, video, camera, false, &Devices::default(), sink)
     }
 
     fn start_full(
         servers: &[Ice],
         video: bool,
         camera: bool,
+        shared: bool,
         devices: &Devices,
         sink: SinkFn,
     ) -> Result<Self, String> {
@@ -546,7 +660,11 @@ impl Native {
         src.link(&webrtc).map_err(|e| e.to_string())?;
         let camera = video && camera;
         if camera {
-            let vsrc = video_send_bin(&devices.camera)?;
+            let vsrc = if shared {
+                shared_send_bin()?
+            } else {
+                video_send_bin(&devices.camera)?
+            };
             pipeline.add(&vsrc).map_err(|e| e.to_string())?;
             vsrc.link(&webrtc).map_err(|e| e.to_string())?;
             if let Some(s) = vsrc.by_name("hkpreview") {
@@ -1261,6 +1379,75 @@ mod tests {
         assert_eq!(a.received_video() + b.received_video(), 0);
         a.mute(true);
         b.set_volume(0.5);
+    }
+
+    /// Rozmowa grupowa: jedna kamera daje obraz dwóm połączeniom naraz, każdy odbiorca go widzi; po wyłączeniu
+    /// kamery podgląd staje.
+    #[test]
+    fn shared_camera_feeds_two_peers() {
+        test_env();
+        let previews = Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let count = previews.clone();
+        let camera = SharedCamera::start(
+            "",
+            Arc::new(move |jpeg| {
+                assert!(jpeg.starts_with(&[0xff, 0xd8]));
+                count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }),
+        )
+        .expect("kamera");
+        // Para: nadawca ze wspólną kamerą i odbiorca bez własnej.
+        let pair = || {
+            let (tx, rx) = std::sync::mpsc::channel::<(bool, Out)>();
+            let tx2 = tx.clone();
+            let devices = Devices::default();
+            let from = Native::start_shared(
+                &[],
+                true,
+                true,
+                &devices,
+                Arc::new(move |o| {
+                    let _ = tx.send((true, o));
+                }),
+            )
+            .expect("nadawca");
+            let to = Native::start_shared(
+                &[],
+                true,
+                false,
+                &devices,
+                Arc::new(move |o| {
+                    let _ = tx2.send((false, o));
+                }),
+            )
+            .expect("odbiorca");
+            from.offer();
+            (from, to, rx)
+        };
+        let pairs = [pair(), pair()];
+        let seen = || pairs.iter().all(|(_, to, _)| to.received_video() > 5);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !seen() && std::time::Instant::now() < deadline {
+            for (from, to, rx) in &pairs {
+                while let Ok((sender, out)) = rx.recv_timeout(std::time::Duration::from_millis(10))
+                {
+                    let other = if sender { to } else { from };
+                    match out {
+                        Out::Sdp(sdp) => other.remote(&sdp, sender).unwrap(),
+                        Out::Candidate { mid, line } => other.candidate(&mid, &line),
+                        Out::Error(e) => panic!("{e}"),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert!(seen(), "nie każdy odbiorca widzi wspólną kamerę");
+        assert!(previews.load(std::sync::atomic::Ordering::Relaxed) > 0);
+        camera.off(true);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let still = previews.load(std::sync::atomic::Ordering::Relaxed);
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        assert_eq!(previews.load(std::sync::atomic::Ordering::Relaxed), still);
     }
 
     /// Rozmowa wideo: obraz w obie strony, klatki JPEG do okna (rozmówcy i podgląd), obraz płynie.

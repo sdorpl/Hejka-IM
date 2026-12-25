@@ -272,6 +272,29 @@ def main():
                             "room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "em1", "emojis": ["e1", "e2"],
                             "body": "Kot {emoji:e1:kot} i pies {emoji:e2:pies}, podrobiony {emoji:e3:pad}"})
                         send(conn, "message-react", {"room": "c2", "id": "em1", "reactions": ["{emoji:e2:pies}", "👍"]})
+                    # Rozmowa grupowa (od 0.9.29): „bot” dzwoni, po wejściu dwa łącza spięte ze sobą – program
+                    # rozmawia sam ze sobą, więc oba się łączą. Przy okazji kłódka i wzmianka w pokoju.
+                    if msg.get("event") == "room-send" and msg["data"].get("body") == "Grupa":
+                        send(conn, "chat-encryption", {"room": "c2", "state": "on", "text": "Kanał szyfrowany"})
+                        send(conn, "room-message", {"room": "c2", "from": "bot", "nick": "Bot z serwera", "id": "wz1",
+                                                    "body": "Ja na serwerze: dzwonię do ciebie"})
+                        send(conn, "group-call", {"room": "c2", "active": True, "video": True,
+                                                  "participants": ["bot"], "ring": "bot"})
+                    if msg.get("event") == "group-call-join":
+                        send(conn, "group-call", {"room": "c2", "active": True, "video": True, "participants": ["bot", "ola"]})
+                        send(conn, "group-call-peer", {"room": "c2", "call": 41, "id": "bot", "offer": True})
+                        send(conn, "group-call-peer", {"room": "c2", "call": 42, "id": "ola", "offer": False})
+                    if msg.get("event") == "call-servers" and msg["data"].get("call") in (41, 42):
+                        send(conn, "call-servers", {"call": msg["data"]["call"], "servers": []})
+                    # Pusty kandydat (koniec listy) idzie tylko do wtyczki – w drugą stronę program go odrzuca.
+                    if msg.get("event") in ("call-sdp", "call-candidate") and msg["data"].get("call") in (41, 42) \
+                            and msg["data"].get("candidate") != "":
+                        d = dict(msg["data"], call=83 - msg["data"]["call"])
+                        if msg["event"] == "call-sdp":
+                            d["offer"] = d["call"] == 42
+                        send(conn, msg["event"], d)
+                    if msg.get("event") == "group-call-leave":
+                        send(conn, "group-call", {"room": "c2", "active": False})
                     # Po odpowiedzi okna – zaczepy (API 3): czeka na „przyklad/pong”, pyta „przyklad/ping”.
                     if msg.get("event") == "dialog-reply":
                         send(conn, "hook-register", {"name": "przyklad/pong"})

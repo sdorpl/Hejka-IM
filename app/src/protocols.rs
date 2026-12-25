@@ -37,6 +37,8 @@ pub struct ProtocolView {
     pub invisible: bool,
     /// Funkcje sieci (`protocol.features`, API 3), np. `rooms` – polecenie „Konferencja…”.
     pub features: Vec<String>,
+    /// Najwięcej osób w rozmowie grupowej (`group_calls`, od 0.9.29); 0 – sieć ich nie ma.
+    pub group_calls: u8,
     /// Wersja API wtyczki (menu: czego sieć API 1–2 nie ma bez wpisu w `features`).
     pub api: u32,
     /// Schemat odnośników sieci (`protocol.uri`, API 3), np. `gg` – `gg:12345`.
@@ -78,6 +80,7 @@ pub fn protocol_list(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<Protoco
             links: p.links.into_keys().collect(),
             invisible: p.invisible,
             features: p.features,
+            group_calls: p.group_calls,
             conversation: p.conversation,
             suggest: p.suggest,
             api: p.api,
@@ -433,6 +436,7 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         features,
         lan,
         conversation,
+        group_calls,
         ..
     } = start.protocol;
     let login = acc
@@ -496,6 +500,8 @@ pub fn spawn(app: &AppHandle, acc: &Account, password: Secret) -> Result<(Handle
         conversation,
         http_test: test_plugin_http(),
         headers: start.headers,
+        group_calls,
+        texts: start.texts,
         // Magazyn sesji konta (`store`, API 3, od 0.9.4) – osobny plik na konto i wtyczkę.
         store: Some(store_path(app, acc.id.0, &id)),
     };
@@ -1323,6 +1329,7 @@ mod tests {
             states: Vec::new(),
             menu: Vec::new(),
             voice: None,
+            group_calls: 0,
             impexp: Default::default(),
             api: 3,
         };

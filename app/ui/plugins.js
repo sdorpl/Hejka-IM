@@ -52,6 +52,8 @@ const HejkaPlugins = (() => {
     let seq = 0;
     const settings = {};
     const info = {};
+    let catalog = null;
+    let plural = null;
     function report(e) {
       // V8 (Android, Windows) zaczyna `stack` od „Error: komunikat”, WebKit – od ramek; bez dublowania.
       const head = String(e);
@@ -117,8 +119,26 @@ const HejkaPlugins = (() => {
         post({ api: API, type: "action", id, name, args: args || {} });
       });
     }
+    // Od programu 0.9.29: tłumaczenia z paczki (sekcja `languages`) – kluczem jest tekst z kodu wtyczki.
+    const entry = (key) => (catalog && Object.hasOwn(catalog.texts, key) ? catalog.texts[key] : undefined);
+    const fill = (text, args) => text.replace(/\{(\w+)\}/g, (all, k) => (args && Object.hasOwn(args, k) ? String(args[k]) : all));
+    function translate(text, args) {
+      const t = entry(text);
+      return fill(typeof t === "string" && t ? t : String(text), args);
+    }
+    function translateCount(n, one, few, many, args) {
+      const t = entry([one, few, many].join("|"));
+      let text = n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+      if (t && typeof t === "object") {
+        plural = plural || new Intl.PluralRules(catalog.language);
+        text = t[plural.select(n)] || t.other || text;
+      }
+      return fill(text, Object.assign({}, args, { n }));
+    }
     const hejka = Object.freeze({
       api: API,
+      tr: translate,
+      trn: translateCount,
       settings,
       plugin: info,
       on(name, fn) {
@@ -249,6 +269,7 @@ const HejkaPlugins = (() => {
         Object.assign(info, m.plugin);
         Object.freeze(info);
         Object.assign(settings, m.settings);
+        catalog = (m.context && m.context.texts) || null;
         return emit("start", m.context || {});
       }
       if (m.type === "filter") return runFilters(m);
