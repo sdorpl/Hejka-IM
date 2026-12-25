@@ -44,13 +44,14 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   specjalna 1, import, usunięcie) zamiast `USERLIST100`; katalog i wizytówki z `pubdir.mpa.gg.pl` zamiast
   `PUBDIR50` (ANALIZA „Lista i katalog z usług HTTP”). Serwer testowy mówi protokołem gadu i udaje obie usługi.
   Bramka dodatku zielona (71 testów jednostkowych, 18 z rdzeniem), scenariusz `gg` przechodzi. ☐ Prawdziwy
-  serwer numerem testowym (lista z usługi, zmiany, katalog). ☐ Limit odpowiedzi `http-request` w programie
-  (1 MiB) może nie pomieścić dużej listy z usługi (konto testowe: ok. 3800 kontaktów) – decyzja: wyższy limit
-  dla listy albo odczyt porcjami.
+  serwer numerem testowym (lista z usługi, zmiany, katalog). ◐ Duża lista: limit odpowiedzi
+  `http-request` wynosi od programu 0.9.21 8 MiB, a dodatek (2026-12-25, gałąź `gg-poprawki`, niescalona) czyta listę
+  ponad 3 MiB porcjami danych (starszy program – od 1 MiB); sprawdzone na 9990 kontaktach z serwerem testowym,
+  ☐ czy usługa GG przyjmuje odczyt wybranych danych – numerem testowym.
 - ✅ Dodatek 3.6: zdarzenia JSON serwera (`EVENT110` 0x84: rodzaj 2 = JSON, typ tekstowy w polu 4) rozdzielane
   według typu (`vegas/roulette_result`; inne – pomijane) i potwierdzane `ACK110` rodzaju 6 z polem „zrozumiane”
-  (jak klient GG); serwer testowy wysyła zdarzenia i liczy potwierdzenia. ☐ Powiadomienia `notifications/*` –
-  krok 4.
+  (jak klient GG); serwer testowy wysyła zdarzenia i liczy potwierdzenia. ✅ Powiadomienia `notifications/*` –
+  dodatek 3.12 (niżej).
 
 **Krok 1 – sam protokół (bez zmian API, od razu)**
 - ✅ Dodatek 3.6: błędy zaproszeń do konferencji (0x47: identyfikator, numer, kod – 1, 2, 3, 16; 32 „już

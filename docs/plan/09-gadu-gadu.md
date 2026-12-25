@@ -52,7 +52,7 @@ rdzeń z `../Hejka-IM`). Test okna – `tools/screenshots.sh --addon ../Hejka-GG
   autoryzacji kończy się komunikatem).
 - ◐ Katalog publiczny (dodatek 2.1): okno „Wyszukiwanie kontaktów” dla konta GG, pakiety sesji `PUBDIR50` (CP1250;
   API HTTP nowego GG wymaga OAuth z kluczami oficjalnego klienta – odrzucone, decyzja użytkownika). Działa
-  z serwerem testowym (scenariusz „gg”); ☐ czy serwery GG 11 jeszcze obsługują `PUBDIR50` – numerem testowym.
+  z serwerem testowym (scenariusz „gg”). Od dodatku 3.x na bibliotece gadu katalog idzie przez HTTP, nie `PUBDIR50`.
 - ◐ Awatary kontaktów GG (dodatek 2.1): wersja z pakietu `USER_DATA` (atrybut `avatar`), obrazek
   z `avatars.gg.pl/<numer>/s,big` (https, po błędzie http), pobierany tylko po zmianie wersji; ☐ sprawdzenie
   formatu atrybutu i adresu numerem testowym.
@@ -102,8 +102,8 @@ rdzeń z `../Hejka-IM`). Test okna – `tools/screenshots.sh --addon ../Hejka-GG
 - ✅ (dodatek 3.6) Błędy zaproszeń do konferencji GG (z analizy klienta GG, mała, z testem): pakiet 0x47 od serwera to kod
   błędu (1 uprawnienia, 2 klient, 3 serwer, 16 „zapraszany nie ma Cię na liście”, 32 już zaproszony) –
   dodatek dziś go pomija; komunikat w oknie konferencji. ✅ Tworzenie od razu
-  z uczestnikami (`CliConferenceCreateInvite` 0xb0, dodatek na bibliotece gadu – `rooms.rs`). ☐ Usuwanie
-  uczestnika (0x53) – do rozważenia po teście konferencji numerem testowym.
+  z uczestnikami (`CliConferenceCreateInvite` 0xb0, dodatek na bibliotece gadu – `rooms.rs`). ✅ Usuwanie
+  uczestnika (0x53) – dodatek 3.24.0; ☐ numerem testowym.
 - ✅ (dodatek 3.6) Stare zaproszenie DCC7 (0x20) – odrzucić pakietem 0x22 (powód 6) jak klient GG, żeby nadawca nie czekał
   (mała, z testem).
 - ◐ Przeczytanie i usuwanie wiadomości GG (dodatek 3.16.0, 2026-12-16, niżej „Rozbudowa…”, krok 1). ☐ czy serwer
@@ -179,7 +179,8 @@ rdzeń z `../Hejka-IM`). Test okna – `tools/screenshots.sh --addon ../Hejka-GG
 
 - ✅ Biblioteka gadu: `send_conference_image` (każdy uczestnik może poprosić o dane raz, do końca sesji; cccb6e3).
   Program od 0.9.4 wysyła `send-image` z `room` zamiast `to`; dodatek 3.16.0 wysyła wtedy obrazek do konferencji
-  (test `own_images_are_sent_on_request`). Odbiór obrazków w konferencjach już działał. ☐ numerem testowym.
+  (test `own_images_are_sent_on_request`). Odbiór: dodatek nie prosił o obrazki uczestników konferencji – poprawione 2026-12-25 na gałęzi
+  `gg-poprawki` dodatku (jeszcze niescalonej). ☐ numerem testowym.
 
 ### Losowanie GG – przejście do rozmowy i z powrotem ✅ (zlecenie użytkownika 2026-12-12; program 0.8.6, dodatek 3.10)
 
