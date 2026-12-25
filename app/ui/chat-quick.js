@@ -152,7 +152,9 @@
     else if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
       buttons[(at + (ev.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length].focus();
     } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
-      const all = usable();
+      let all = usable();
+      // Nad pierwszą narysowaną wiadomością mogą być starsze wiersze karty.
+      if (ev.key === "ArrowUp" && all[0]?.dataset.line === id && drawRows(current(), firstRow(current()) - ROWS)) all = usable();
       const row = all[all.findIndex((x) => x.dataset.line === id) + (ev.key === "ArrowUp" ? -1 : 1)];
       if (row) showByKey(row);
     } else return;

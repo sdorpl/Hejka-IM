@@ -4,7 +4,7 @@ Spis etapów: [PLAN.md](../PLAN.md)
 
 - ✅ Dodatki i paczki `.hjk` (odpowiednik `.aqq`; `hejka-theme`, odczyt ZIP na podstawie AQQ-RS): archiwum ZIP
   z opisem `addon.json` (rodzaje: skórka, emotikony, dźwięki), format dla autorów w `docs/DODATKI.md`,
-  przykłady w `docs/przyklady/`, pakowanie `tools/pack-addon.py`. Limity (paczka 32 MiB, 512 plików, plik 8 MiB,
+  przykłady w `docs/przyklady/`, pakowanie `tools/pack-addon.py`. Limity (paczka 32 MiB, 512 plików, plik 16 MiB,
   razem 64 MiB – także po rozpakowaniu), ścieżki bez wyjścia poza katalog, bez nazw urządzeń Windows i powtórzeń
   różniących się wielkością liter; ZIP64 i szyfrowanie – odmowa. Instalacja atomowa (katalog roboczy z `fsync`,
   próbne wczytanie, `rename`; uszkodzona paczka nie rusza zainstalowanej wersji). Wejścia: Program → „Zainstaluj

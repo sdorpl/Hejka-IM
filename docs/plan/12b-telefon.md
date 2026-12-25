@@ -338,6 +338,27 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     - ✖ profil `lto = "thin"`, `codegen-units = 1`: plik mniejszy o 7% (41,0 → 38,1 MB), ale praca wtyczek i listy
       praktycznie bez zmian, a budowa po zmianie w rdzeniu 170 → 413 s;
     - ☐ zapis stanu OMEMO – bez zmian bez osobnej analizy bezpieczeństwa.
+- ◐ **Audyt wydajności na komputerze i poprawki** (2026-12-25, zlecenie użytkownika, na 0.9.31; opis – `docs/ANALIZA.md`,
+  „Awatary, ustawienia i dźwięk” i „Okno rozmowy – odświeżanie”; raport i skrypty poza repo:
+  `target/perf/audyt-2026-12-25/`). Linux, 700 kontaktów, 670 awatarów, rozmowy po 500 wierszy:
+
+  | Pomiar | Przed | Po |
+  |---|---|---|
+  | AppImage: od startu do widocznej listy | 5,9–6,2 s | 1,9–2,6 s |
+  | Zmiana karty rozmowy (500 wierszy) | 280–300 ms | 70–76 ms |
+  | Zapis ustawień: najdłuższa klatka listy | ok. 365 ms | 17–18 ms |
+  | Zmiana jednego awatara: najdłuższa klatka | ok. 175 ms | 17–25 ms |
+  | Awatary wczytane bez pokazania na ekranie | 670 | 0 |
+  | Dźwięk po zagraniu | silnik działa stale (3,6–3,8% rdzenia) | uśpiony |
+  | Paczka AppImage zbudowana lokalnie | 224 MB | 182 MB |
+
+  - ✅ starsze strony historii dokładane nad czytanym wierszem (`mergeOlder`); ◐ w teście 9 stron wiersz
+    przesuwa się o 10 px, ale na ostatniej o 240 px, a na pierwszej raz o 19, raz o 240 px – przyczyna nieznana;
+  - ✅ kreska „Nowe wiadomości” była 32 px nad widokiem, teraz jest 8 px pod górną krawędzią;
+
+  - ✅ limit modułu WASM i pliku w paczce 8 → 16 MiB (moduł Discorda miał 8,26 z 8,39 MB); starszy program odrzuci
+    dodatek z modułem ponad 8 MiB, a paczka nie ma pola z wymaganą wersją programu – trzeba to napisać w opisie wydania;
+  - ☐ Windows, telefon, prawdziwe konta; ☐ wątek główny rdzenia (29 z 47 s pracy w sesji użytkownika) – przyczyna nieznana.
 - ✅ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
   w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`). Przed: przewijanie
   60 fps i szukajka < 0,2 s, ale wszystko, co dotyka całego DOM listy, trwało 0,3–0,5 s (powrót do Kontaktów,

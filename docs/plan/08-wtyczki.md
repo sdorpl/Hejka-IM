@@ -60,7 +60,7 @@ Model: wtyczki JS w Web Workerze (decyzja 2026-12-07). Opis zachowania i wynik s
   (README SDK, `Cargo.toml` Przekaźnika) i odświeża `docs/sdk.html`; `--check` w `tools/gate.sh` (bez SDK – ostrzeżenie).
 - ◐ Wykonawca WASM w rdzeniu – wtyczki protokołowe (inne sieci), `crates/hejka-wasm` na `wasmi` (decyzja
   2026-12-08). Opis ABI, zdarzeń i akcji – SDK, `docs/WTYCZKI.md` § „Wtyczki protokołowe (WASM)”.
-  - ✅ **Host WASM:** moduł `.wasm` z paczki `.hjk` (`plugin.module`, tylko binarny, do 8 MiB) w piaskownicy `wasmi`:
+  - ✅ **Host WASM:** moduł `.wasm` z paczki `.hjk` (`plugin.module`, tylko binarny, do 16 MiB, do 0.9.30 – 8 MiB) w piaskownicy `wasmi`:
     pamięć do 64 MiB, paliwo na każde zdarzenie (5 mld, ok. 1,5 s; zawieszenie = przerwanie i stan „błąd”
     w menedżerze), do 16 384 akcji i 2 MiB na wiadomość; jedyny import – `hejka.send`. Tryb awaryjny i wyłączenie wtyczki rozłączają jej
     konta. Linux sprawdzony; Windows i Android – ten sam kod (czysty Rust), ☐ sprawdzenie na urządzeniu.

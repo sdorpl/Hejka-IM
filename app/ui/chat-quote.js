@@ -49,6 +49,7 @@ function setQuote(k, id, quote) {
 function showQuoted(c, id) {
   const i = c.lines.findIndex((l) => l.id === id);
   let el = null;
+  if (i >= 0) drawRows(c, i - 20);
   for (let j = i; j >= 0 && !el; j -= 1) el = $(`#messages [data-line="${c.lines[j].id}"]`);
   if (!el) return false;
   const box = $("#messages");
@@ -72,14 +73,11 @@ function showQuoted(c, id) {
 /** Rozmowa, w której trwa przechodzenie do cytatu (jedno naraz). */
 let quoteJump = null;
 
-/** Wiersze dołożone w programie pokazane w oknie, bez przesunięcia czytanych. */
+/** Wiersze dołożone w programie pokazane w oknie, bez przesunięcia czytanych (`refreshMessages`). */
 async function showLoaded(k) {
   view.chats = await invoke("chat_list");
   if (key(current() || {}) !== k) return;
-  const box = $("#messages");
-  const fromEnd = box.scrollHeight - box.scrollTop;
   refreshMessages();
-  if (!stickToEnd) box.scrollTop = box.scrollHeight - fromEnd;
 }
 
 /** Kliknięcie cytatu w wierszu `id`: przejście do cytowanej wiadomości; starszą niż pokazane – po wczytaniu stron. */

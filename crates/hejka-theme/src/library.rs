@@ -1053,7 +1053,7 @@ mod tests {
             fs::write(&path, bad).unwrap();
             rejected(&lib);
         }
-        // Dobry nagłówek, rozmiar dokładnie na granicy i o bajt ponad nią (plik rzadki – bez zapisu 8 MiB).
+        // Dobry nagłówek, rozmiar dokładnie na granicy i o bajt ponad nią (plik rzadki – bez zapisu całości).
         fs::write(&path, b"\0asm\x01\0\0\0").unwrap();
         let file = fs::OpenOptions::new().write(true).open(&path).unwrap();
         file.set_len(plugin::MAX_MODULE as u64).unwrap();

@@ -370,7 +370,10 @@ async function loadPrevious(c) {
   }
   if (!n) return notice(tr("W archiwum nie ma wcześniejszej rozmowy."));
   await load();
-  if (key(current() || {}) === key(c)) $("#messages").scrollTop = 0; // w międzyczasie mogła być wybrana inna karta
+  const now = current();
+  if (!now || key(now) !== key(c)) return; // w międzyczasie mogła być wybrana inna karta
+  drawRows(now, 0);
+  $("#messages").scrollTop = 0;
 }
 
 // Starsze wiadomości (ponad wzór): przewinięcie na samą górę rozmowy albo pokoju dokłada stronę nad wierszami –
@@ -407,7 +410,7 @@ function showOlder() {
   const before = box.scrollHeight;
   box.querySelector(".older-messages")?.remove();
   const c = current();
-  const node = c && olderNode(c);
+  const node = c && !firstRow(c) && olderNode(c);
   if (node) box.prepend(node);
   // Pasek nie przesuwa czytanych wierszy (przy samej górze – widać go).
   if (box.scrollTop > 0) box.scrollTop += box.scrollHeight - before;
@@ -438,18 +441,38 @@ async function loadOlder(c, again, quiet) {
   } catch (e) {
     next = { state: "error", text: String(e) };
   }
-  if (added && !quiet) view.chats = await invoke("chat_list").catch(() => view.chats);
+  if (added && !quiet) await mergeOlder(k);
   if (next) older.set(k, next);
   else older.delete(k);
   if (quiet || key(current() || {}) !== k) return added;
-  // Wiersze czytane przed wczytaniem zostają na swoim miejscu na ekranie.
-  const box = $("#messages");
-  const fromEnd = box.scrollHeight - box.scrollTop;
-  renderMessages();
-  stickToEnd = false;
-  box.scrollTop = box.scrollHeight - fromEnd;
+  showOlder();
+  // Tylko nowe wiersze nad pokazanymi – czytane zostają na swoim miejscu na ekranie.
+  const now = current();
+  if (added && !drawRows(now, firstRow(now) - ROWS)) renderMessages();
   return added;
 }
+
+/** Ten sam obiekt z nową treścią. Program pomija puste pola, więc brak pola w `fresh` też jest zmianą. */
+function become(old, fresh) {
+  for (const f of Object.keys(old)) if (!(f in fresh)) delete old[f];
+  return Object.assign(old, fresh);
+}
+
+/** Dołożone strony z programu do karty `k`. Karta i jej dotychczasowe wiersze to nadal te same obiekty – używają ich
+ *  narysowane wiadomości (menu, odpowiedź). */
+async function mergeOlder(k) {
+  const list = await invoke("chat_list").catch(() => null);
+  if (!list) return;
+  const card = view.chats.find((x) => key(x) === k);
+  if (card && card.lines.length) firstRows.set(k, card.lines[firstRow(card)].id);
+  view.chats = list.map((x) => {
+    if (!card || key(x) !== k) return x;
+    const known = new Map(card.lines.map((l) => [l.id, l]));
+    const lines = x.lines.map((l) => (known.has(l.id) ? become(known.get(l.id), l) : l));
+    return become(card, { ...x, lines });
+  });
+}
+
 /** Kanał sieci otwarty bez wierszy (nic nowego od ostatniego razu): ostatnia strona historii od razu, bez ciągnięcia
  *  w dół. Chwila zwłoki – wiadomości z samego wejścia do kanału mają pierwszeństwo; raz na otwarcie karty. */
 const filled = new Set();
@@ -469,7 +492,13 @@ function fillEmpty() {
 }
 {
   const box = $("#messages");
-  const top = () => { const c = current(); if (c && box.scrollTop < 40) loadOlder(c); };
+  // Najpierw wiersze karty jeszcze nienarysowane (z zapasem, zanim widać górę), potem starsze strony.
+  const top = () => {
+    const c = current();
+    if (!c) return;
+    const from = firstRow(c);
+    if (from) { if (box.scrollTop < ROWS_AHEAD) drawRows(c, from - ROWS); } else if (box.scrollTop < 40) loadOlder(c);
+  };
   // `scroll` (suwak, klawiatura) – tylko ruch w górę przy tym samym układzie: zmiana rozmiaru okna, przerysowanie
   // i inna karta też dają to zdarzenie, a nie są prośbą użytkownika. Kółko i przeciągnięcie palcem – także gdy
   // wiersze mieszczą się bez przewijania.
@@ -490,7 +519,8 @@ $("#messages").addEventListener("contextmenu", (ev) => {
   const c = current();
   if (!c || ev.target.closest("[data-line]")) return;
   ev.preventDefault();
-  popup([{ label: tr("Wczytaj starsze wiadomości"), icon: "history", action: () => loadOlder(c, true) },
+  popup([{ label: tr("Wczytaj starsze wiadomości"), icon: "history",
+    action: () => { const from = firstRow(c); if (from) drawRows(c, from - ROWS); else loadOlder(c, true); } },
     c.room ? null : loadPreviousItem(c), { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() }].filter(Boolean), ev.clientX, ev.clientY);
 });
 
@@ -603,10 +633,13 @@ function refreshMessages() {
   const box = $("#messages");
   const atEnd = stickToEnd;
   const top = box.scrollTop;
+  const was = atEnd ? null : readingRow();
+  const c = current();
+  if (c && atEnd) firstRows.delete(key(c)); // na dole znów tylko ostatnie wiersze
   renderMessages();
   stickToEnd = atEnd;
   if (atEnd) scrollToEnd();
-  else box.scrollTop = top;
+  else if (!keepReading(was)) box.scrollTop = top;
 }
 
 /** Wiersz może należeć do pary plik–odnośnik (`mediaPairs`) albo galerii (`imageGroups`). */
@@ -631,7 +664,7 @@ function ownRow(c, old, line, i) {
 
 /** Poprzedni pokazany wiersz (bez schowanych w parze albo galerii – nie mają elementu). */
 function shownBefore(c, i) {
-  for (let j = i - 1; j >= 0; j -= 1) {
+  for (let j = i - 1; j >= firstRow(c); j -= 1) {
     const l = c.lines[j];
     if (l.system || $(`#messages [data-line="${l.id}"]`)) return l;
   }
@@ -646,6 +679,8 @@ function replaceLine(c, line) {
   const old = c.lines[i];
   c.lines[i] = line;
   if (key(c) !== view.active) return;
+  // Wiersz jeszcze nienarysowany – same dane (para i galeria mogą sięgać narysowanych).
+  if (i < firstRow(c) && !groupable(c, old) && !groupable(c, line)) return;
   const el = ownRow(c, old, line, i);
   if (!el) return refreshMessages();
   const box = $("#messages");
@@ -1915,24 +1950,87 @@ async function askSubject(c) {
 /** Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (etap 11). */
 const newMessagesNode = () => node(html`<div class="new-messages" role="separator"><span>${tr("Nowe wiadomości")}</span></div>`);
 
+// Rozmowa rysuje najpierw ostatnie ROWS wierszy karty, starsze – porcjami przy przewijaniu w górę: zmiana karty
+// z 500 wierszami trwała ok. 0,3 s i na ten czas zatrzymywała wszystkie okna (wspólny wątek JS).
+var ROWS = 100; // var – renderMessages może zadziałać przed tym wierszem
+var ROWS_AHEAD = 800; // tyle px od góry dorysowuje następną porcję
+var firstRows = new Map(); // klucz karty → id pierwszego narysowanego wiersza
+var topRow = []; // elementy pierwszego narysowanego wiersza (kreska, dzień, dymek)
+
+/** Numer pierwszego rysowanego wiersza karty: zapamiętany albo początek ostatnich ROWS; z „Nowymi
+ *  wiadomościami” – trochę przed kreską. Wiersza, którego karta już nie ma – od początku. */
+function firstRow(c) {
+  const id = firstRows.get(key(c));
+  if (id !== undefined) return Math.max(0, c.lines.findIndex((l) => l.id === id));
+  const from = Math.max(0, c.lines.length - ROWS);
+  const mark = c.first_unread ? c.lines.findIndex((l) => l.id === c.first_unread) : -1;
+  return mark < 0 ? from : Math.max(0, Math.min(from, mark - 10));
+}
+
+/** Elementy wierszy `from`…`to` (bez `to`) i pierwszego z nich (`top`). */
+function rowNodes(c, pairs, groups, from, to) {
+  const nodes = [];
+  let top = null;
+  let prev = null;
+  for (let i = from; i < to; i += 1) {
+    const l = c.lines[i];
+    if (c.first_unread && l.id === c.first_unread && i > 0) nodes.push(newMessagesNode());
+    if (pairs.hidden.has(l.id) || groups.hidden.has(l.id)) continue;
+    const day = dayNode(l, prev);
+    if (day) nodes.push(day);
+    nodes.push(lineNode(c, l, prev, pairs.links.get(l.id), groups.first.get(l.id)));
+    top ||= nodes.slice();
+    prev = l;
+  }
+  return { nodes, top: top || [] };
+}
+
+/** Początek rysowania nie wypada na wierszu schowanym w parze albo galerii – należy do wcześniejszego. */
+function shownFrom(c, pairs, groups, from) {
+  let i = Math.max(0, from);
+  while (i > 0 && (pairs.hidden.has(c.lines[i].id) || groups.hidden.has(c.lines[i].id))) i -= 1;
+  return i;
+}
+
+/** Dorysowuje wiersze bieżącej karty od `from` nad pokazanymi; czytane zostają na swoim miejscu na ekranie. */
+function drawRows(c, from) {
+  const old = firstRow(c);
+  if (key(c) !== view.active || old <= Math.max(0, from)) return false;
+  const box = $("#messages");
+  const fromEnd = box.scrollHeight - box.scrollTop;
+  const pairs = mediaPairs(c);
+  const groups = imageGroups(c, pairs);
+  const start = shownFrom(c, pairs, groups, from);
+  firstRows.set(key(c), c.lines[start].id);
+  if (topRow.length && topRow.every((el) => el.parentNode === box)) {
+    // Dotąd pierwszy wiersz od nowa: miał nagłówek i dzień, bo nie miał nad sobą innych.
+    const rows = rowNodes(c, pairs, groups, start, old + 1);
+    topRow.forEach((el) => el.remove());
+    box.prepend(...rows.nodes);
+    topRow = rows.top;
+    if (!start) showOlder();
+  } else renderMessages();
+  stickToEnd = false;
+  box.scrollTop = box.scrollHeight - fromEnd;
+  reading = readingRow();
+  return true;
+}
+
 function renderMessages() {
   const c = current();
   const box = $("#messages");
   const nodes = [];
+  topRow = [];
   if (c) {
-    const top = olderNode(c);
-    if (top) nodes.push(top);
     const pairs = mediaPairs(c);
     const groups = imageGroups(c, pairs);
-    let prev = null;
-    c.lines.forEach((l, i) => {
-      if (c.first_unread && l.id === c.first_unread && i > 0) nodes.push(newMessagesNode());
-      if (pairs.hidden.has(l.id) || groups.hidden.has(l.id)) return;
-      const day = dayNode(l, prev);
-      if (day) nodes.push(day);
-      nodes.push(lineNode(c, l, prev, pairs.links.get(l.id), groups.first.get(l.id)));
-      prev = l;
-    });
+    const from = c.lines.length ? shownFrom(c, pairs, groups, firstRow(c)) : 0;
+    if (from) firstRows.set(key(c), c.lines[from].id);
+    const top = from ? null : olderNode(c);
+    if (top) nodes.push(top);
+    const rows = rowNodes(c, pairs, groups, from, c.lines.length);
+    nodes.push(...rows.nodes);
+    topRow = rows.top;
     // Pusta rozmowa – zachęta zamiast pustego pola (widoczna tylko w nowym interfejsie telefonu, chat.css; M3.8).
     if (!nodes.length) {
       nodes.push(node(html`<div class="empty-chat" role="status">${c.room ? tr("Brak wiadomości w tym pokoju.")
@@ -1942,8 +2040,10 @@ function renderMessages() {
   box.replaceChildren(...nodes);
   const mark = box.querySelector(".new-messages");
   // Z nieprzeczytanymi – od kreski (jeśli się mieści), inaczej na koniec.
-  if (mark && box.scrollHeight - mark.offsetTop > box.clientHeight) {
-    box.scrollTop = mark.offsetTop - 8;
+  // Położenie w treści: `offsetTop` liczy się od okna, nie od pola rozmowy.
+  const markTop = mark ? mark.offsetTop - (mark.offsetParent === box ? 0 : box.offsetTop) : 0;
+  if (mark && box.scrollHeight - markTop > box.clientHeight) {
+    box.scrollTop = markTop - 8;
     stickToEnd = false;
   } else scrollToEnd();
   renderSending();
@@ -2037,12 +2137,50 @@ function scrollToEnd() {
   box.scrollTop = box.scrollHeight;
   stickToEnd = true;
 }
+
+// Czytany wiersz (pierwszy zaczynający się w widoku – ucięty u góry może sam urosnąć) zostaje na swoim miejscu na ekranie, gdy nad nim zmienia się wysokość – obrazki
+// dorysowanych i dołożonych wierszy wczytują się później (WebKit nie ma `overflow-anchor`).
+var reading = null; // { el, id, off, scroll } – var jak `stickToEnd`
+function readingRow() {
+  const box = $("#messages");
+  const view = box.getBoundingClientRect();
+  const at = (el) => el && { el, id: el.dataset.line, off: el.offsetTop - box.scrollTop, scroll: box.scrollTop };
+  let partly = null;
+  for (const el of box.children) {
+    if (!el.dataset.line) continue;
+    const r = el.getBoundingClientRect();
+    if (r.bottom <= view.top) continue;
+    if (r.top >= view.bottom) break;
+    if (r.top >= view.top) return at(el);
+    partly ||= el;
+  }
+  return at(partly);
+}
+/** Po przerysowaniu: wiersz `was` (z `readingRow`) znów w tym samym miejscu; `false` – nie ma go. */
+function keepReading(was) {
+  const box = $("#messages");
+  const el = was && box.querySelector(`:scope > [data-line="${was.id}"]`);
+  if (!el) return false;
+  box.scrollTop = el.offsetTop - was.off;
+  reading = readingRow();
+  return true;
+}
 {
   const box = $("#messages");
   box.addEventListener("scroll", () => {
     stickToEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    reading = stickToEnd ? null : readingRow();
   }, { passive: true });
-  const keep = () => { if (stickToEnd) box.scrollTop = box.scrollHeight; };
+  const keep = () => {
+    if (stickToEnd) { box.scrollTop = box.scrollHeight; return; }
+    // Inne położenie niż zapamiętane – ktoś właśnie przewinął (cytat, szukanie): nowe miejsce, nie poprawka.
+    if (reading && reading.el.isConnected && box.scrollTop === reading.scroll) {
+      const shift = reading.el.offsetTop - box.scrollTop - reading.off;
+      if (!shift) return;
+      box.scrollTop += shift;
+    }
+    reading = readingRow();
+  };
   // Obrazki (load nie bąbelkuje – faza przechwytywania), zmiana rozmiaru pola i treści.
   box.addEventListener("load", keep, true);
   const ro = new ResizeObserver(keep);
@@ -2736,6 +2874,7 @@ function activate(k) {
   const left = changed && current();
   if (left) left.first_unread = 0;
   view.active = k;
+  if (changed) firstRows.delete(k);
   const c = current();
   // Wtyczki z uprawnieniem tabs.read dostają „tab-activated” (rdzeń sprawdza, że karta jest).
   if (c && changed) invoke("plugin_tab_activated", { account: c.account, jid: c.jid }).catch(() => {});

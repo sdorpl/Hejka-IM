@@ -62,7 +62,7 @@ impl Limits {
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            module: 8 * 1024 * 1024,
+            module: 16 * 1024 * 1024,
             memory: 64 * 1024 * 1024,
             // Ok. 1,5 s pracy – wyłapuje pętlę bez końca, a mieści listę 10 000 kontaktów GG
             // (3000 kontaktów z opisami to ok. 0,43 mld).

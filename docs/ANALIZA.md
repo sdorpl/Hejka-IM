@@ -2495,6 +2495,16 @@ serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConfli
   w przeglądarce systemu; rdzeń przepuszcza tylko `http`/`https` do 2048 znaków bez odstępów i znaków sterujących.
   `xmpp:` – zwykły tekst (powiązania – etap 7).
 
+## Awatary, ustawienia i dźwięk – mniej pracy okien (2026-12-25, od 0.9.31, własne)
+
+- **Awatary** (`common.js`): `avatarNode` pobiera obrazek dopiero, gdy element widać (`IntersectionObserver`) – schowane
+  przez „tylko zaznaczony” i te daleko na liście nic nie kosztują. Rdzeń zbiera zmiany przez 250 ms (`avatar_changed`
+  w `files.rs`): jeden zapis spisu i jedno `avatars-changed` z listą adresów (`null` – wszystkie).
+- **Ustawienia** (`main.js`, `refreshSettings`): wiersze listy powstają od nowa tylko po zmianie emotikonów.
+- **Dźwięk** (`tone`): `AudioContext` jest usypiany po sygnale; działający budził procesor ok. 1000 razy na sekundę.
+- **AppImage**: tylko wtyczki GStreamera z `packaging/linux/gstreamer-plugins.txt` (`tools/gstreamer-set.sh`). Paczka
+  montuje się za każdym razem pod inną ścieżką, więc GStreamer sprawdza je przy każdym starcie, a okno na to czeka.
+
 ## Okno rozmowy – odświeżanie (2026-12-22)
 
 Pomiary i liczby – `docs/PLAN.md`, „Pomiar przed częścią 2 i po niej”. Zasady w `app/ui/chat.js`:
@@ -2506,6 +2516,13 @@ Pomiary i liczby – `docs/PLAN.md`, „Pomiar przed częścią 2 i po niej”. 
   (`replaceLine`). Pełne przerysowanie zostaje, gdy zmiana może sięgać dalej (`ownRow`): wiersz należy albo zaczyna
   należeć do pary plik–odnośnik lub galerii, jest schowany, przechodzi na „/me” lub z powrotem. Rdzeń przysyła cały
   wiersz bez pustych pól, więc zastępuje on stary, a nie łączy się z nim.
+- **Najpierw ostatnie 100 wierszy** (`ROWS`, `firstRow`, od 0.9.31): zmiana karty nie rysuje całej rozmowy. Starsze
+  wiersze karty dorysowuje `drawRows` porcjami przy przewijaniu w górę (zapas 800 px); dopiero nad pierwszym
+  wierszem karty działa `loadOlder`. Szukanie i „Wczytaj ostatnią rozmowę” rysują całą kartę, przejście do cytatu –
+  tyle, ile trzeba, a karta z „Nowymi wiadomościami” zaczyna się trochę przed kreską.
+- **Czytany wiersz zostaje na miejscu** (`readingRow`, `keepReading`, od 0.9.31): WebKit nie ma `overflow-anchor`, więc
+  okno samo wyrównuje przewinięcie, gdy obrazki nad wierszem dostają wysokość. Strony z `loadOlder` dokłada
+  `mergeOlder` do tych samych obiektów, a `drawRows` rysuje tylko nowe wiersze – pokazane nie powstają od nowa.
 - **Doręczenie i przeczytanie** (`chat-delivered`, `chat-displayed`) – tylko klasa wierszy. Znacznik „przeczytane”
   obejmuje wcześniejsze wiadomości i jest jednym zdarzeniem z listą wierszy.
 - **Obrazki** (`imageItem`) – adresy `data:` i miniatury w pamięci okna, do 200 pozycji i 32 MB; wypadają najdawniej

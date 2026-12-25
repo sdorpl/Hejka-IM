@@ -1,0 +1,75 @@
+# Wtyczki GStreamera w AppImage (tools/build-linux.sh). AppImage montuje się za każdym razem pod inną ścieżką, więc
+# GStreamer przy każdym starcie sprawdza wszystkie od nowa, a WebKit czeka z rysowaniem okna: z całym zestawem systemu
+# (ok. 250) lista pojawiała się po ok. 6 s, z tym – po ok. 1,6 s (pomiar 2026-12-25). Nowy element w app/src/media.rs
+# = dopisz tu jego wtyczkę. Bez znaku – obowiązkowa (brak przerywa budowę); „?” – dołączana, gdy jest w systemie.
+
+# podstawy, odtwarzanie i nagrywanie w WebKit
+coreelements
+app
+playback
+typefindfunctions
+encoding
+? transcode
+? gio
+inter
+
+# dźwięk: urządzenia i przetwarzanie
+autodetect
+pulseaudio
+? alsa
+? pipewire
+audioconvert
+audioresample
+audiomixer
+audiorate
+audiotestsrc
+audiofx
+volume
+level
+interleave
+? webrtcdsp
+
+# obraz: kamera, przetwarzanie, wyświetlanie
+video4linux2
+? videoconvertscale
+? videoconvert
+? videoscale
+videorate
+videofilter
+videotestsrc
+? opengl
+jpeg
+? png
+
+# rozmowy (webrtcbin)
+webrtc
+nice
+dtls
+srtp
+? sctp
+rtp
+rtpmanager
+vpx
+opus
+
+# formaty plików dźwiękowych i filmów
+wavparse
+? wavenc
+ogg
+vorbis
+isomp4
+matroska
+id3demux
+audioparsers
+flac
+? opusparse
+? videoparsersbad
+? mpg123
+? lame
+# AAC: nagrywanie wiadomości głosowych do .m4a (MediaRecorder); bez niej zostaje sam WebM
+? voaacenc
+? libav
+? faad
+? openh264
+? subparse
+? rawparse

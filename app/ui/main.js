@@ -70,9 +70,21 @@ async function loadState() {
   await Promise.all([Hejka.emoticons(), Hejka.skinReady]);
 }
 
+let rosterEmoticons = 0; // wersja emotikonów, z którą powstały wiersze listy
 async function refreshAll() {
   await loadState();
-  resetRosterNodes(); // ustawienia (opcje wyglądu, emotikony) mogły się zmienić – wiersze od nowa
+  resetRosterNodes(); // dodatki (skórka, emotikony) mogły się zmienić – wiersze od nowa
+  rosterEmoticons = Hejka.emoticonsVersion();
+  await Promise.all([refreshOverview(), refreshRoster()]);
+}
+
+/** Zmiana ustawień: wiersze listy od nowa tylko po zmianie emotikonów – opisy są w podpisie wiersza, awatary
+ *  i JID przełącza arkusz, a szablony skórki mają własne zdarzenie (`onTemplates`). */
+async function refreshSettings() {
+  await loadState();
+  const version = Hejka.emoticonsVersion();
+  if (version !== rosterEmoticons) resetRosterNodes();
+  rosterEmoticons = version;
   await Promise.all([refreshOverview(), refreshRoster()]);
 }
 
@@ -2490,7 +2502,7 @@ listen("call-changed", () => {
 if (document.documentElement.classList.contains("mobile")) {
   invoke("call_current").then((c) => { if (HejkaRinging.isRinging(c)) showRinging(c); }).catch(() => {});
 }
-listen("settings-changed", () => { refreshAll(); loadSounds(); });
+listen("settings-changed", () => { refreshSettings(); loadSounds(); });
 listen("addons-changed", () => { refreshAll(); loadSounds(); });
 listen("skin-changed", () => loadSounds()); // dźwięki skórki
 
@@ -2512,15 +2524,20 @@ const TONES = {
   call_in: [659, 784, 659, 784, 659, 784],
   call_end: [784, 523],
 };
-const sounds = { view: null, ctx: null };
+const sounds = { view: null, ctx: null, sleep: 0 };
 
 async function loadSounds() {
   sounds.view = await invoke("sounds_view").catch(() => null);
 }
 
+/** Tony wbudowane. Kontekst dźwięku śpi poza tonami: działający pracuje bez przerwy także w ciszy
+ *  (WebKitGTK – ok. 1000 wybudzeń na sekundę do zamknięcia programu). */
 function tone(notes, volume) {
   sounds.ctx = sounds.ctx || new AudioContext();
   const ctx = sounds.ctx;
+  clearTimeout(sounds.sleep);
+  // Zawsze, nie tylko w stanie „suspended” – zaczęte usypianie jeszcze go nie pokazuje.
+  ctx.resume().catch(() => {});
   let t = ctx.currentTime + 0.01;
   for (const f of notes) {
     const osc = ctx.createOscillator();
@@ -2535,6 +2552,8 @@ function tone(notes, volume) {
     osc.stop(t + 0.12);
     t += 0.1;
   }
+  // Zapas na bufor urządzenia i wznowienie, żeby nie uciąć końcówki.
+  sounds.sleep = setTimeout(() => ctx.suspend().catch(() => {}), notes.length * 100 + 1500);
 }
 
 // Dzwonek powtarzany w czasie pytania o odbiór rozmowy (rdzeń sprawdza ustawienia dźwięków).

@@ -411,8 +411,8 @@ impl Field {
 
 /// Najwięcej adresów sieci wtyczki protokołowej.
 pub const MAX_NETWORK: usize = 16;
-/// Największy moduł WASM wtyczki.
-pub const MAX_MODULE: usize = 8 * 1024 * 1024;
+/// Największy moduł WASM wtyczki (do programu 0.9.30 – 8 MiB); ten sam limit ma piaskownica (`hejka-wasm`).
+pub const MAX_MODULE: usize = 16 * 1024 * 1024;
 /// Początek każdego modułu WASM.
 const WASM_MAGIC: &[u8] = b"\0asm";
 /// Największa ikona stanu sieci (SVG albo PNG).
@@ -2043,8 +2043,9 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
         // Sam moduł wczytuje `load_module`; tu tylko sprawdzenie, że jest w paczce (rozmiar i nagłówek).
         if !files.starts_with(module, MAX_MODULE, WASM_MAGIC) {
             return Err(bad(tr!(
-                "brak modułu {module}, nie jest WASM albo ma ponad 8 MiB",
-                module = module
+                "brak modułu {module}, nie jest WASM albo ma ponad {max} MiB",
+                module = module,
+                max = MAX_MODULE / (1024 * 1024)
             )));
         }
         return Ok((plugin, String::new()));

@@ -482,14 +482,15 @@ impl AvatarStore {
         check_avatar(&data).map(|k| (k, data))
     }
 
-    /// Przypisuje adresowi skrót (pusty – brak awatara). Zwraca `true`, gdy coś się zmieniło.
-    pub fn assign(&mut self, jid: &str, hash: Option<&str>) -> Result<bool, StoreError> {
+    /// Przypisuje adresowi skrót (pusty – brak awatara) w pamięci; na dysk – [`Self::save`], raz dla serii
+    /// zmian (każdy zapis to `fsync`). Zwraca `true`, gdy coś się zmieniło.
+    pub fn assign(&mut self, jid: &str, hash: Option<&str>) -> bool {
         let jid = jid.trim();
         if jid.is_empty() || jid.len() > 3071 {
-            return Ok(false);
+            return false;
         }
         let changed = match hash {
-            Some(h) if !is_hash(h) => return Ok(false),
+            Some(h) if !is_hash(h) => return false,
             Some(h) => {
                 self.index
                     .by_jid
@@ -501,9 +502,13 @@ impl AvatarStore {
         };
         if changed {
             self.index.sanitize();
-            store::save_json(&self.dir.join(Self::INDEX), &self.index)?;
         }
-        Ok(changed)
+        changed
+    }
+
+    /// Zapisuje spis przypisań.
+    pub fn save(&self) -> Result<(), StoreError> {
+        store::save_json(&self.dir.join(Self::INDEX), &self.index)
     }
 }
 
@@ -717,9 +722,15 @@ mod tests {
         assert_eq!(s.put(h, PNG).unwrap(), ImageKind::Png);
         assert!(s.has(h));
         assert_eq!(s.get(h).unwrap().1, PNG);
-        assert!(s.assign("ola@example.org", Some(h)).unwrap());
-        assert!(!s.assign("ola@example.org", Some(h)).unwrap());
-        assert!(!s.assign("ola@example.org", Some("zły")).unwrap());
+        assert!(s.assign("ola@example.org", Some(h)));
+        assert!(!s.assign("ola@example.org", Some(h)));
+        assert!(!s.assign("ola@example.org", Some("zły")));
+        // Na dysku dopiero po zapisie.
+        assert_eq!(
+            AvatarStore::open(&root).unwrap().hash_of("ola@example.org"),
+            None
+        );
+        s.save().unwrap();
         let s2 = AvatarStore::open(&root).unwrap();
         assert_eq!(s2.hash_of("ola@example.org"), Some(h));
         assert_eq!(s2.hash_of("jan@example.org"), None);
@@ -727,7 +738,7 @@ mod tests {
         std::fs::write(root.join("avatars").join(h), b"<svg/>").unwrap();
         assert!(s2.get(h).is_none());
         let mut s3 = s2.clone();
-        assert!(s3.assign("ola@example.org", None).unwrap());
+        assert!(s3.assign("ola@example.org", None));
         assert_eq!(s3.hash_of("ola@example.org"), None);
         // Uszkodzony spis – pamięć od nowa, bez błędu.
         std::fs::write(root.join("avatars").join("index.json"), b"{").unwrap();

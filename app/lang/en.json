@@ -2757,7 +2757,7 @@
     "plugin.upload: brak napisu („label”)": "plugin.upload: no label (“label”)",
     "plugin.upload wymaga listy hostów „http” (pliki idą tylko na te hosty)": "plugin.upload requires an “http” host list (files go only to those hosts)",
     "uprawnienie „files.upload” i pole „upload” muszą występować razem": "the “files.upload” permission and the “upload” field must appear together",
-    "brak modułu {module}, nie jest WASM albo ma ponad 8 MiB": "module {module} is missing, is not WASM or is over 8 MiB",
+    "brak modułu {module}, nie jest WASM albo ma ponad {max} MiB": "module {module} is missing, is not WASM or is over {max} MiB",
     "brak skryptu {script} albo jest większy niż 512 KiB": "script {script} is missing or larger than 512 KiB",
     "skrypt {script} nie jest w UTF-8": "script {script} is not UTF-8",
     "skrypt {script} zawiera znak NUL": "script {script} contains a NUL character",

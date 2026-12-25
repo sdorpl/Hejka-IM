@@ -11,8 +11,8 @@ use crate::Error;
 
 /// Najwięcej plików w paczce.
 pub const MAX_ENTRIES: usize = 512;
-/// Największy plik po rozpakowaniu.
-pub const MAX_ENTRY_BYTES: usize = 8 * 1024 * 1024;
+/// Największy plik po rozpakowaniu – tyle, co moduł WASM wtyczki.
+pub const MAX_ENTRY_BYTES: usize = crate::plugin::MAX_MODULE;
 /// Najwięcej danych po rozpakowaniu całej paczki.
 pub const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
 /// Najgłębsze zagnieżdżenie katalogów i najdłuższa nazwa jednego elementu ścieżki.

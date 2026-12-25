@@ -38,6 +38,9 @@ function selectMatch(el, start, length) {
 
 function findNext(reverse) {
   if (!find.text) return openFind();
+  // Szukanie idzie po narysowanych wierszach – najpierw cała karta.
+  const chat = current();
+  if (chat && drawRows(chat, 0)) find.line = -1;
   const lines = [...document.querySelectorAll("#messages > *")];
   if (!lines.length) return;
   const up = reverse ? !find.up : find.up;

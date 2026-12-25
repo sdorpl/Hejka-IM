@@ -6,7 +6,7 @@
 //! odnośnik od rozmówcy – `hejka_xmpp::http` (tylko http/https, bez sieci lokalnej, limity); awatar –
 //! rodzaj po treści i limit (`hejka_core::media`); identyfikatory transferów – liczby z tej tablicy.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -154,6 +154,8 @@ pub struct Files {
     avatars: Mutex<Option<AvatarStore>>,
     /// Awatary, o które program poprosił: skrót → kiedy.
     fetching: Mutex<HashMap<String, Instant>>,
+    /// Adresy ze zmienionym awatarem, czekające na wspólny zapis i odświeżenie okien.
+    avatar_changes: Mutex<BTreeSet<String>>,
     /// Usługa wysyłania plików każdego konta: limit rozmiaru (jeśli podany).
     upload: Mutex<BTreeMap<u32, Option<u64>>>,
     transfers: Mutex<VecDeque<Transfer>>,
@@ -340,6 +342,34 @@ fn ask_again(asked: &mut HashMap<String, Instant>, hash: &str, now: Instant) -> 
     true
 }
 
+/// Tyle program zbiera zmiany awatarów, zanim zapisze spis i odświeży okna: przy pierwszym połączeniu
+/// przychodzą setki, a każda osobno oznaczała `fsync` i odświeżenie list we wszystkich oknach.
+const AVATARS_TOGETHER: Duration = Duration::from_millis(250);
+
+/// Awatar adresu się zmienił: jeden zapis spisu i jedno zdarzenie `avatars-changed` (lista adresów) na serię.
+/// Zmiany niezapisane przed zamknięciem programu sieć podaje znowu przy połączeniu.
+fn avatar_changed(app: &AppHandle, jid: &str) {
+    {
+        let files = app.state::<Files>();
+        let mut waiting = lock(&files.avatar_changes);
+        let first = waiting.is_empty();
+        waiting.insert(jid.trim().to_owned());
+        if !first {
+            return;
+        }
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(AVATARS_TOGETHER).await;
+        let files = app.state::<Files>();
+        let jids = std::mem::take(&mut *lock(&files.avatar_changes));
+        if let Some(Err(e)) = files.with_avatars(&app, |s| s.save()) {
+            let _ = app.emit("notice", tr!("Nie zapisano awatara: {error}", error = e));
+        }
+        let _ = app.emit("avatars-changed", jids);
+    });
+}
+
 /// Zdarzenia awatarów i wysyłania plików z połączenia konta.
 pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
     let files = app.state::<Files>();
@@ -350,23 +380,15 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             }
             match hash {
                 None => {
-                    if files
-                        .with_avatars(app, |s| s.assign(&jid, None))
-                        .and_then(Result::ok)
-                        == Some(true)
-                    {
-                        let _ = app.emit("avatars-changed", ());
+                    if files.with_avatars(app, |s| s.assign(&jid, None)) == Some(true) {
+                        avatar_changed(app, &jid);
                     }
                 }
                 Some(h) => {
                     let have = files.with_avatars(app, |s| s.has(&h)).unwrap_or(false);
                     if have {
-                        if files
-                            .with_avatars(app, |s| s.assign(&jid, Some(&h)))
-                            .and_then(Result::ok)
-                            == Some(true)
-                        {
-                            let _ = app.emit("avatars-changed", ());
+                        if files.with_avatars(app, |s| s.assign(&jid, Some(&h))) == Some(true) {
+                            avatar_changed(app, &jid);
                         }
                     } else if ask_again(&mut lock(&files.fetching), &h, Instant::now()) {
                         let _ = app.state::<Net>().send(
@@ -384,12 +406,12 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             }
             let res = files.with_avatars(app, |s| {
                 s.put(&hash, &data)?;
-                s.assign(&jid, Some(&hash)).map_err(|e| e.to_string())
+                s.assign(&jid, Some(&hash));
+                Ok::<_, String>(())
             });
             match res {
-                Some(Ok(_)) => {
-                    let _ = app.emit("avatars-changed", ());
-                }
+                // Także bez zmiany przypisania: plik mógł wrócić po usunięciu z dysku.
+                Some(Ok(())) => avatar_changed(app, &jid),
                 Some(Err(e)) => {
                     let _ = app.emit("notice", tr!("Nie zapisano awatara: {error}", error = e));
                 }

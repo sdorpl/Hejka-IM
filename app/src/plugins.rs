@@ -5209,6 +5209,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn package_and_sandbox_have_the_same_module_limit() {
+        // Rozjazd: paczka instaluje się poprawnie, a wtyczka nie startuje.
+        assert_eq!(
+            hejka_wasm::sandbox::Limits::default().module,
+            hejka_theme::plugin::MAX_MODULE
+        );
+    }
+
+    #[test]
     fn disabled_reason_known_and_unknown() {
         for t in [HUNG, FLOOD, FAILED_START] {
             let saved = t.replace("{name}", "Radio");

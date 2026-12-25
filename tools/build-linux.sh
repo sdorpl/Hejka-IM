@@ -135,6 +135,14 @@ if [ -n "$bundles" ]; then
         PATH="$pe_dir/squashfs-root/usr/bin:$PATH"
         export PATH
     fi
+    # Tylko potrzebne wtyczki GStreamera – z całym zestawem systemu AppImage startował ok. 6 s (opis w pliku listy).
+    # Zmienną czyta wtyczka linuxdeploy; katalog AppDir z poprzedniej budowy trzyma stary zestaw – od nowa.
+    if [ "$appimage" = 1 ]; then
+        gst_dir="$(mktemp -d)"
+        tools/gstreamer-set.sh "$gst_dir"
+        export GSTREAMER_PLUGINS_DIR="$gst_dir"
+        rm -rf target/release/bundle/appimage/*.AppDir
+    fi
     # RPM (Fedora; pakowacz Tauri, bez rpmbuild): zależności jak w .deb, nazwy pakietów Fedory.
     # Biblioteki zasobnika pakowacz i tak dopisuje jako wymagane (libayatana-appindicator3.so.1).
     # „Recommends” – warstwa powłoki i wtyczki GStreamera do rozmów.
@@ -158,6 +166,7 @@ if [ -n "$bundles" ]; then
         tail -20 "$dist/tauri-build.log" >&2
         exit 1
     }
+    [ -z "${gst_dir:-}" ] || rm -rf "$gst_dir"
     if [ "$rpm" = 1 ]; then
         rpm_file="$(ls -t target/release/bundle/rpm/*.rpm | head -1)"
         rpm_name="hejka-im-${version}-1.x86_64.rpm"
