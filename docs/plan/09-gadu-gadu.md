@@ -179,8 +179,8 @@ rdzeń z `../Hejka-IM`). Test okna – `tools/screenshots.sh --addon ../Hejka-GG
 
 - ✅ Biblioteka gadu: `send_conference_image` (każdy uczestnik może poprosić o dane raz, do końca sesji; cccb6e3).
   Program od 0.9.4 wysyła `send-image` z `room` zamiast `to`; dodatek 3.16.0 wysyła wtedy obrazek do konferencji
-  (test `own_images_are_sent_on_request`). Odbiór: dodatek nie prosił o obrazki uczestników konferencji – poprawione 2026-12-25 na gałęzi
-  `gg-poprawki` dodatku (jeszcze niescalonej). ☐ numerem testowym.
+  (test `own_images_are_sent_on_request`). Odbiór: dodatek nie prosił o obrazki uczestników konferencji – poprawione 2026-12-25
+  (`main` dodatku, jeszcze niewydane). ☐ numerem testowym.
 
 ### Losowanie GG – przejście do rozmowy i z powrotem ✅ (zlecenie użytkownika 2026-12-12; program 0.8.6, dodatek 3.10)
 

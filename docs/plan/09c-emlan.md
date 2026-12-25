@@ -35,7 +35,7 @@ czysty EmLan.
     klucza, „Zweryfikuj komputer…”, „Wymagaj szyfrowania”. Bez Ed25519 – tożsamość potwierdza sam klucz X25519.
   - ✅ Klucz w magazynie konta (`store`, od programu 0.9.4) – bez nowej usługi „sekret wtyczki”: `secrets.json` ma tę
     samą ochronę (plik tylko dla właściciela).
-  - ✅ Kłódka rozmowy (dodatek 1.5.0, gałąź `program-0.9.29`, wymaga programu 0.9.29; zgoda na API 2026-12-25): akcja
+  - ✅ Kłódka rozmowy (dodatek 1.5.0, jeszcze niewydany, wymaga programu 0.9.29; zgoda na API 2026-12-25): akcja
     `chat-encryption`, kliknięcie otwiera „Zweryfikuj komputer…”; zaszyfrowane wiadomości mają też kłódkę przy czasie.
 - ✅ **B. Konferencje (`rooms`)** (dodatek 1.4.0, 2026-12-22; `Hejka-EmLan/src/rooms.rs`): pokój bez serwera do 20
   osób, zaproszenia, lista scalana wpis po wpisie (zamiast „ostatnia wersja wygrywa” – ta gubiła równoczesne zmiany),

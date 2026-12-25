@@ -45,7 +45,7 @@ potem sprawdzenie numerem testowym użytkownika (tylko za jego zgodą, bez pisan
   `PUBDIR50` (ANALIZA „Lista i katalog z usług HTTP”). Serwer testowy mówi protokołem gadu i udaje obie usługi.
   Bramka dodatku zielona (71 testów jednostkowych, 18 z rdzeniem), scenariusz `gg` przechodzi. ☐ Prawdziwy
   serwer numerem testowym (lista z usługi, zmiany, katalog). ◐ Duża lista: limit odpowiedzi
-  `http-request` wynosi od programu 0.9.21 8 MiB, a dodatek (2026-12-25, gałąź `gg-poprawki`, niescalona) czyta listę
+  `http-request` wynosi od programu 0.9.21 8 MiB, a dodatek (2026-12-25, na `main`, jeszcze niewydane) czyta listę
   ponad 3 MiB porcjami danych (starszy program – od 1 MiB); sprawdzone na 9990 kontaktach z serwerem testowym,
   ☐ czy usługa GG przyjmuje odczyt wybranych danych – numerem testowym.
 - ✅ Dodatek 3.6: zdarzenia JSON serwera (`EVENT110` 0x84: rodzaj 2 = JSON, typ tekstowy w polu 4) rozdzielane
