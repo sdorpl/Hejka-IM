@@ -3589,7 +3589,12 @@ async fn api3_message_changes() {
     let f = peer.event("file-send").await;
     assert_eq!((f["room"].as_str(), f.get("to")), (Some("k1"), None));
     // Poprawki wyłączone w ustawieniach – poprawka od rozmówcy jak zwykła wiadomość.
+    // Polecenia i wiadomości z sieci idą osobnymi kanałami: następne polecenie potwierdza, że ustawienie już działa.
     handle.send(Command::SetExtras(hejka_xmpp::Extras::default()));
+    handle.send(Command::SyncArchive {
+        after: Some("p-2".into()),
+    });
+    assert_eq!(peer.event("history-sync").await, json!({ "after": "p-2" }));
     peer.act(
         "message-correct",
         json!({ "from": "bob", "id": "n-1", "body": "Nowa" }),
@@ -5163,11 +5168,17 @@ async fn api3_correct_with_media() {
     cfg.http = vec!["drive.example.com".into()];
     let (addr, _server) = media_server().await;
     cfg.http_test = Some(addr);
-    let (handle, mut rx, peer) = online(cfg).await;
+    let (handle, mut rx, mut peer) = online(cfg).await;
     handle.send(Command::SetExtras(hejka_xmpp::Extras {
         corrections: true,
         ..Default::default()
     }));
+    // Zdarzenie następnego polecenia = ustawienie już działa (wiadomości idą innym kanałem).
+    handle.send(Command::Plugin {
+        name: "command".into(),
+        data: json!({ "command": "sync" }),
+    });
+    peer.event("command").await;
     let correct = |id: &str, body: &str, media: Value| {
         peer.act(
             "message-correct",
