@@ -212,4 +212,6 @@ Wtyczka sieci zastępuje okna konta programu własnymi, z polami, jakich potrzeb
   program. Po 10 s bez okna wtyczki albo po jej błędzie program proponuje swoje okno.
 - ✅ Pole widoku `password: true` – zamaskowane, bez wartości początkowej, poza dziennikiem.
 - ✅ SDK: rozdział „Od programu 0.9.30: własne okna konta”, budowniczy w Ruście, przykład „Przekaźnik”.
-- ☐ Sprawdzenie na telefonie i na Windows. Dodatki GG, Discord i WhatsApp jeszcze z tego nie korzystają.
+- ☐ Sprawdzenie na telefonie i na Windows. Dodatki GG i Discord jeszcze z tego nie korzystają;
+  WhatsApp od 0.3.0 (kraj i numer, bez hasła) – dodanie i edycja sprawdzone w oknie na Linuksie.
+- ✅ Obrazek w oknie wtyczki (`dialog`) rośnie z oknem do 440 px (było 120 px – kod QR był za mały do zeskanowania).
