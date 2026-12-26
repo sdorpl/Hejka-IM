@@ -1310,10 +1310,11 @@ const Hejka = (() => {
   }
 
   // Wiersz z samym plikiem (`{media:…}`, `{media-wait:…}`) – napis, jak `media::MediaMark` w rdzeniu.
-  const MEDIA_LINE = /^\s*\{media(?::[0-9a-f]{40}\.(?:(png|jpg|gif|webp)|m4a|mp3|ogg|wav|aac|webm)|-wait:[0-9a-f]{40}\.(?:(image)|audio))\}\s*$/;
+  const MEDIA_LINE = /^\s*\{media(?::[0-9a-f]{40}\.(?:(png|jpg|gif|webp)|(mp4|mov|mkv)|m4a|mp3|ogg|wav|aac|webm)|-wait:[0-9a-f]{40}\.(?:(image)|(video)|audio))\}\s*$/;
   const mediaText = (s) => {
     const m = MEDIA_LINE.exec(s);
-    return m ? (m[1] || m[2] ? tr("[obrazek]") : tr("[nagranie]")) : s;
+    if (!m) return s;
+    return m[1] || m[3] ? tr("[obrazek]") : m[2] || m[4] ? tr("[film]") : tr("[nagranie]");
   };
   /** Znaczniki emoji sieci wtyczek (`{emoji:<id>:<nazwa>}`, od 0.9.23) jako `:nazwa:` – tam, gdzie jest sam tekst. */
   const plainEmoji = (s) => (s && s.includes("{emoji:")

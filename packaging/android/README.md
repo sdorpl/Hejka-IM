@@ -89,7 +89,7 @@ kopiuje go do `target/dist/hejka-im_<wersja>_android_<tryb>.apk` (release podpis
 Manifest (dopisuje skrypt): `INTERNET` (szablon), `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` (Android 13+),
 `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `VIBRATE` (gesty
 nowego interfejsu telefonu, `navigator.vibrate`), `RECORD_AUDIO` i `MODIFY_AUDIO_SETTINGS` (nagranie wiadomości głosowej
-w oknie rozmowy i rozmowy audio/video – Android pyta o zgodę przy pierwszym użyciu), `CAMERA` (rozmowy wideo),
+w oknie rozmowy i rozmowy audio/video – Android pyta o zgodę przy pierwszym użyciu), `CAMERA` (rozmowy wideo i zdjęcie z okna rozmowy),
 `ACCESS_COARSE_LOCATION` i `ACCESS_FINE_LOCATION` (położenie dla wtyczki albo do rozmowy – za zgodą w oknie „Położenie”),
 `USE_FULL_SCREEN_INTENT` (ekran przychodzącej rozmowy na zablokowanym telefonie) i usługa
 `ConnectionService`. Ikony – `app/icons/android/` (z `app/icons/src/make_icon.py`; mała ikona powiadomień

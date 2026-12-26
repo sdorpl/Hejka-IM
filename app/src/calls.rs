@@ -964,7 +964,7 @@ pub fn call_native_start(
                 }
             });
         // Próba urządzeń w ustawieniach zwalnia mikrofon i kamerę; rozmowa – na urządzeniach z ustawień.
-        crate::devices::stop(&app);
+        crate::devices::release(&app);
         let devices = crate::devices::chosen(&app);
         let native = crate::media::Native::start_on(&servers, c.video, &devices, sink)?;
         let camera = native.has_camera();
@@ -1006,11 +1006,13 @@ fn frame_to_window(app: &AppHandle, remote: bool, jpeg: Vec<u8>) {
 /// gdy jest klatka; inaczej 404.
 #[cfg(target_os = "linux")]
 pub fn frame_response(app: &AppHandle, label: &str, path: &str) -> tauri::http::Response<Vec<u8>> {
-    // Podgląd kamery na stronie ustawień „Kamera i mikrofon”.
-    if path == "/test" {
-        let frame = (label == crate::devices::SETTINGS_WINDOW)
-            .then(|| crate::devices::test_frame(app))
-            .flatten();
+    // Podgląd kamery: strona ustawień „Kamera i mikrofon” i zdjęcie w oknie rozmów.
+    if matches!(path, "/test" | "/photo") {
+        let frame = match (path, label) {
+            ("/test", crate::devices::SETTINGS_WINDOW) => crate::devices::test_frame(app),
+            ("/photo", crate::devices::PHOTO_WINDOW) => crate::devices::photo_frame(app),
+            _ => None,
+        };
         let builder = tauri::http::Response::builder().header("Cache-Control", "no-store");
         return match frame {
             Some(jpeg) => builder.header("Content-Type", "image/jpeg").body(jpeg),

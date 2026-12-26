@@ -376,6 +376,10 @@
       ".voice-play": "przycisk odtwórz / wstrzymaj (klasa .playing w trakcie)",
       ".voice-bar": "słupek falki nagrania (wysokość – zmienna --level, odegrany – klasa .played)",
       ".voice-time": "czas nagrania „bieżący / całość”",
+      ".film-stage": "kafelek filmu w wiadomości (karta .attachment.film; klasy: has-poster – jest klatka, loading, playing, film-loop – film bez dźwięku jak GIF)",
+      ".film-play": "przycisk ▶ na kafelku filmu",
+      ".film-time": "długość filmu (albo „GIF”) w rogu kafelka",
+      "#camera": "zdjęcie z kamery na całe okno (podgląd .camera-stage, przyciski .camera-bar)",
       ".older-messages": "pasek starszych wiadomości z serwera sieci nad najstarszym wierszem (klasy loading, end, full, error)",
       ".new-messages": "kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną wiadomością",
       "#touch-send": "Przycisk „Wyślij” obok pola pisania (nowy interfejs telefonu; poza nim ukryty)",
@@ -1050,6 +1054,10 @@
     "mic-off": {
       "kind": "action",
       "description": "Wycisz mikrofon (okno rozmowy audio/video)"
+    },
+    "camera": {
+      "kind": "action",
+      "description": "Zrób zdjęcie i wyślij (okno rozmowy)"
     },
     "camera-off": {
       "kind": "action",

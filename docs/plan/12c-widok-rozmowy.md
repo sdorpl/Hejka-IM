@@ -166,3 +166,17 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ✅ Historia z serwera zapisywana w archiwum bez powtórzeń.
 - ✅ Testy modelu i scenariusz `historia-z-dysku` (serwer odpowiada po 6 s).
 - ☐ Prawdziwe konto Discorda, pokój Jabber z historią na serwerze i telefon.
+
+## Multimedia w rozmowie i zdjęcie z kamery ◐ (zlecenie użytkownika 2026-12-26, od 0.9.34)
+
+- ✅ Filmy MP4, MOV i WebM do 32 MiB: odebrane – kafelek z pierwszą klatką i czasem, z odnośnika – pobranie dopiero po ▶.
+  Rodzaj po treści (`media::sniff_video`), znacznik `{media:….mp4|mov|mkv}`, napis „[film]” w podglądach i powiadomieniach.
+- ✅ Film bez dźwięku do 30 s (tak sieci zapisują GIF-y) gra w pętli, gdy go widać; ruch ograniczony w systemie – stoi.
+- ✅ WebM ze ścieżką obrazu jest filmem, nie nagraniem.
+- ✅ Podglądy odnośników także w środku tekstu (do 4: obrazki, nagrania, filmy) i stron z GIF-em (Giphy, Tenor, `.gifv`).
+- ✅ Film, którego system nie zna, i uszkodzony plik – komunikat i karta z „Pobierz”.
+- ✅ Przycisk „Zdjęcie”: podgląd kamery, „Zrób zdjęcie”, „Powtórz” albo „Wyślij” – bez pliku i bez okna „Forma doręczenia”
+  (`camera.js`; Linux – GStreamer w `media.rs`, inne systemy – kamera widoku, na telefonie „Obróć kamerę”).
+- ✅ Scenariusz `multimedia` na obrazie próbnym.
+- ✅ Emulator Androida: filmy, GIF, zgoda na kamerę, obrót, wysłanie; kamera gaśnie po Wstecz, zdjęciu i w tle.
+- ☐ Prawdziwa kamera komputera, prawdziwy telefon i Windows w działaniu.

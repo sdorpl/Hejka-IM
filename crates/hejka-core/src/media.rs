@@ -134,6 +134,8 @@ pub fn waiting_names(body: &str) -> Vec<&str> {
 
 /// Największy odebrany plik (obrazek ponad [`MAX_CHAT_IMAGE`] albo nagranie) pokazywany w oknie rozmowy.
 pub const MAX_CHAT_MEDIA: usize = 16 * 1024 * 1024;
+/// Największy film pokazywany w oknie rozmowy (odebrany plik i odnośnik, od 0.9.34).
+pub const MAX_CHAT_VIDEO: usize = 32 * 1024 * 1024;
 /// Katalog kopii odebranych obrazków i nagrań pokazywanych w rozmowie (w katalogu danych programu).
 pub const CHAT_MEDIA_DIR: &str = "media";
 
@@ -204,8 +206,9 @@ pub fn sniff_audio(data: &[u8], name: &str) -> Option<AudioKind> {
             || matches!(ext.as_str(), "m4a" | "aac"))
         .then_some(AudioKind::M4a)
     } else if data.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
-        // WebM (EBML) bywa filmem – nagranie tylko z rozszerzeniem nagrania (zapis z okna rozmowy).
-        matches!(ext.as_str(), "webm" | "weba").then_some(AudioKind::Webm)
+        // WebM (EBML) bywa filmem – nagranie tylko z rozszerzeniem nagrania i bez ścieżki obrazu.
+        (matches!(ext.as_str(), "webm" | "weba") && !webm_codec(data, VIDEO_CODECS))
+            .then_some(AudioKind::Webm)
     } else if data.starts_with(b"ID3") {
         Some(AudioKind::Mp3)
     } else if data.len() >= 2 && data[0] == 0xff && data[1] & 0xf6 == 0xf0 {
@@ -217,15 +220,129 @@ pub fn sniff_audio(data: &[u8], name: &str) -> Option<AudioKind> {
     }
 }
 
+/// Rodzaj filmu do pokazania w rozmowie (od 0.9.34).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VideoKind {
+    Mp4,
+    Mov,
+    Webm,
+}
+
+impl VideoKind {
+    pub fn mime(self) -> &'static str {
+        match self {
+            // QuickTime to ten sam kontener; widoki nie znają `video/quicktime`, a treść odtwarzają.
+            Self::Mp4 | Self::Mov => "video/mp4",
+            Self::Webm => "video/webm",
+        }
+    }
+
+    /// Rozszerzenie kopii. `webm` ma już nagranie ([`AudioKind::Webm`]), a WebM to odmiana Matroski.
+    pub fn ext(self) -> &'static str {
+        match self {
+            Self::Mp4 => "mp4",
+            Self::Mov => "mov",
+            Self::Webm => "mkv",
+        }
+    }
+}
+
+/// Film rozpoznany po treści.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Video {
+    pub kind: VideoKind,
+    /// Bez ścieżki dźwięku – sieci zapisują tak animacje (GIF-y).
+    pub silent: bool,
+}
+
+const VIDEO_CODECS: &[&[u8]] = &[b"V_VP8", b"V_VP9", b"V_AV1"];
+const AUDIO_CODECS: &[&[u8]] = &[b"A_OPUS", b"A_VORBIS"];
+/// Opis ścieżek WebM leży na początku pliku.
+const WEBM_HEAD: usize = 64 * 1024;
+
+fn contains(data: &[u8], what: &[u8]) -> bool {
+    data.windows(what.len()).any(|w| w == what)
+}
+
+fn webm_codec(data: &[u8], codecs: &[&[u8]]) -> bool {
+    let head = &data[..data.len().min(WEBM_HEAD)];
+    codecs.iter().any(|c| contains(head, c))
+}
+
+/// Treść pudełka `moov` pliku MP4 (bywa na końcu, za obrazem).
+fn mp4_moov(data: &[u8]) -> Option<&[u8]> {
+    let mut rest = data;
+    while rest.len() >= 8 {
+        let short = u32::from_be_bytes(rest[..4].try_into().ok()?) as usize;
+        let (head, size) = match short {
+            0 => (8, rest.len()),
+            1 => {
+                let long = u64::from_be_bytes(rest.get(8..16)?.try_into().ok()?);
+                (16, usize::try_from(long).ok()?)
+            }
+            n => (8, n),
+        };
+        if size < head || size > rest.len() {
+            return None;
+        }
+        if &rest[4..8] == b"moov" {
+            return Some(&rest[head..size]);
+        }
+        rest = &rest[size..];
+    }
+    None
+}
+
+/// `moov` ma ścieżkę rodzaju `kind` (`vide`, `soun`) – pudełko `hdlr`: wersja, pole zerowe, rodzaj.
+fn mp4_track(moov: &[u8], kind: &[u8; 4]) -> bool {
+    moov.windows(16)
+        .any(|w| &w[..4] == b"hdlr" && &w[12..] == kind)
+}
+
+/// Film po treści: MP4 i QuickTime ze ścieżką obrazu, WebM z obrazem VP8, VP9 albo AV1.
+pub fn sniff_video(data: &[u8]) -> Option<Video> {
+    if data.len() >= 12 && &data[4..8] == b"ftyp" {
+        let brand = &data[8..12];
+        let still = [b"heic", b"heix", b"mif1", b"msf1", b"avif", b"avis"];
+        if still.iter().any(|b| *b == brand) || brand.starts_with(b"M4A") || brand == b"M4B " {
+            return None;
+        }
+        let moov = mp4_moov(data)?;
+        return mp4_track(moov, b"vide").then(|| Video {
+            kind: if brand == b"qt  " {
+                VideoKind::Mov
+            } else {
+                VideoKind::Mp4
+            },
+            silent: !mp4_track(moov, b"soun"),
+        });
+    }
+    let webm = data.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
+        && contains(&data[..data.len().min(64)], b"webm")
+        && webm_codec(data, VIDEO_CODECS);
+    webm.then(|| Video {
+        kind: VideoKind::Webm,
+        silent: !webm_codec(data, AUDIO_CODECS),
+    })
+}
+
 /// Rodzaj kopii w [`CHAT_MEDIA_DIR`] po nazwie `<SHA-1 treści>.<rozszerzenie>` (nadaje ją rdzeń).
 pub enum ChatMedia {
     Image(ImageKind),
     Audio(AudioKind),
+    Video(VideoKind),
 }
 
-/// Odebrany plik do pokazania w rozmowie: obrazek albo nagranie w limicie [`MAX_CHAT_MEDIA`].
+/// Odebrany plik do pokazania w rozmowie: obrazek albo nagranie w limicie [`MAX_CHAT_MEDIA`],
+/// film – [`MAX_CHAT_VIDEO`].
 pub fn sniff_chat_media(data: &[u8], name: &str) -> Option<ChatMedia> {
-    if data.is_empty() || data.len() > MAX_CHAT_MEDIA {
+    if data.is_empty() || data.len() > MAX_CHAT_VIDEO {
+        return None;
+    }
+    if let Some(v) = sniff_video(data) {
+        return Some(ChatMedia::Video(v.kind));
+    }
+    if data.len() > MAX_CHAT_MEDIA {
         return None;
     }
     sniff(data)
@@ -234,7 +351,7 @@ pub fn sniff_chat_media(data: &[u8], name: &str) -> Option<ChatMedia> {
 }
 
 /// Propozycja pliku (tylko nazwa i rozmiar, przed odbiorem) wygląda na obrazek albo nagranie
-/// w limicie [`MAX_CHAT_MEDIA`] – do przyjęcia bez pytania. Rodzaj po odbiorze i tak ustala
+/// w limicie [`MAX_CHAT_MEDIA`] – do przyjęcia bez pytania (film – zawsze z pytaniem). Rodzaj po odbiorze i tak ustala
 /// [`sniff_chat_media`] (z treści).
 pub fn offer_is_chat_media(name: &str, size: u64) -> bool {
     if size == 0 || size > MAX_CHAT_MEDIA as u64 {
@@ -267,6 +384,7 @@ impl ChatMedia {
         match self {
             Self::Image(k) => k.ext(),
             Self::Audio(k) => k.ext(),
+            Self::Video(k) => k.ext(),
         }
     }
 
@@ -274,6 +392,7 @@ impl ChatMedia {
         match self {
             Self::Image(k) => k.mime(),
             Self::Audio(k) => k.mime(),
+            Self::Video(k) => k.mime(),
         }
     }
 
@@ -288,24 +407,67 @@ impl ChatMedia {
             "jpg" => Some(Self::Image(ImageKind::Jpeg)),
             "gif" => Some(Self::Image(ImageKind::Gif)),
             "webp" => Some(Self::Image(ImageKind::Webp)),
+            "mp4" => Some(Self::Video(VideoKind::Mp4)),
+            "mov" => Some(Self::Video(VideoKind::Mov)),
+            "mkv" => Some(Self::Video(VideoKind::Webm)),
             e => AudioKind::from_ext(e).map(Self::Audio),
+        }
+    }
+
+    fn mark_kind(&self) -> MarkKind {
+        match self {
+            Self::Image(_) => MarkKind::Image,
+            Self::Audio(_) => MarkKind::Audio,
+            Self::Video(_) => MarkKind::Video,
         }
     }
 }
 
-/// Znacznik wiersza z odebranym obrazkiem albo nagraniem: cała treść wiersza to `{media:<plik>}`
+/// Rodzaj pliku znacznika [`MediaMark`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkKind {
+    Image,
+    Audio,
+    Video,
+}
+
+impl MarkKind {
+    /// Po nazwie od nadawcy, zanim program pozna treść; nieznana – obrazek.
+    pub fn of_name(name: &str) -> Self {
+        let ext = name
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        match ext.as_str() {
+            "mp4" | "m4v" | "mov" => Self::Video,
+            "oga" | "opus" => Self::Audio,
+            e if AudioKind::from_ext(e).is_some() => Self::Audio,
+            _ => Self::Image,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Image => "image",
+            Self::Audio => "audio",
+            Self::Video => "video",
+        }
+    }
+}
+
+/// Znacznik wiersza z odebranym obrazkiem, nagraniem albo filmem: cała treść wiersza to `{media:<plik>}`
 /// (plik – nazwa rdzenia, [`ChatMedia::from_name`]) albo – gdy program jeszcze go nie pobrał (od
-/// 0.9.24) – `{media-wait:<skrót adresu>.<image|audio>}`.
+/// 0.9.24) – `{media-wait:<skrót adresu>.<image|audio|video>}` (film od 0.9.34).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MediaMark<'a> {
     File {
         name: &'a str,
-        audio: bool,
+        kind: MarkKind,
     },
     /// `key` – skrót SHA-1 adresu.
     Wait {
         key: &'a str,
-        audio: bool,
+        kind: MarkKind,
     },
 }
 
@@ -313,46 +475,45 @@ const MEDIA_OPEN: &str = "{media:";
 const MEDIA_WAIT_OPEN: &str = "{media-wait:";
 /// Napis w miejscu nagrania, którego nie udało się pobrać (obrazek – [`IMAGE_UNAVAILABLE`]).
 pub const AUDIO_UNAVAILABLE: &str = tr_mark!("[nagranie niedostępne]");
+/// Jak [`AUDIO_UNAVAILABLE`] dla filmu.
+pub const VIDEO_UNAVAILABLE: &str = tr_mark!("[film niedostępny]");
 
 impl<'a> MediaMark<'a> {
     /// Treść wiersza będąca w całości znacznikiem; każda inna (także tylko podobna) – `None`.
     pub fn parse(body: &'a str) -> Option<Self> {
         let body = body.trim().strip_suffix('}')?;
         if let Some(name) = body.strip_prefix(MEDIA_OPEN) {
-            let audio = matches!(ChatMedia::from_name(name)?, ChatMedia::Audio(_));
-            return Some(Self::File { name, audio });
+            let kind = ChatMedia::from_name(name)?.mark_kind();
+            return Some(Self::File { name, kind });
         }
         let (key, kind) = body.strip_prefix(MEDIA_WAIT_OPEN)?.split_once('.')?;
-        let audio = match kind {
-            "image" => false,
-            "audio" => true,
-            _ => return None,
-        };
-        is_hash(key).then_some(Self::Wait { key, audio })
+        let kind = [MarkKind::Image, MarkKind::Audio, MarkKind::Video]
+            .into_iter()
+            .find(|k| k.name() == kind)?;
+        is_hash(key).then_some(Self::Wait { key, kind })
     }
 
-    pub fn audio(&self) -> bool {
-        matches!(
-            self,
-            Self::File { audio: true, .. } | Self::Wait { audio: true, .. }
-        )
+    pub fn kind(&self) -> MarkKind {
+        match self {
+            Self::File { kind, .. } | Self::Wait { kind, .. } => *kind,
+        }
     }
 
     /// Napis zamiast znacznika – podgląd, powiadomienie, cytat.
     pub fn label(&self) -> String {
-        if self.audio() {
-            tr!("[nagranie]")
-        } else {
-            tr!("[obrazek]")
+        match self.kind() {
+            MarkKind::Image => tr!("[obrazek]"),
+            MarkKind::Audio => tr!("[nagranie]"),
+            MarkKind::Video => tr!("[film]"),
         }
     }
 
     /// Napis w miejscu pliku, którego nie ma.
     pub fn unavailable(&self) -> String {
-        crate::i18n::tr(if self.audio() {
-            AUDIO_UNAVAILABLE
-        } else {
-            IMAGE_UNAVAILABLE
+        crate::i18n::tr(match self.kind() {
+            MarkKind::Image => IMAGE_UNAVAILABLE,
+            MarkKind::Audio => AUDIO_UNAVAILABLE,
+            MarkKind::Video => VIDEO_UNAVAILABLE,
         })
     }
 }
@@ -361,18 +522,9 @@ impl std::fmt::Display for MediaMark<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::File { name, .. } => write!(f, "{MEDIA_OPEN}{name}}}"),
-            Self::Wait { key, audio } => {
-                let kind = if *audio { "audio" } else { "image" };
-                write!(f, "{MEDIA_WAIT_OPEN}{key}.{kind}}}")
-            }
+            Self::Wait { key, kind } => write!(f, "{MEDIA_WAIT_OPEN}{key}.{}}}", kind.name()),
         }
     }
-}
-
-/// Nazwa pliku od nadawcy wygląda na nagranie (napis, zanim program pozna treść).
-pub fn is_audio_name(name: &str) -> bool {
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
-    ext.is_some_and(|e| AudioKind::from_ext(&e).is_some() || matches!(e.as_str(), "oga" | "opus"))
 }
 
 /// Treść od rozmówcy: wpisany znacznik obrazka albo nagrania ([`MediaMark`]) zostaje zwykłym
@@ -666,6 +818,75 @@ mod tests {
         assert!(!offer_is_chat_media("a.png", MAX_CHAT_MEDIA as u64 + 1));
     }
 
+    fn mp4_box(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut b = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+        b.extend_from_slice(name);
+        b.extend_from_slice(body);
+        b
+    }
+
+    /// Plik MP4 marki `brand` ze ścieżkami `tracks`, z opisem za treścią (jak z aparatu).
+    fn mp4_file(brand: &[u8; 4], tracks: &[&[u8; 4]]) -> Vec<u8> {
+        let mut moov = Vec::new();
+        for t in tracks {
+            let hdlr = [&[0u8; 8][..], *t, &[0; 13]].concat();
+            moov.extend(mp4_box(b"trak", &mp4_box(b"hdlr", &hdlr)));
+        }
+        [
+            mp4_box(b"ftyp", &[&brand[..], &[0; 4]].concat()),
+            mp4_box(b"mdat", b"hdlr\0\0\0\0\0\0\0\0vide"),
+            mp4_box(b"moov", &moov),
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn films_are_recognised_by_their_picture_track() {
+        let film = |kind, silent| Some(Video { kind, silent });
+        assert_eq!(
+            sniff_video(&mp4_file(b"isom", &[b"vide", b"soun"])),
+            film(VideoKind::Mp4, false)
+        );
+        assert_eq!(
+            sniff_video(&mp4_file(b"mp42", &[b"vide"])),
+            film(VideoKind::Mp4, true)
+        );
+        assert_eq!(
+            sniff_video(&mp4_file(b"qt  ", &[b"vide"])),
+            film(VideoKind::Mov, true)
+        );
+        // Samo nagranie, zdjęcie HEIC, plik ucięty przed opisem ścieżek – nie film.
+        assert_eq!(sniff_video(&mp4_file(b"isom", &[b"soun"])), None);
+        assert_eq!(sniff_video(&mp4_file(b"heic", &[b"vide"])), None);
+        let whole = mp4_file(b"isom", &[b"vide"]);
+        for n in 0..whole.len() {
+            assert_eq!(sniff_video(&whole[..n]), None, "{n}");
+        }
+        let webm = |codecs: &[u8]| {
+            let mut d = vec![0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84];
+            d.extend_from_slice(b"webm");
+            d.extend_from_slice(codecs);
+            d
+        };
+        let film_webm = webm(b"..V_VP9..A_OPUS");
+        assert_eq!(sniff_video(&film_webm), film(VideoKind::Webm, false));
+        assert_eq!(sniff_audio(&film_webm, "a.webm"), None);
+        assert_eq!(sniff_video(&webm(b"..A_OPUS")), None);
+        assert_eq!(
+            sniff_audio(&webm(b"..A_OPUS"), "a.webm"),
+            Some(AudioKind::Webm)
+        );
+        // Film ma własny, większy limit; nagranie – dotychczasowy.
+        let mut big = mp4_file(b"isom", &[b"vide"]);
+        big.extend(mp4_box(b"free", &vec![0; MAX_CHAT_MEDIA]));
+        assert!(matches!(
+            sniff_chat_media(&big, "a.mp4"),
+            Some(ChatMedia::Video(VideoKind::Mp4))
+        ));
+        big.extend(mp4_box(b"free", &vec![0; MAX_CHAT_MEDIA]));
+        assert!(sniff_chat_media(&big, "a.mp4").is_none());
+    }
+
     #[test]
     fn chat_media_names_come_only_from_the_core() {
         let h = "0123456789abcdef0123456789abcdef01234567";
@@ -788,14 +1009,19 @@ mod tests {
     #[test]
     fn media_marks_are_whole_lines_from_the_core() {
         let h = "16700108f5df2fcc2b77e748b2f7fe03aa11bb22";
-        for (body, audio, label) in [
-            (format!("{{media:{h}.jpg}}"), false, "[obrazek]"),
-            (format!("{{media:{h}.ogg}}"), true, "[nagranie]"),
-            (format!("{{media-wait:{h}.image}}"), false, "[obrazek]"),
-            (format!("{{media-wait:{h}.audio}}"), true, "[nagranie]"),
+        use MarkKind::{Audio, Image, Video};
+        for (body, kind, label) in [
+            (format!("{{media:{h}.jpg}}"), Image, "[obrazek]"),
+            (format!("{{media:{h}.ogg}}"), Audio, "[nagranie]"),
+            (format!("{{media:{h}.webm}}"), Audio, "[nagranie]"),
+            (format!("{{media:{h}.mp4}}"), Video, "[film]"),
+            (format!("{{media:{h}.mkv}}"), Video, "[film]"),
+            (format!("{{media-wait:{h}.image}}"), Image, "[obrazek]"),
+            (format!("{{media-wait:{h}.audio}}"), Audio, "[nagranie]"),
+            (format!("{{media-wait:{h}.video}}"), Video, "[film]"),
         ] {
             let m = MediaMark::parse(&body).unwrap();
-            assert_eq!((m.audio(), m.label().as_str()), (audio, label));
+            assert_eq!((m.kind(), m.label().as_str()), (kind, label));
             assert_eq!(m.to_string(), body);
             // Ten sam tekst od rozmówcy przestaje być znacznikiem, ale wygląda tak samo.
             let plain = plain_media_mark(&body);
@@ -814,6 +1040,13 @@ mod tests {
             assert!(MediaMark::parse(&body).is_none(), "{body}");
             assert_eq!(plain_media_mark(&body), body);
         }
-        assert!(is_audio_name("glos.OGG") && !is_audio_name("kot.png") && !is_audio_name("ogg"));
+        for (name, kind) in [
+            ("glos.OGG", Audio),
+            ("kot.png", Image),
+            ("ogg", Image),
+            ("a.MP4", Video),
+        ] {
+            assert_eq!(MarkKind::of_name(name), kind, "{name}");
+        }
     }
 }

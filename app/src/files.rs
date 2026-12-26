@@ -325,6 +325,7 @@ fn content_type(name: &str, image: Option<media::ImageKind>) -> &'static str {
         "mp3" => "audio/mpeg",
         "ogg" | "oga" => "audio/ogg",
         "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
         "webm" => "video/webm",
         _ => "application/octet-stream",
     }
@@ -2804,7 +2805,17 @@ fn read_chat_media(app: &AppHandle, name: &str) -> Result<(media::ChatMedia, Vec
         .join(name);
     let data = std::fs::read(&path).map_err(|_| tr!("Pliku nie ma w pamięci programu"))?;
     let ok = match media::sniff_chat_media(&data, name) {
-        Some(found) => found.ext() == kind.ext(),
+        // Przed 0.9.34 film WebM dostawał nazwę nagrania – kopia dalej się odtwarza.
+        Some(found) => {
+            found.ext() == kind.ext()
+                || matches!(
+                    (&found, &kind),
+                    (
+                        media::ChatMedia::Video(media::VideoKind::Webm),
+                        media::ChatMedia::Audio(media::AudioKind::Webm)
+                    )
+                )
+        }
         None => false,
     };
     if !ok {
@@ -2899,6 +2910,7 @@ fn stored_chat_file(name: &str, in_media: bool) -> Option<(&'static str, String)
         let prefix = match media::ChatMedia::from_name(name)? {
             media::ChatMedia::Image(_) => "obrazek",
             media::ChatMedia::Audio(_) => "nagranie",
+            media::ChatMedia::Video(_) => "film",
         };
         (media::CHAT_MEDIA_DIR, prefix)
     } else {
@@ -2907,6 +2919,8 @@ fn stored_chat_file(name: &str, in_media: bool) -> Option<(&'static str, String)
         }
         (media::CHAT_IMAGES_DIR, "obrazek")
     };
+    // Kopia filmu WebM ma rozszerzenie `mkv` (`webm` to nagranie) – na dysku użytkownika właściwe.
+    let ext = if ext == "mkv" { "webm" } else { ext };
     Some((dir, format!("{prefix}-{}.{ext}", &hash[..8])))
 }
 
@@ -3257,6 +3271,48 @@ pub async fn audio_preview(app: AppHandle, account: u32, url: String) -> Result<
     Ok(d)
 }
 
+/// Film dla odtwarzacza w rozmowie.
+#[derive(Serialize)]
+pub struct Film {
+    src: String,
+    /// Bez dźwięku – krótki okno pokazuje jak GIF (w pętli).
+    silent: bool,
+}
+
+fn film(data: &[u8]) -> Option<Film> {
+    if data.len() > media::MAX_CHAT_VIDEO {
+        return None;
+    }
+    let v = media::sniff_video(data)?;
+    Some(Film {
+        src: format!(
+            "data:{};base64,{}",
+            v.kind.mime(),
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, data)
+        ),
+        silent: v.silent,
+    })
+}
+
+/// Odebrany film z pamięci programu (`{media:}`) dla odtwarzacza w rozmowie.
+#[tauri::command]
+pub async fn chat_video(app: AppHandle, name: String) -> Result<Film, String> {
+    blocking(move || {
+        let (_, data) = read_chat_media(&app, &name)?;
+        film(&data).ok_or_else(|| tr!("Tego filmu nie da się tu odtworzyć."))
+    })
+    .await
+}
+
+/// Film z odnośnika w rozmowie: tylko film (po treści), do [`media::MAX_CHAT_VIDEO`]. Bez pamięci
+/// programu – okno pobiera go dopiero po naciśnięciu ▶ i samo trzyma ostatnie.
+#[tauri::command]
+pub async fn video_preview(app: AppHandle, account: u32, url: String) -> Result<Film, String> {
+    let opts = options(&app, account);
+    let data = fetch_link(&url, media::MAX_CHAT_VIDEO, &opts).await?;
+    blocking(move || film(&data).ok_or_else(|| tr!("Tego filmu nie da się tu odtworzyć."))).await
+}
+
 /// Najwięcej bajtów nagrania pobieranego do odtwarzacza w rozmowie (kilka minut mowy z zapasem).
 const MAX_VOICE_PREVIEW: usize = 8 * 1024 * 1024;
 
@@ -3479,6 +3535,29 @@ mod tests {
         assert!(!super::album_ids_ok(&[1]));
         assert!(!super::album_ids_ok(&(1..=11).collect::<Vec<_>>()));
         assert!(!super::album_ids_ok(&[3, 3]));
+    }
+
+    #[test]
+    fn film_only_from_film_content() {
+        let mut webm = vec![0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84];
+        webm.extend_from_slice(b"webmV_VP8");
+        let f = super::film(&webm).unwrap();
+        assert!(f.silent && f.src.starts_with("data:video/webm;base64,"));
+        assert!(super::film(b"OggS\0\0").is_none());
+        assert!(super::film(b"").is_none());
+        webm.resize(super::media::MAX_CHAT_VIDEO + 1, 0);
+        assert!(super::film(&webm).is_none());
+        // Zapis w folderze odebranych – z prawdziwym rozszerzeniem.
+        let h = "0123456789abcdef0123456789abcdef01234567";
+        let saved = |n: &str| super::stored_chat_file(n, true).map(|(_, n)| n);
+        assert_eq!(
+            saved(&format!("{h}.mkv")).as_deref(),
+            Some("film-01234567.webm")
+        );
+        assert_eq!(
+            saved(&format!("{h}.mp4")).as_deref(),
+            Some("film-01234567.mp4")
+        );
     }
 
     #[test]

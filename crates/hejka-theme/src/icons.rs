@@ -187,6 +187,7 @@ const BUILTIN: &[(&str, &str)] = &[
         include_str!("../../../app/ui/icons/call-end.svg"),
     ),
     ("mic-off", include_str!("../../../app/ui/icons/mic-off.svg")),
+    ("camera", include_str!("../../../app/ui/icons/camera.svg")),
     (
         "camera-off",
         include_str!("../../../app/ui/icons/camera-off.svg"),

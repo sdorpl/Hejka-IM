@@ -44,6 +44,8 @@ const REMOTE_WIDTH: i32 = 640;
 const PREVIEW_WIDTH: i32 = 200;
 /// Największa klatka JPEG do okna (większa – pominięta).
 pub const MAX_FRAME: usize = 512 * 1024;
+/// Największe zdjęcie z kamery (JPEG).
+const MAX_PHOTO: usize = 4 * 1024 * 1024;
 
 type SinkFn = Arc<dyn Fn(Out) + Send + Sync>;
 
@@ -1083,7 +1085,29 @@ impl MediaTest {
              video/x-raw,width=320,height=240,pixel-aspect-ratio=1/1 ! videoconvert ! \
              jpegenc quality=75 ! appsink name=hktest"
         );
-        Self::run(&desc, Some("hktest"), sink)
+        Self::run(&desc, Some(("hktest", MAX_FRAME)), sink)
+            .map_err(|e| tr!("Nie udało się uruchomić kamery ({error})", error = e))
+    }
+
+    /// Kamera do zdjęcia z okna rozmowy: klatki w pełnej jakości (do 1920×1440, proporcje kamery) –
+    /// ostatnia przed naciśnięciem przycisku jest zdjęciem.
+    pub fn photo(camera: &str, sink: TestSink) -> Result<Self, String> {
+        gst::init().map_err(|e| tr!("GStreamer niedostępny: {error}", error = e))?;
+        if !camera_available() {
+            return Err(tr!("Nie wykryto kamery."));
+        }
+        let chosen = device_desc(DeviceKind::Camera, camera);
+        let src = if test_audio() {
+            TEST_VIDEO_SRC.to_owned()
+        } else {
+            chosen.unwrap_or_else(|| "autovideosrc".into())
+        };
+        let desc = format!(
+            "{src} ! videoconvert ! videoscale ! videorate drop-only=true max-rate={TEST_FPS} ! \
+             video/x-raw,width=[1,1920],height=[1,1440],pixel-aspect-ratio=1/1 ! videoconvert ! \
+             jpegenc quality=90 ! appsink name=hktest"
+        );
+        Self::run(&desc, Some(("hktest", MAX_PHOTO)), sink)
             .map_err(|e| tr!("Nie udało się uruchomić kamery ({error})", error = e))
     }
 
@@ -1103,14 +1127,14 @@ impl MediaTest {
             .map_err(|e| tr!("Brak urządzenia dźwięku ({error})", error = e))
     }
 
-    fn run(desc: &str, frames: Option<&str>, sink: TestSink) -> Result<Self, String> {
+    fn run(desc: &str, frames: Option<(&str, usize)>, sink: TestSink) -> Result<Self, String> {
         gst::init().map_err(|e| e.to_string())?;
         let pipeline = gst::parse::launch(desc)
             .map_err(|e| e.to_string())?
             .downcast::<gst::Pipeline>()
             .map_err(|_| tr!("zły obieg"))?;
         as_call_stream(pipeline.upcast_ref()); // próba głośnika – ten sam strumień co w rozmowie
-        if let Some(name) = frames
+        if let Some((name, max)) = frames
             && let Some(el) = pipeline.by_name(name)
             && let Ok(app) = el.dynamic_cast::<gst_app::AppSink>()
         {
@@ -1124,7 +1148,7 @@ impl MediaTest {
                         let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
                         if let Some(buf) = sample.buffer()
                             && let Ok(map) = buf.map_readable()
-                            && map.len() <= MAX_FRAME
+                            && map.len() <= max
                         {
                             sink(TestOut::Frame(map.as_slice().to_vec()));
                         }

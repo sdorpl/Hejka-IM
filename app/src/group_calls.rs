@@ -544,7 +544,7 @@ fn camera_on(app: &AppHandle) {
     if lock(&calls.native).camera.is_some() {
         return;
     }
-    crate::devices::stop(app);
+    crate::devices::release(app);
     let devices = crate::devices::chosen(app);
     let handle = app.clone();
     let sink = std::sync::Arc::new(move |jpeg| frame(&handle, 0, jpeg));
@@ -608,7 +608,7 @@ fn native_start(
     if video {
         camera_on(app);
     } else {
-        crate::devices::stop(app);
+        crate::devices::release(app);
     }
     let camera = lock(&calls.native).camera.is_some();
     let native = Native::start_shared(&servers, video, camera, &devices, sink)?;

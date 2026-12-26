@@ -62,6 +62,7 @@ wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
 wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia” („Nowości”)
 wtyczki-pliki|Wtyczki API 3: forma doręczenia plików wtyczki („Gofile” z ../Hejka-IM-Gofile, serwer testowy zamiast gofile.io)
 siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą, zaczepy z wtyczką JS („Przekaźnik”)
+multimedia|Multimedia w rozmowie: filmy, GIF jako film, nagranie, podglądy odnośników w tekście, zdjęcie z kamery
 stany-rozmow|Stany rozmów wspólne z siecią wtyczki („Przekaźnik”): wyciszenie, ukrycie, „Usuń u mnie”, znikające wiadomości, role, plik w grupie
 historia-z-dysku|Kanał sieci wtyczki z wolnym serwerem: wiersze z archiwum od razu, potem brakujące i poprawione z serwera
 konto-wtyczki|Własne okna konta wtyczki sieci („Przekaźnik”): dodanie, zmiana hasła, usunięcie
@@ -1451,7 +1452,7 @@ click 72 303                     # „Wyślij plik” na pasku narzędzi rozmowy
 pick_first_file                  # okno wyboru plików systemu: a.png
 wait_window "Forma doręczenia"
 shot 62b-forma-doreczenia
-click 120 360                    # „Obrazek”
+click 124 328                    # „Obrazek”
 sleep 4
 locate "ola@hejka.test"
 shot 62c-obrazek-wyslany         # odnośnik z podglądem; drugie konto (ola) dostaje go w osobnej zakładce
@@ -1460,7 +1461,7 @@ click 72 303                     # „Wyślij plik” jeszcze raz
 pick_first_file
 wait_window "Forma doręczenia"
 shot 62c1-forma-bezposrednio
-click 290 360                    # „Bezpośrednio”
+click 419 328                    # „Bezpośrednio”
 sleep 2
 wait_window "Hejka IM"
 shot 62c2-zgoda-na-plik          # pytanie „Przyjęcie pliku” w oknie głównym (konto ola)
@@ -1481,10 +1482,10 @@ click 60 154                     # „Moje awatary…”
 wait_window "Moje awatary"
 shot 62e-awatary
 click 375 24                     # „Zmień” – edytor awatara pierwszego konta
-wait_window "Awatar"
+wait_window "Edytor awatara"
 click 60 20                      # „Wgraj zdjęcie…”
 pick_first_file
-wait_window "Awatar"
+wait_window "Edytor awatara"
 click 182 20                     # „Przybornik”
 sleep 1
 shot 62f-edytor-awatara
@@ -3357,6 +3358,85 @@ sleep 7
 shot 88d-kanal-uzupelniony        # „Wiadomość 4 poprawiona” i „Wiadomość 6”
 [ "$(grep -roF "Wiadomość 5 z serwera" "$HEJKA_DATA_DIR/archive" | wc -l)" = 1 ] || fail "powtórzenie w archiwum"
 grep -rqF "Wiadomość 4 poprawiona" "$HEJKA_DATA_DIR/archive" || fail "poprawki nie ma w archiwum"
+}
+
+# Multimedia w rozmowie (od 0.9.34): odebrane filmy (MP4 z dźwiękiem, bez dźwięku – jak GIF, WebM), nagranie, odnośniki do
+# obrazka i filmu w tekście, sam odnośnik do filmu, uszkodzony film i zdjęcie prosto z kamery (obraz próbny).
+sc_multimedia() {
+echo "Multimedia w rozmowie"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+media_dir="$out/multimedia"
+mkdir -p "$media_dir" "$HEJKA_DATA_DIR/media" "$HEJKA_DATA_DIR/archive/1"
+ff() { ffmpeg -nostdin -loglevel error -y "$@" || fail "ffmpeg: plik próbny"; }
+ff -f lavfi -i testsrc=size=640x360:rate=25:duration=6 -f lavfi -i sine=frequency=440:duration=6 \
+    -c:v libx264 -pix_fmt yuv420p -c:a aac "$media_dir/film.mp4"
+ff -f lavfi -i testsrc2=size=320x240:rate=15:duration=2 -c:v libx264 -pix_fmt yuv420p "$media_dir/gif.mp4"
+ff -f lavfi -i smptebars=size=320x240:rate=15:duration=3 -f lavfi -i sine=duration=3 -c:v libvpx -c:a libopus "$media_dir/film.webm"
+ff -f lavfi -i sine=frequency=300:duration=3 -c:a libopus "$media_dir/glos.ogg"
+convert -size 320x200 gradient:'#f0a030'-'#6040c0' "$media_dir/obraz.png"
+head -c 20000 "$media_dir/film.mp4" >"$media_dir/zepsuty.mp4"
+media_port="$(free_port)"
+python3 -I -m http.server "$media_port" --bind 127.0.0.1 --directory "$media_dir" 2>"$out/multimedia-http.log" >/dev/null &
+media_http=$!
+python3 -I - "$HEJKA_DATA_DIR" "$media_dir" "$media_port" <<'PY'
+import hashlib, json, shutil, sys, time
+d, src, port = sys.argv[1:]
+now, http = int(time.time()), f"http://127.0.0.1:{port}"
+def mark(name, ext):
+    h = hashlib.sha1(open(f"{src}/{name}", "rb").read()).hexdigest()
+    shutil.copy(f"{src}/{name}", f"{d}/media/{h}.{ext}")
+    return f"{{media:{h}.{ext}}}"
+rows = [(True, mark("film.mp4", "mp4")), (False, mark("film.webm", "mkv")), (True, mark("gif.mp4", "mp4")),
+        (True, mark("glos.ogg", "ogg")),
+        (True, f"Zobacz ({http}/obraz.png), a tu film: {http}/film.mp4."),
+        (True, f"{http}/zepsuty.mp4")]
+with open(f"{d}/archive/1/ola@hejka.test.jsonl", "a") as f:
+    for i, (inc, body) in enumerate(rows, 5000):
+        f.write(json.dumps({"id": i, "time": now - 7000 + 600 * (i - 5000), "incoming": inc, "body": body}, ensure_ascii=False) + "\n")
+PY
+start_app
+sleep 2
+wait_window "Hejka IM"
+click 150 300
+$X type "ola"
+sleep 0.5
+$X key Return
+wait_window "ola@hejka.test"
+$X resize "$WID" 560 760
+sleep 3
+shot 88e-multimedia-dol           # odnośniki w tekście, nagranie, GIF
+grep -q 'GET /obraz.png' "$out/multimedia-http.log" || fail "obrazek z tekstu wiadomości nie pobrany"
+grep -q 'GET /film.mp4' "$out/multimedia-http.log" && fail "film z odnośnika pobrany bez naciśnięcia ▶"
+$X resize "$WID" 560 660
+sleep 1
+$X wheel $((WX + 200)) $((WY + 300)) 40
+sleep 1
+click 184 420                    # ▶ uszkodzonego filmu – komunikat i karta pliku
+sleep 1.5
+click 184 310                    # ▶ filmu z odnośnika
+sleep 2.5
+shot 88f-film-z-odnosnika
+grep -q 'GET /film.mp4' "$out/multimedia-http.log" || fail "film z odnośnika nie pobrany po ▶"
+# Przewijanie przez wszystkie filmy: WebKitGTK zakleszczał okno przy wyciszonym filmie poza widokiem.
+for _ in 1 2 3 4; do
+    $X wheel $((WX + 200)) $((WY + 300)) -4
+    sleep 0.4
+done
+$X wheel $((WX + 200)) $((WY + 300)) -40
+sleep 2.5
+shot 88g-filmy-odebrane           # pierwsze klatki i czas
+click 116 630                    # „Zdjęcie”
+sleep 2
+shot 88h-aparat
+$X key Return                    # „Zrób zdjęcie”
+sleep 1
+shot 88i-zdjecie-zrobione
+$X key Return                    # „Wyślij”
+sleep 4
+shot 88j-zdjecie-wyslane          # okno odpowiada po filmach, zdjęcie w rozmowie
+kill "$media_http" 2>/dev/null || true
+grep -q 'zdjecie-.*\.jpg' "$HEJKA_DATA_DIR/archive/1/ola@hejka.test.jsonl" || fail "zdjęcie z kamery nie wysłane"
 }
 
 # Okna konta wtyczki sieci (API 3 `account`, od 0.9.30): „Przekaźnik” pokazuje własne okno zamiast okien programu.

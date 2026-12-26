@@ -1484,6 +1484,21 @@ Wiadomości głosowe XMPP i odsłuch nagrania (poprawka 2026-12-17, zgłoszenie 
 - Wąski dymek (telefon 360–411 px): przycisk, falka, czas i „Pobierz” nachodziły na siebie – falka się zwęża
   (słupki ucięte, nie pod czasem), na telefonie ciaśniejsze słupki i „Pobierz” jako ⤓ (napis w podpowiedzi).
 
+Filmy, odnośniki w tekście i zdjęcie z kamery (ponad wzór, 2026-12-26, prośba użytkownika, od 0.9.34). Film rozpoznaje
+`media::sniff_video`: MP4 i QuickTime po ścieżce `vide` w pudełku `moov`, WebM po kodeku VP8, VP9 albo AV1; limit
+32 MiB (`MAX_CHAT_VIDEO`; pliki z odnośników `media` wtyczek dalej do 16 MiB). Kopia WebM ma rozszerzenie `mkv`, bo
+`webm` w nazwie kopii oznacza nagranie; w folderze odebranych dostaje z powrotem `webm`. Film od kontaktu nie jest
+przyjmowany bez pytania (obrazki i nagrania – tak). Okno (`chat-media.js`) bierze treść z programu (`chat_video`,
+`video_preview`) i odtwarza ją z adresu `blob:` (CSP `media-src`): schemat własny programu nie działa w GStreamerze
+WebKitGTK, a adres sieciowy ominąłby pośrednika z ustawień. W pamięci okna zostaje do 6 filmów (96 MiB), poza nimi
+tylko klatka. Uwaga: WebKitGTK 2.54 zakleszczało całe okno, gdy wyciszony film był poza widokiem (sam wstrzymuje
+wtedy obieg) – na Linuksie filmów nie wyciszamy, a w pętli grają tylko te bez dźwięku.
+Podglądy odnośników w tekście obejmuje ta sama opcja co podgląd obrazków; obok pliku przysłanego przez sieć (podgląd
+z wtyczki) drugiego podglądu nie ma. Zdjęcie (`camera.js`): kamera z ustawień „Kamera i mikrofon”; na Linuksie klatki
+JPEG z GStreamera (`MediaTest::photo`, komendy `camera_photo_*`, adres klatek `/photo` tylko dla okna rozmów), bo
+okno rozmów ma w WebKitGTK zgodę na sam mikrofon. Kamera gaśnie po zrobieniu zdjęcia, zamknięciu okna, przejściu
+programu w tło i na początku rozmowy.
+
 Powiększenie i pobieranie obrazków (ponad wzór, 2026-12-19, prośba użytkownika): obrazek w dymku (podgląd odnośnika
 z serwera plików, `{image:…}` i `{media:…}` sieci wtyczek) otwiera się kliknięciem na całe okno (`#image-viewer`,
 dopasowany do okna; kliknięcie obrazka – rozmiar rzeczywisty z przewijaniem; tło, ✕, Esc albo Wstecz – zamyka).

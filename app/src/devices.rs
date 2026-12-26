@@ -25,6 +25,10 @@ use hejka_core::settings::MediaSettings;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub const SETTINGS_WINDOW: &str = "settings";
 
+/// Okno rozmów (zdjęcie z kamery).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub const PHOTO_WINDOW: &str = "chat";
+
 /// Lista urządzeń dla strony ustawień.
 #[derive(Serialize)]
 pub struct DeviceList {
@@ -45,6 +49,11 @@ pub struct DeviceTests {
     frame: std::sync::Mutex<Option<Vec<u8>>>,
     #[cfg(target_os = "linux")]
     seq: std::sync::atomic::AtomicU64,
+    /// Kamera włączona do zdjęcia w oknie rozmów i jej ostatnia klatka.
+    #[cfg(target_os = "linux")]
+    photo: std::sync::Mutex<Option<MediaTest>>,
+    #[cfg(target_os = "linux")]
+    photo_frame: std::sync::Mutex<Option<Vec<u8>>>,
 }
 
 #[tauri::command]
@@ -135,6 +144,112 @@ pub fn media_test_start(
         let _ = (app, kind, device, listen, speaker);
         Err(tr!("Próby urządzeń prowadzi tu widok"))
     }
+}
+
+/// Kamera do zdjęcia w oknie rozmów.
+#[derive(Serialize)]
+pub struct PhotoCamera {
+    /// Obraz daje program (Linux: zdarzenia `camera-photo` i klatki `/photo`); inaczej – widok.
+    pub native: bool,
+    /// Kamera wybrana w ustawieniach (dla widoku; pusta – domyślna).
+    pub camera: String,
+}
+
+/// Włącza kamerę do zdjęcia. Zdarzenia `camera-photo` do okna rozmów: `frame` (numer klatki), `ended`.
+#[tauri::command]
+pub async fn camera_photo_start(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<PhotoCamera, String> {
+    use tauri::Manager as _;
+    let camera = app
+        .state::<crate::state::AppState>()
+        .settings()
+        .media
+        .camera;
+    #[cfg(target_os = "linux")]
+    {
+        if window.label() != PHOTO_WINDOW {
+            return Err(tr!("Zdjęcie robi się w oknie rozmowy"));
+        }
+        if crate::calls::in_call(&app) {
+            return Err(tr!("Trwa rozmowa – kamera jest zajęta."));
+        }
+        // Kamera jest jedna: podgląd z ustawień i poprzednie włączenie ją zwalniają.
+        release(&app);
+        let handle = app.clone();
+        let sink: std::sync::Arc<dyn Fn(TestOut) + Send + Sync> = std::sync::Arc::new(move |out| {
+            let ev = match out {
+                TestOut::Frame(jpeg) => {
+                    let tests = handle.state::<DeviceTests>();
+                    *lock(&tests.photo_frame) = Some(jpeg);
+                    let seq = tests.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    serde_json::json!({ "kind": "frame", "seq": seq })
+                }
+                TestOut::Ended(error) => serde_json::json!({ "kind": "ended", "error": error }),
+                TestOut::Level(_) => return,
+            };
+            let _ = handle.emit_to(PHOTO_WINDOW, "camera-photo", ev);
+        });
+        let id = camera.clone();
+        let test = tauri::async_runtime::spawn_blocking(move || MediaTest::photo(&id, sink))
+            .await
+            .map_err(|e| e.to_string())??;
+        // Okno zamknięte w czasie uruchamiania kamery – nic jej już nie wyłączy.
+        if app.get_webview_window(PHOTO_WINDOW).is_none() {
+            return Err(tr!("Zdjęcie robi się w oknie rozmowy"));
+        }
+        *lock(&app.state::<DeviceTests>().photo) = Some(test);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = window;
+    Ok(PhotoCamera {
+        native: cfg!(target_os = "linux"),
+        camera,
+    })
+}
+
+/// Zdjęcie: ostatnia klatka kamery jako `data:` (JPEG); kamera zostaje wyłączona.
+#[tauri::command]
+pub fn camera_photo_take(app: AppHandle) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    let frame = photo_frame(&app);
+    #[cfg(not(target_os = "linux"))]
+    let frame: Option<Vec<u8>> = None;
+    photo_stop(&app);
+    frame
+        .map(|jpeg| hejka_theme::data_uri("image/jpeg", &jpeg))
+        .ok_or_else(|| tr!("Kamera nie dała jeszcze obrazu."))
+}
+
+/// Wyłącza kamerę włączoną do zdjęcia.
+#[tauri::command]
+pub fn camera_photo_stop(app: AppHandle) {
+    photo_stop(&app);
+}
+
+pub fn photo_stop(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    if let Some(tests) = app.try_state::<DeviceTests>() {
+        let t = lock(&tests.photo).take();
+        drop(t);
+        *lock(&tests.photo_frame) = None;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
+}
+
+/// Ostatnia klatka kamery włączonej do zdjęcia (schemat klatek, adres `/photo`).
+#[cfg(target_os = "linux")]
+pub fn photo_frame(app: &AppHandle) -> Option<Vec<u8>> {
+    app.try_state::<DeviceTests>()
+        .and_then(|t| lock(&t.photo_frame).clone())
+}
+
+/// Zwalnia kamerę i mikrofon przed rozmową: próby z ustawień i kamera do zdjęcia.
+pub fn release(app: &AppHandle) {
+    stop(app);
+    photo_stop(app);
 }
 
 /// Koniec próby (przycisk, zmiana strony, zamknięcie okna, początek rozmowy).

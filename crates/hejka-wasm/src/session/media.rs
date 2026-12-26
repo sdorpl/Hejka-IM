@@ -155,7 +155,7 @@ impl Session {
         let mut out: Vec<String> = Vec::new();
         for link in links {
             let key = link.key();
-            let audio = media::is_audio_name(&link.name);
+            let kind = media::MarkKind::of_name(&link.name);
             let mut ready = self.cfg.host.as_ref().and_then(|h| h.media_file(&key));
             // Plik podany treścią nie czeka na pobranie; zły – napis zamiast wiadomości bez treści.
             if let (None, Some(data)) = (&ready, &link.data) {
@@ -171,15 +171,15 @@ impl Session {
                             &format!("plik z wiadomości odrzucony: {e}"),
                         );
                         if empty {
-                            out.push(MediaMark::Wait { key: &key, audio }.unavailable());
+                            out.push(MediaMark::Wait { key: &key, kind }.unavailable());
                         }
                         continue;
                     }
                 }
             }
             let mark = match &ready {
-                Some(name) => MediaMark::File { name, audio }.to_string(),
-                None => MediaMark::Wait { key: &key, audio }.to_string(),
+                Some(name) => MediaMark::File { name, kind }.to_string(),
+                None => MediaMark::Wait { key: &key, kind }.to_string(),
             };
             if out.contains(&mark) {
                 continue;
@@ -216,10 +216,10 @@ impl Session {
     /// Pobiera plik oczekującego znacznika dla rozmowy `peer`; trwające pobranie dopisuje rozmowę,
     /// a nieznany znacznik (poprzednie połączenie, nieudane pobranie) od razu dostaje odpowiedź.
     fn media_load(&mut self, peer: &str, mark: &str) {
-        let Some(MediaMark::Wait { key, audio }) = MediaMark::parse(mark) else {
+        let Some(MediaMark::Wait { key, kind }) = MediaMark::parse(mark) else {
             return;
         };
-        let missing = MediaMark::Wait { key, audio }.unavailable();
+        let missing = MediaMark::Wait { key, kind }.unavailable();
         {
             let mut running = lock(&self.media.running);
             if let Some(peers) = running.get_mut(mark) {
@@ -239,7 +239,7 @@ impl Session {
             peer: peer.to_owned(),
             mark: mark.to_owned(),
             body: match &file {
-                Some(name) => MediaMark::File { name, audio }.to_string(),
+                Some(name) => MediaMark::File { name, kind }.to_string(),
                 None => missing,
             },
         });
@@ -262,7 +262,7 @@ impl Session {
             let body = match stored(host, key, link, opts).await {
                 Ok(name) => MediaMark::File {
                     name: &name,
-                    audio: false,
+                    kind: media::MarkKind::Image,
                 }
                 .to_string(),
                 Err(e) => {
@@ -311,7 +311,7 @@ impl Session {
         let plugin = self.cfg.plugin.clone();
         let (running, turns) = (self.media.running.clone(), self.media.turns.clone());
         let events = self.events.clone();
-        let audio = media::is_audio_name(&link.name);
+        let kind = media::MarkKind::of_name(&link.name);
         tokio::spawn(async move {
             let turn = turns.acquire_owned().await;
             let res = stored(host, key, link, opts).await;
@@ -319,7 +319,7 @@ impl Session {
             lock(&running).remove(&slot);
             match res {
                 Ok(name) => {
-                    let mark = MediaMark::File { name: &name, audio }.to_string();
+                    let mark = MediaMark::File { name: &name, kind }.to_string();
                     let _ = events.send(Event::MediaFilled {
                         peer,
                         incoming,

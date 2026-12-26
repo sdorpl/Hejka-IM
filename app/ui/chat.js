@@ -780,12 +780,12 @@ const imagesNet = (c) => Hejka.hasFeature(c.room ? Hejka.roomProtocolOf(c.jid) :
 
 // Odebrane pliki sieci z wtyczki (obrazek albo nagranie): znacznik `{media:<SHA-1>.<rozszerzenie>}` –
 // kopia w pamięci programu (komenda `chat_media`), w oknie obrazek albo odtwarzacz.
-const MEDIA_MARK = /^\{media:([0-9a-f]{40}\.(png|jpg|gif|webp|m4a|mp3|ogg|wav|aac|webm))\}$/;
+const MEDIA_MARK = /^\{media:([0-9a-f]{40}\.(png|jpg|gif|webp|m4a|mp3|ogg|wav|aac|webm|mp4|mov|mkv))\}$/;
 
 // Plik z odnośnika konferencji albo strony historii, którego program jeszcze nie pobrał (od 0.9.24): znacznik
-// `{media-wait:<skrót adresu>.<image|audio>}`. Program pobiera go dopiero, gdy zastępnik widać w oknie
+// `{media-wait:<skrót adresu>.<image|audio|video>}`. Program pobiera go dopiero, gdy zastępnik widać w oknie
 // (`chat_media_load`); potem podmienia znacznik w tym samym wierszu (`chat-line-changed`).
-const MEDIA_WAIT = /^\{media-wait:[0-9a-f]{40}\.(image|audio)\}$/;
+const MEDIA_WAIT = /^\{media-wait:[0-9a-f]{40}\.(image|audio|video)\}$/;
 
 const isMediaMark = (body) => MEDIA_MARK.test(body || "") || MEDIA_WAIT.test(body || "");
 
@@ -800,20 +800,20 @@ const waitSeen = new IntersectionObserver((entries) => {
 });
 
 function mediaWaitNode(c, mark, kind) {
-  const audio = kind === "audio";
-  const node = audio
-    ? h("div", { class: "attachment dim" }, tr("Nagranie w drodze…"))
-    : waitNode(1);
+  const [label, missing] = { audio: [tr("Nagranie w drodze…"), tr("[nagranie niedostępne]")],
+    video: [tr("Film w drodze…"), tr("[film niedostępny]")], image: ["", tr("[obrazek niedostępny]")] }[kind];
+  const node = label ? h("div", { class: "attachment dim" }, label) : waitNode(1);
   waiting.set(node, () => invoke("chat_media_load", { account: c.account, jid: c.jid, mark })
-    .catch(() => node.replaceWith(h("span", { class: "dim" }, audio ? tr("[nagranie niedostępne]") : tr("[obrazek niedostępny]")))));
+    .catch(() => node.replaceWith(h("span", { class: "dim" }, missing))));
   waitSeen.observe(node);
   return node;
 }
 
 function mediaNode(name, ext, link) {
-  const audio = !/^(png|jpg|gif|webp)$/.test(ext);
-  if (audio) return h("div", { class: "attachment attachment-voice" }, voicePlayer(name, link));
+  const kind = mediaKind(ext);
+  if (kind === "audio") return h("div", { class: "attachment attachment-voice" }, voicePlayer(name, link));
   const save = link ? () => downloadFrom(link.c, link.url) : () => saveStored(name, true);
+  if (kind === "video") return HejkaMedia.stored(name, save);
   return h("div", { class: "attachment" }, chatImage(imageItem("media", name, null, save)));
 }
 
@@ -1264,11 +1264,12 @@ function voicePlayer(source, link, fallback) {
 // ------------------------------------------------------------------ plik i jego odnośnik w jednym dymku
 // Sieć z wtyczki wysyła plik odnośnikiem (Dysk GG): u nadawcy wiersz „Plik: nazwa – adres” obok kopii
 // nagrania, u odbiorcy adres obok pobranej kopii (`{media:…}`). Para tego samego kierunku do 2 minut
-// i tego samego rodzaju (obrazek / nagranie) – jeden dymek: odtwarzacz albo obrazek z „Pobierz”.
+// i tego samego rodzaju (obrazek / nagranie / film) – jeden dymek: odtwarzacz albo obrazek z „Pobierz”.
 
 const LINK_LINE = /^(?:Plik: .{1,200} – )?(https?:\/\/[^\s<>"]{1,2040})$/;
 const PAIR_WITHIN = 120;
-const mediaKind = (ext) => (/^(png|jpe?g|gif|webp)$/i.test(ext) ? "image" : /^(m4a|mp3|ogg|oga|opus|wav|aac|webm)$/i.test(ext) ? "audio" : "");
+const mediaKind = (ext) => (/^(png|jpe?g|gif|webp)$/i.test(ext) ? "image" : /^(m4a|mp3|ogg|oga|opus|wav|aac|webm)$/i.test(ext) ? "audio"
+  : /^(mp4|m4v|mov|mkv)$/i.test(ext) ? "video" : "");
 
 function linkOf(line) {
   const m = !line.system && !line.retracted && LINK_LINE.exec((line.body || "").trim());
@@ -1372,31 +1373,64 @@ function wrapSelection(input, mark) {
   input.dispatchEvent(new Event("input"));
 }
 
-/** Karta pod wiadomością-odnośnikiem: nazwa pliku, „Pobierz” i (dla obrazków, gdy opcja włączona) podgląd. */
+/** Wiersz obok pliku tej samej strony rozmowy – sieć sama przysłała podgląd odnośnika, więc bez drugiego. */
+function besideMedia(c, line) {
+  const i = c.lines.indexOf(line);
+  return i >= 0 && [c.lines[i - 1], c.lines[i + 1]].some((o) => o && mediaOf(o) && o.incoming === line.incoming
+    && (o.resource || "") === (line.resource || "") && Math.abs(o.time - line.time) <= PAIR_WITHIN);
+}
+
+/** Podglądy odnośników do obrazków, nagrań, filmów i stron z GIF-em w tekście wiadomości. */
+function linkPreviews(c, line) {
+  if (line.system || line.retracted || !imagePreviews()) return null;
+  const found = HejkaMedia.links(line.reply && line.reply.text ? withoutQuote(line.body) : line.body);
+  if (!found.length || besideMedia(c, line)) return null;
+  return found.map(({ kind, url }) => {
+    if (kind === "audio") return voiceLink(c, url, urlFileName(url));
+    if (kind === "video") return filmLink(c, url, urlFileName(url));
+    const box = h("div", { class: "attachment" });
+    // Bez obrazka (usunięty, strona zamiast pliku) nie zostaje pusta ramka – odnośnik i tak jest w tekście.
+    const item = imageItem("url", url, c.account, () => downloadFrom(c, url), urlFileName(url));
+    box.append(chatImage(item, { missing: "" }));
+    item.src().catch(() => box.remove());
+    return box;
+  });
+}
+
+/** Film z odnośnika: kafelek z ▶; błąd – karta pliku. */
+const filmLink = (c, url, name) => HejkaMedia.linked(c, url, name, () => downloadFrom(c, url), () => fileCard(c, url, name));
+
+/** Nagranie z odnośnika – odtwarzacz z falą i „Pobierz”; gdy pobranie albo rozpoznanie zawiedzie – karta pliku
+ *  (`.webm` bywa filmem – kafelek filmu). */
+function voiceLink(c, url, name) {
+  const wrap = h("div", { class: "attachment attachment-voice" });
+  // Zapas w miejsce całego dymku odtwarzacza (bez ramki w ramce).
+  wrap.append(voicePlayer({ account: c.account, url }, { c, url }, () => {
+    const other = /\.webm$/i.test(new URL(url).pathname) ? filmLink(c, url, name) : fileCard(c, url, name);
+    queueMicrotask(() => wrap.replaceWith(other));
+    return document.createTextNode("");
+  }));
+  return wrap;
+}
+
+/** Karta pod wiadomością-odnośnikiem: nazwa pliku, „Pobierz” i (gdy opcja włączona) podgląd albo odtwarzacz;
+ *  tekst z odnośnikami – same podglądy. */
 function attachmentNode(c, line) {
   const url = (line.body || "").trim();
-  if (!LONE_URL.test(url)) return null;
+  if (!LONE_URL.test(url)) return linkPreviews(c, line);
   let path = "";
   try {
     path = new URL(url).pathname;
   } catch {
     return null;
   }
-  if (!fileLikePath(path) && !SECRET_URL.test(url)) return null;
-  const name = SECRET_URL.test(url) ? `🔒 ${urlFileName(url.split("#")[0])}` : urlFileName(url);
-  const previews = !view.settings || !view.settings.transfers || view.settings.transfers.image_previews !== false;
-  // Nagranie (wiadomość głosowa z serwera plików) – odtwarzacz z falą i „Pobierz”; gdy pobranie albo
-  // rozpoznanie zawiedzie – zwykła karta pliku. Bez podglądów w ustawieniach – tylko karta (bez pobierania).
-  if (previews && AUDIO_EXT.test(path)) {
-    const wrap = h("div", { class: "attachment attachment-voice" });
-    // Zapas: karta pliku w miejsce całego dymku odtwarzacza (bez ramki w ramce).
-    wrap.append(voicePlayer({ account: c.account, url }, { c, url }, () => {
-      const card = fileCard(c, url, name);
-      queueMicrotask(() => wrap.replaceWith(card));
-      return document.createTextNode("");
-    }));
-    return wrap;
-  }
+  const secret = SECRET_URL.test(url);
+  if (!secret && (!fileLikePath(path) || HejkaMedia.target(url)?.page)) return linkPreviews(c, line);
+  const name = secret ? `🔒 ${urlFileName(url.split("#")[0])}` : urlFileName(url);
+  // Bez podglądów w ustawieniach – tylko karta (bez pobierania). Film i tak pobiera dopiero ▶.
+  const previews = imagePreviews();
+  if (previews && AUDIO_EXT.test(path)) return voiceLink(c, url, name);
+  if (mediaKind((/\.(\w+)$/.exec(path) || [])[1] || "") === "video") return filmLink(c, url, name);
   return fileCard(c, url, name, previews && IMAGE_EXT.test(path));
 }
 
@@ -1633,6 +1667,25 @@ async function sendVoiceDraft() {
     const name = `${Date.now()}.${d.ext}`;
     const staged = await invoke("file_stage", await Hejka.fileBody(d.blob), { headers: { "x-name": encodeURIComponent(name) } });
     await invoke("file_send", { account: d.c.account, jid: d.c.jid, id: staged.id, delivery: "file", voice: true });
+  } catch (e) {
+    notice(e);
+  }
+}
+
+// ------------------------------------------------------------------ zdjęcie z kamery
+
+/** Zdjęcie prosto z kamery (camera.js): „Wyślij” pod zdjęciem jest już potwierdzeniem, więc bez okna „Forma
+ *  doręczenia” – obrazkiem, a w sieci bez obrazków plikiem. */
+async function sendPhoto(c) {
+  const to = { account: c.account, jid: c.jid };
+  const info = await invoke("file_upload_info", { account: to.account }).catch(() => null);
+  if (!info || !info.available) return notice(tr("Ta rozmowa nie przyjmuje obrazków ani plików – nie można wysłać zdjęcia."));
+  const photo = await HejkaCamera.open();
+  if (!photo) return;
+  try {
+    const staged = await invoke("file_stage", await Hejka.fileBody(photo), { headers: { "x-name": encodeURIComponent(photo.name) } });
+    const image = info.image && (!info.image_input || photo.size <= info.image_input);
+    await invoke("file_send", { ...to, id: staged.id, delivery: image ? "image" : "file" });
   } catch (e) {
     notice(e);
   }
@@ -3182,6 +3235,7 @@ document.addEventListener("click", (ev) => {
   if (!b) return;
   const c = current();
   if (b.dataset.tool === "file" && c) $("#file-pick").click();
+  if (b.dataset.tool === "photo" && c) sendPhoto(c);
   if (b.dataset.tool === "voice" && c) toggleVoice(c);
   if (b.dataset.tool === "occupants") {
     // Telefon – panel nad rozmową; komputer (nowy widok) – kolumna obok rozmowy zwijana tym przyciskiem.

@@ -85,7 +85,10 @@ fn data_dir_path(app: &tauri::App) -> Result<PathBuf, String> {
 pub(crate) fn window_closed(app: &tauri::AppHandle, label: &str) {
     match label {
         // Zamknięcie okna rozmów zamyka wszystkie zakładki (jak we wzorze).
-        "chat" => net::chat_window_closed(app),
+        "chat" => {
+            devices::photo_stop(app);
+            net::chat_window_closed(app);
+        }
         "addon-install" => addons::cancel_pending(app),
         "console" => net::set_console(app, false),
         "transfers" => files::transfers_closed(app),
@@ -346,6 +349,9 @@ pub fn run() {
             devices::media_devices,
             devices::media_test_start,
             devices::media_test_stop,
+            devices::camera_photo_start,
+            devices::camera_photo_take,
+            devices::camera_photo_stop,
             news::news_sources,
             news::news_source_save,
             news::news_source_enable,
@@ -429,6 +435,8 @@ pub fn run() {
             files::transfer_remove,
             files::transfer_retry,
             files::audio_preview,
+            files::chat_video,
+            files::video_preview,
             files::transfers_clear_done,
             files::transfer_open,
             files::transfer_reveal,
