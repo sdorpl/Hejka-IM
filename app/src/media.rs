@@ -1524,6 +1524,7 @@ mod tests {
             a.received_video() > 0
                 && b.received_video() > 0
                 && a.received_audio() > 0
+                && b.received_audio() > 0
                 && [('a', true), ('b', true), ('a', false), ('b', false)]
                     .iter()
                     .all(|k| f.contains_key(k))
