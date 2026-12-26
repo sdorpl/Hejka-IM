@@ -359,9 +359,9 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
     (system pamięta głośność według nazwy programu) – głośnik rozmowy jest osobnym strumieniem;
   - ✅ rozmowa głosowa z nowego AppImage z wirtualnym mikrofonem i głośnikiem: łączy się, mikrofon jest
     czytany, ton rozmówcy słychać w głośniku; ☐ prawdziwy mikrofon i rozmówca;
-  - ◐ w AppImage budowanym w GitHub Actions (0.9.30 i 0.9.31) rozmowa łączyła się bez dźwięku i obrazu: brakowało
+  - ✅ w AppImage budowanym w GitHub Actions (0.9.30 i 0.9.31) rozmowa łączyła się bez dźwięku i obrazu: brakowało
     modułów NSS, których używa `libsrtp2`. `build-linux.sh` je dokłada, a scenariusz `rozmowa-wideo` sprawdza obraz
-    rozmówcy; po ręcznym dołożeniu modułów do wydanej paczki obraz wrócił; ☐ wydanie z poprawką;
+    rozmówcy; wydane w 0.9.32, obraz sprawdzony w opublikowanej paczce;
   - ✅ kreska „Nowe wiadomości” była 32 px nad widokiem, teraz jest 8 px pod górną krawędzią;
 
   - ✅ limit modułu WASM i pliku w paczce 8 → 16 MiB (moduł Discorda miał 8,26 z 8,39 MB); starszy program odrzuci
