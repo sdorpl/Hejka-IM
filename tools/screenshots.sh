@@ -50,6 +50,7 @@ rozmowa-przychodzaca|Przychodząca rozmowa: okienko „Odbierz”/„Odrzuć” 
 wtyczki|Wtyczki: instalacja, polecenia, autoodpowiedź, menedżer, pętla, tryb awaryjny
 wtyczki-api2|Wtyczki API 2: lista kontaktów, karty rozmów, dopisek w podpowiedzi, zmiana polecenia
 wtyczki-filtr|Wtyczki API 2: filtry wiadomości przed wysłaniem i przed wyświetleniem (przykład „Skróty”)
+wtyczki-debugowanie|Debugowanie wtyczki JS: zapis zdarzeń, akcji, konsoli i błędów, ukryte dane, filtr, uruchomienie od nowa
 wtyczki-api3|Wtyczki API 3: konta, prośba o uwagę („Konta i uwaga”), niewysłany tekst, informacja i znaczek karty („Niewysłane”)
 wtyczki-polecenia|Wtyczki API 3: ikony i podmenu poleceń, kilka zaznaczonych kontaktów, menu tekstu, znaczek kontaktu („Gwiazdki”)
 wtyczki-otwieranie|Wtyczki API 3: okna programu i strona po poleceniu („Otwieranie okien”)
@@ -2092,6 +2093,85 @@ start_app
 # Filtry wiadomości (API 2, przykład Hejka-IM-SDK examples/skroty): rozwinięcie skrótu w wiadomości
 # przychodzącej (archiwum – oryginał), przed wysłaniem (rozmówca dostaje rozwinięcie) i zatrzymanie
 # wiadomości zaczętej od „//” (tekst zostaje w polu, nic nie wychodzi).
+sc_wtyczki_debugowanie() {
+echo "Debugowanie wtyczki: karta na stronie dodatku"
+mkdir -p "$out/debug"
+cat >"$out/debug/addon.json" <<'JSON'
+{"format": 1, "kind": "plugin", "id": "debug", "name": "Debug", "plugin": {"api": 3, "script": "plugin.js",
+  "permissions": ["storage"], "commands": [{"id": "proba", "label": "Próba", "place": "settings"}]}}
+JSON
+cat >"$out/debug/plugin.js" <<'JS'
+console.log("skrypt wczytany");
+hejka.on("command", async () => {
+  console.warn("obiekt", { a: 1 });
+  await hejka.storage.set("klucz", "TAJNA-WARTOSC");
+  await hejka.sendMessage("ola@hejka.test", "bez uprawnienia", 1);
+});
+JS
+python3 -I "$root/tools/pack-addon.py" "$out/debug" "$out/debug.hjk" >/dev/null
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+# Wtyczki poprzednich scenariuszy odłożone na bok – „Debug” ma być pierwszy na liście, a menu bez ich poleceń.
+rm -rf "$out/debug-odlozone"
+mkdir -p "$out/debug-odlozone" "$HEJKA_DATA_DIR/addons/plugins"
+mv "$HEJKA_DATA_DIR/addons/plugins" "$out/debug-odlozone/plugins"
+[ ! -f "$HEJKA_DATA_DIR/plugins.json" ] || mv "$HEJKA_DATA_DIR/plugins.json" "$out/debug-odlozone/"
+start_app "$out/debug.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return
+sleep 2
+wait_window "Hejka IM"
+click 30 12
+click 60 180                     # „Dodatki…” (wtyczka nie ma poleceń w menu Program)
+wait_window "Ustawienia – Dodatki"
+addon_row 1
+sleep 0.5
+shot 75d-debugowanie-strona
+click 88 355                     # rozwinięcie karty „Debugowanie”; dalej klawiaturą
+$X key Tab
+$X key space                     # „Zapisuj zdarzenia i akcje”
+sleep 1
+$X key Tab
+$X key Return                    # „Uruchom od nowa” – konsola także z najwyższego poziomu skryptu
+sleep 2
+for _ in 1 2 3 4 5; do $X key shift+Tab; done
+$X key Return                    # działanie „Próba”: konsola, zapis w magazynie, akcja bez uprawnienia
+sleep 2
+for _ in 1 2 3 4 5 6; do $X key Tab; done   # pole filtra – strona przewija się do wpisów
+sleep 0.5
+shot 75e-debugowanie-wpisy
+$X type "storage"
+sleep 0.5
+$X key Tab
+$X key Tab                       # lista wpisów
+$X key Tab
+$X key Return                    # dane pierwszego wpisu
+sleep 0.5
+for _ in 1 2 3; do $X key Tab; done   # „Wyczyść” pod listą – przewinięcie do końca karty
+sleep 0.5
+shot 75f-debugowanie-ukryte-dane
+for _ in 1 2 3 4 5 6; do $X key shift+Tab; done
+$X key ctrl+a
+$X key BackSpace
+$X key Tab
+$X key space                     # „Tylko błędy”
+sleep 0.5
+shot 75g-debugowanie-bledy
+grep -q 'wtyczka debug: .*messages.send.*plugin.js:' "$out/app.log" || fail "błąd wtyczki bez wiersza jej skryptu"
+if grep -q "TAJNA-WARTOSC" "$out/app.log"; then fail "wartość z magazynu wtyczki w dzienniku programu"; fi
+$X key Escape
+sleep 0.5
+$X key Escape
+sleep 1
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+rm -rf "$HEJKA_DATA_DIR/addons/plugins" "$HEJKA_DATA_DIR/plugins.json"
+mv "$out/debug-odlozone/plugins" "$HEJKA_DATA_DIR/addons/plugins"
+[ ! -f "$out/debug-odlozone/plugins.json" ] || mv "$out/debug-odlozone/plugins.json" "$HEJKA_DATA_DIR/"
+start_app
+}
+
 sc_wtyczki_filtr() {
 echo "Wtyczki API 2: filtry wiadomości"
 python3 -I "$root/tools/pack-addon.py" "$sdk/examples/skroty" "$out/skroty.hjk" >/dev/null

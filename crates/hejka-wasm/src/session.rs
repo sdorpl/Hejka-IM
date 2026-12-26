@@ -96,7 +96,7 @@ use hejka_core::account::Secret;
 use hejka_core::contact::{
     self, Availability, ChatState, Contact, MAX_CONTACTS, Subscription, clean_message, clean_status,
 };
-use hejka_core::tr;
+use hejka_core::{plugin_trace, tr};
 use hejka_xmpp::stream::{self, OpenError};
 use hejka_xmpp::{Command, EncryptionMark, EncryptionState, Event, Handle, Network};
 use serde_json::{Value, json};
@@ -988,6 +988,27 @@ impl Session {
         }
     }
 
+    /// Podgląd ruchu wtyczki (strona dodatku → „Debugowanie”): zdarzenie, które dostał moduł.
+    fn trace_event(&self, msg: &Value, took: Duration, error: Option<&PluginError>) {
+        if !plugin_trace::is_on(&self.cfg.plugin) {
+            return;
+        }
+        let kind = msg.get("type").and_then(Value::as_str).unwrap_or("?");
+        // Zdarzenie ma dane w `data`, wiadomość `start` – wprost.
+        let (name, data) = match msg.get("name").and_then(Value::as_str) {
+            Some(name) if kind == "event" => (name, msg.get("data").unwrap_or(&Value::Null)),
+            _ => (kind, msg),
+        };
+        plugin_trace::push(
+            &self.cfg.plugin,
+            plugin_trace::Kind::Event,
+            name,
+            data,
+            Some(took),
+            error.map(ToString::to_string).as_deref(),
+        );
+    }
+
     fn deliver(&mut self, msg: Value) {
         self.queue.push_back(msg);
         while let Some(msg) = self.queue.pop_front() {
@@ -1003,12 +1024,13 @@ impl Session {
             } else {
                 self.instance.deliver(&msg)
             };
+            let elapsed = started.elapsed();
+            self.trace_event(&msg, elapsed, result.as_ref().err());
             match result {
                 Ok(actions) => {
-                    let elapsed = started.elapsed();
                     if elapsed >= Duration::from_millis(50) {
                         let ev = msg
-                            .get("event")
+                            .get("name")
                             .or_else(|| msg.get("type"))
                             .and_then(Value::as_str)
                             .unwrap_or("?");
@@ -1879,7 +1901,17 @@ impl Session {
         let name = a.get("name").and_then(Value::as_str).unwrap_or("");
         let empty = Value::Null;
         let args = a.get("args").unwrap_or(&empty);
-        if let Err(e) = self.run_action(name, args) {
+        let started = Instant::now();
+        let result = self.run_action(name, args);
+        plugin_trace::push(
+            &self.cfg.plugin,
+            plugin_trace::Kind::Action,
+            name,
+            args,
+            Some(started.elapsed()),
+            result.as_ref().err().map(String::as_str),
+        );
+        if let Err(e) = result {
             // Zła akcja nie zatrzymuje sesji – trafia do dziennika.
             hejka_core::plugin_log::push(&self.cfg.plugin, &format!("akcja {name}: {e}"));
             self.action_refused(name, args, &e);

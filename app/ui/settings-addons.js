@@ -313,6 +313,7 @@ const AddonsPage = (() => {
         ${list(tr("Polecenia w oknach"), elsewhere.map((c) => `${c.label} (${PLACES[c.place]})`))}
       </details>
       ${logCard(a)}
+      ${debugCard(a, p)}
       ${a.ui ? contractCard(a) : nothing}
       ${footer(a)}`;
   }
@@ -366,6 +367,109 @@ const AddonsPage = (() => {
     };
     journal.timer = setInterval(tick, 2000);
     readLog(id).catch(notice);
+  }
+
+  // Debugowanie dla twórcy wtyczki: zdarzenia, akcje, konsola i stany z rdzenia (`plugin_trace`), domyślnie wyłączone.
+  // Czytane tylko przy rozwiniętej karcie, co sekundę i tylko nowe wpisy.
+  const TRACE_KEEP = 500;
+  const TRACE_KINDS = { event: ["→", tr("zdarzenie do wtyczki")], action: ["←", tr("akcja wtyczki")],
+    console: [">", tr("konsola")], state: ["•", tr("stan wtyczki")] };
+  const debug = { id: null, on: false, list: [], filter: "", errors: false, timer: 0, reading: false };
+  const traceTime = (ms) => {
+    const d = new Date(ms);
+    const two = (n) => String(n).padStart(2, "0");
+    return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, "0")}`;
+  };
+  const traceTook = (us) => (us === null ? "" : us < 1000 ? `${us} µs` : `${(us / 1000).toFixed(us < 10000 ? 1 : 0)} ms`);
+  const isTraceError = (e) => !!e.error || (e.kind === "console" && e.name === "error");
+  const traceHead = (e) => [traceTime(e.time), TRACE_KINDS[e.kind][0], e.name, traceTook(e.took_us)].filter(Boolean).join(" ");
+
+  /** Dane wpisu czytelnie: konsola – wiersze tekstu, reszta – JSON z wcięciami (ucięty zostaje, jak jest). */
+  function traceBody(e) {
+    try {
+      const v = JSON.parse(e.data);
+      return e.kind === "console" && Array.isArray(v) ? v.join("\n") : JSON.stringify(v, null, 2);
+    } catch {
+      return e.data;
+    }
+  }
+
+  function traceShown() {
+    const q = debug.filter.trim().toLowerCase();
+    return debug.list.filter((e) => (!debug.errors || isTraceError(e))
+      && (!q || `${e.name} ${e.error || ""} ${e.data}`.toLowerCase().includes(q)));
+  }
+
+  function debugCard(a, p) {
+    const mine = debug.id === a.id;
+    const list = mine ? traceShown() : [];
+    const all = mine ? debug.list.length : 0;
+    const turn = async (ev) => {
+      const box = ev.currentTarget;
+      try {
+        await invoke("plugin_trace_set", { id: a.id, on: box.checked });
+        await readTrace(a.id);
+      } catch (e) {
+        box.checked = !box.checked;
+        notice(e);
+      }
+    };
+    const restart = () => invoke("plugin_restart", { id: a.id }).catch(notice);
+    const clear = () => invoke("plugin_trace_clear", { id: a.id }).then(() => { debug.list = []; drawPage(); }).catch(notice);
+    const copy = () => navigator.clipboard.writeText(list.map((e) => [traceHead(e), e.error, e.body].filter(Boolean).join("\n")).join("\n\n"))
+      .catch(() => notice(tr("Nie udało się skopiować do schowka")));
+    return html`<details class="card more" id="plugin-debug" @toggle=${(ev) => { if (ev.target === ev.currentTarget) followTrace(a.id, ev.currentTarget); }}>
+      <summary>${tr("Debugowanie")}</summary>
+      <div class="rows"><label class="row toggle"><span class="label">${tr("Zapisuj zdarzenia i akcje")}<small class="help">${
+        tr("Dla twórców wtyczek. Wpisy są tylko w pamięci, do zamknięcia programu.")}</small></span><input type="checkbox" class="switch"
+        id="plugin-trace-on" .checked=${live(mine && debug.on)} @change=${turn}></label></div>
+      <div class="buttons"><button type="button" class="button" id="plugin-restart" ?disabled=${!p.enabled || !!view.safe}
+        @click=${restart}>${a.protocol ? tr("Połącz konta od nowa") : tr("Uruchom od nowa")}</button></div>
+      ${all ? html`<div class="trace-tools"><input type="search" id="plugin-trace-filter" placeholder=${tr("Filtruj wpisy")}
+          aria-label=${tr("Filtruj wpisy")} .value=${live(debug.filter)} @input=${(ev) => { debug.filter = ev.currentTarget.value; drawPage(); }}>
+          <label class="check"><input type="checkbox" id="plugin-trace-errors" .checked=${live(debug.errors)}
+            @change=${(ev) => { debug.errors = ev.currentTarget.checked; drawPage(); }}>${tr("Tylko błędy")}</label></div>
+        ${list.length ? html`<ol class="log trace" tabindex="0" aria-label=${tr("Zdarzenia i akcje wtyczki")}>${repeat(list, (e) => e.id, (e) => html`<li
+          class=${isTraceError(e) ? "bad" : ""}><details><summary title=${TRACE_KINDS[e.kind][1]}>${traceHead(e)}${
+          e.error || e.kind === "console" ? html`<span class="why"> ${e.error || e.body.split("\n", 1)[0].slice(0, 200)}</span>` : nothing}</summary><pre>${e.body}</pre></details></li>`)}</ol>`
+        : meta(tr("Żaden wpis nie pasuje do filtra."))}
+        <div class="meta">${tr("Hasła, tokeny i treść połączeń są ukryte, ale wpisy mogą zawierać adresy i treść rozmów. Sprawdź je przed wysłaniem komuś.")}</div>
+        <div class="buttons"><button type="button" class="button" ?disabled=${!list.length} @click=${copy}>${tr("Kopiuj")}</button>
+          <button type="button" class="button" @click=${clear}>${tr("Wyczyść")}</button></div>`
+      : meta(mine && debug.on ? tr("Czekam na zdarzenia i akcje wtyczki.") : tr("Brak wpisów."))}
+    </details>`;
+  }
+
+  async function readTrace(id) {
+    if (debug.reading) return;
+    debug.reading = true;
+    try {
+      const known = debug.id === id ? debug.list : [];
+      const { on, entries } = await invoke("plugin_trace_read", { id, after: known.at(-1)?.id ?? 0 });
+      if (id !== view.picked?.id) return;
+      if (debug.id === id && on === debug.on && !entries.length) return;
+      if (debug.id !== id) Object.assign(debug, { filter: "", errors: false });
+      for (const e of entries) e.body = traceBody(e);
+      const box = $("#plugin-debug .trace");
+      const atEnd = !box || box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+      Object.assign(debug, { id, on, list: [...known, ...entries].slice(-TRACE_KEEP) });
+      drawPage();
+      const now = $("#plugin-debug .trace");
+      if (now && atEnd) now.scrollTop = now.scrollHeight;
+    } finally {
+      debug.reading = false;
+    }
+  }
+
+  function followTrace(id, el) {
+    clearInterval(debug.timer);
+    if (!el.open) return;
+    const tick = () => {
+      if (!el.isConnected || !el.open) { clearInterval(debug.timer); return; }
+      if (!document.hidden && el.offsetParent) readTrace(id).catch(() => clearInterval(debug.timer));
+    };
+    debug.timer = setInterval(tick, 1000);
+    readTrace(id).catch(notice);
   }
 
   const VAR_TYPES = { color: tr("kolor"), length: tr("długość"), number: tr("liczba"), font: tr("czcionka"), image: tr("obrazek") };

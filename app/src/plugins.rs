@@ -25,6 +25,7 @@ use std::time::Instant;
 use hejka_core::account::AccountId;
 use hejka_core::contact::{self, Availability};
 use hejka_core::i18n;
+use hejka_core::plugin_trace;
 use hejka_core::settings::is_valid_addon_id;
 use hejka_core::store::{self, StoreError};
 use hejka_core::{tr, tr_mark};
@@ -941,6 +942,7 @@ impl Plugins {
         *store = next;
         lock(&self.runtime).remove(id);
         hejka_core::plugin_log::clear(id);
+        plugin_trace::forget(id);
         self.clear_runtime_ui(id);
         Ok(())
     }
@@ -2602,6 +2604,9 @@ fn emit_event(app: &AppHandle, recipients: Vec<String>, name: &'static str, data
     if recipients.is_empty() {
         return;
     }
+    for id in &recipients {
+        plugin_trace::push(id, plugin_trace::Kind::Event, name, &data, None, None);
+    }
     let _ = app.emit_to(
         "main",
         "plugin-event",
@@ -3073,6 +3078,7 @@ pub async fn filter(app: &AppHandle, phase: Phase, info: Value, body: String) ->
         };
         let mut data = info.clone();
         data["body"] = Value::String(body.clone());
+        plugin_trace::push(&id, plugin_trace::Kind::Event, "filter", &data, None, None);
         let payload = FilterPayload {
             plugin: id.clone(),
             request,
@@ -3502,6 +3508,8 @@ pub struct StartPlugin {
     version: String,
     /// Zmiana podpisu (wersja, uprawnienia, skrypt) – okno uruchamia wtyczkę ponownie.
     sig: String,
+    /// Podgląd ruchu („Debugowanie”) włączony – Worker od początku przekazuje konsolę.
+    debug: bool,
     source: String,
     permissions: Vec<Permission>,
     settings: serde_json::Map<String, Value>,
@@ -3572,6 +3580,7 @@ pub fn plugin_host_start(app: AppHandle) -> HostStart {
         }
         out.push(StartPlugin {
             sig: format!("{}|{:?}|{:x}", m.version, granted, h.finish()),
+            debug: plugin_trace::is_on(id),
             settings: Plugins::values(&p, r),
             id: id.clone(),
             name: m.name,
@@ -3645,6 +3654,17 @@ pub fn plugin_report(
     if matches!(state, RunState::Error | RunState::Failed) && !message.is_empty() {
         hejka_core::plugin_log::push(&id, &message);
     }
+    plugin_trace::push(
+        &id,
+        plugin_trace::Kind::State,
+        &serde_json::to_value(state)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default(),
+        &json!({}),
+        None,
+        Some(message.as_str()).filter(|m| !m.is_empty()),
+    );
     lock(&plugins.runtime).insert(id, Runtime { state, message });
     let _ = app.emit("plugins-state", ());
     Ok(())
@@ -3671,8 +3691,24 @@ pub async fn plugin_action(app: AppHandle, id: String, request: Value) -> Result
     {
         return Err(tr!("Za dużo akcji naraz – spróbuj za chwilę"));
     }
-    let action = parse_action(&record.granted, &request)?;
-    execute(&app, &id, action).await
+    if !plugin_trace::is_on(&id) {
+        let action = parse_action(&record.granted, &request)?;
+        return execute(&app, &id, action).await;
+    }
+    let started = Instant::now();
+    let result = match parse_action(&record.granted, &request) {
+        Ok(action) => execute(&app, &id, action).await,
+        Err(e) => Err(e),
+    };
+    plugin_trace::push(
+        &id,
+        plugin_trace::Kind::Action,
+        request.get("name").and_then(Value::as_str).unwrap_or("?"),
+        &json!({ "args": request.get("args"), "result": result.as_ref().ok() }),
+        Some(started.elapsed()),
+        result.as_ref().err().map(String::as_str),
+    );
+    result
 }
 
 /// Nazwa wtyczki z opisu (do okien programu).
@@ -4698,21 +4734,11 @@ pub fn plugin_command(
     if let Some(o) = &cmd.opens {
         open_placeholder(&app, &id, o, opens_title(&cmd.label));
     }
-    let _ = app.emit_to(
-        "main",
-        "plugin-event",
-        EventPayload {
-            plugins: vec![id],
-            name: "command",
-            data: {
-                let mut d = json!({ "command": command, "account": account, "jid": jid });
-                if let (Some(d), Value::Object(e)) = (d.as_object_mut(), extra) {
-                    d.extend(e);
-                }
-                d
-            },
-        },
-    );
+    let mut data = json!({ "command": command, "account": account, "jid": jid });
+    if let (Some(d), Value::Object(e)) = (data.as_object_mut(), extra) {
+        d.extend(e);
+    }
+    emit_event(&app, vec![id], "command", data);
     Ok(())
 }
 
@@ -4899,6 +4925,96 @@ pub fn plugin_log_clear(id: String) -> Result<(), String> {
         return Err(tr!("Nieprawidłowy identyfikator wtyczki"));
     }
     hejka_core::plugin_log::clear(&id);
+    Ok(())
+}
+
+/// Podgląd ruchu wtyczki (karta „Debugowanie” strony dodatku).
+#[derive(Debug, Serialize)]
+pub struct TraceView {
+    on: bool,
+    entries: Vec<plugin_trace::Entry>,
+}
+
+fn addon_id(id: &str) -> Result<(), String> {
+    if is_valid_addon_id(id) {
+        Ok(())
+    } else {
+        Err(tr!("Nieprawidłowy identyfikator wtyczki"))
+    }
+}
+
+/// Wpisy podglądu nowsze niż `after` (0 – wszystkie).
+#[tauri::command]
+pub fn plugin_trace_read(id: String, after: u64) -> Result<TraceView, String> {
+    addon_id(&id)?;
+    Ok(TraceView {
+        on: plugin_trace::is_on(&id),
+        entries: plugin_trace::entries(&id, after),
+    })
+}
+
+/// Włącza albo wyłącza podgląd zainstalowanej wtyczki – do końca działania programu.
+#[tauri::command]
+pub fn plugin_trace_set(app: AppHandle, id: String, on: bool) -> Result<(), String> {
+    addon_id(&id)?;
+    if on {
+        check_installed(&app.state::<Plugins>(), &id)?;
+    }
+    if !plugin_trace::set(&id, on) {
+        return Err(tr!("Za dużo wtyczek debugowanych naraz"));
+    }
+    // Okno listy: Worker wtyczki zaczyna albo przestaje przekazywać `console.*`.
+    let _ = app.emit_to("main", "plugin-debug", json!({ "id": id, "on": on }));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn plugin_trace_clear(id: String) -> Result<(), String> {
+    addon_id(&id)?;
+    plugin_trace::clear(&id);
+    Ok(())
+}
+
+/// Znaki jednego wpisu konsoli wtyczki JS (dłuższe Worker ucina sam).
+const MAX_CONSOLE: usize = 4000;
+
+/// Wpis konsoli z Workera; treść jest obca, więc poziom i długość sprawdza rdzeń.
+fn console_entry(level: &str, text: &str) -> Result<(&'static str, Value), String> {
+    let level = match level {
+        "debug" => "debug",
+        "log" => "log",
+        "info" => "info",
+        "warn" => "warn",
+        "error" => "error",
+        _ => return Err(tr!("Nieznany poziom wpisu konsoli")),
+    };
+    // Kawałki, bo podgląd skraca pojedyncze długie napisy, a ślad błędu ma być cały.
+    let text: String = text.chars().take(MAX_CONSOLE).collect();
+    Ok((level, text.lines().map(Value::from).collect()))
+}
+
+/// Okno listy: `console.*` i pełne błędy wtyczki JS w czasie podglądu.
+#[tauri::command]
+pub fn plugin_console(id: String, level: String, text: String) -> Result<(), String> {
+    addon_id(&id)?;
+    let (level, data) = console_entry(&level, &text)?;
+    plugin_trace::push(&id, plugin_trace::Kind::Console, level, &data, None, None);
+    Ok(())
+}
+
+/// Uruchamia wtyczkę od nowa: skrypt JS w nowym Workerze, a sieć – przez ponowne połączenie jej kont.
+#[tauri::command]
+pub fn plugin_restart(app: AppHandle, id: String) -> Result<(), String> {
+    let plugins = app.state::<Plugins>();
+    let p = check_installed(&plugins, &id)?;
+    if plugins.safe_mode() || !plugins.record(&id).is_some_and(|r| r.enabled) {
+        return Err(tr!("Wtyczka nie jest włączona"));
+    }
+    if p.protocol.is_some() {
+        crate::net::reconnect_protocol(&app, &id);
+    } else {
+        let _ = app.emit_to("main", "plugin-restart", &id);
+    }
     Ok(())
 }
 
@@ -5146,15 +5262,7 @@ pub fn plugin_settings_set(
                 );
             }
         } else {
-            let _ = app.emit_to(
-                "main",
-                "plugin-event",
-                EventPayload {
-                    plugins: vec![id],
-                    name: "settings",
-                    data,
-                },
-            );
+            emit_event(&app, vec![id], "settings", data);
         }
     }
     let _ = app.emit("plugins-state", ());
@@ -6788,5 +6896,22 @@ mod tests {
         p.edit("a", |r| r.enabled = true).unwrap();
         assert!(std::fs::read_to_string(&path).unwrap().contains("\"a\""));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn trace_commands_check_their_input() {
+        assert!(plugin_trace_read("../zle".into(), 0).is_err());
+        assert!(plugin_trace_clear(String::new()).is_err());
+        assert!(plugin_console("../zle".into(), "log".into(), "x".into()).is_err());
+        assert!(plugin_console("test-konsola".into(), "zly".into(), "x".into()).is_err());
+        let (level, data) =
+            console_entry("error", &format!("a\nb{}", "x".repeat(MAX_CONSOLE * 2))).unwrap();
+        assert_eq!(level, "error");
+        assert_eq!(data[0], "a");
+        assert_eq!(data[1].as_str().unwrap().len(), MAX_CONSOLE - 2);
+        // Bez włączonego podglądu wpis konsoli przepada.
+        plugin_console("test-konsola".into(), "log".into(), "x".into()).unwrap();
+        let v = plugin_trace_read("test-konsola".into(), 0).unwrap();
+        assert!(!v.on && v.entries.is_empty());
     }
 }

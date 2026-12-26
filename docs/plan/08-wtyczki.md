@@ -151,6 +151,11 @@ Sprawdzenie dodatku Discord 1.17.0/1.17.1 na emulatorze z programem 0.9.8 (szcze
   najstarszy widok, a wtyczka dostaje `view-closed` (B6 w „Widokach dodatków 2”, 1b69cd0).
 - ✅ Dziennik wtyczki w programie (2026-12-22): karta „Dziennik” na stronie wtyczki sieci (także na telefonie) zamiast
   samego logcat; wpisy wtyczki, jej błędy i start sesji. API wtyczek bez zmian.
+- ✅ Narzędzia debugowania wtyczek (2026-12-26): karta „Debugowanie” na stronie każdej wtyczki (JS i WASM) – zapis
+  zdarzeń, akcji z wynikiem, czasem i błędem, konsoli wtyczki JS i zmian stanu, filtr, „Tylko błędy”, kopiowanie,
+  uruchomienie od nowa. Domyślnie wyłączone, tylko w pamięci, hasła i treść połączeń ukryte. Błędy wtyczek JS podają
+  wiersz w `plugin.js`. API wtyczek bez zmian. Scenariusz `wtyczki-debugowanie`. ☐ Sprawdzenie na telefonie.
+- ✅ Wpis dziennika „wolna obsługa zdarzenia” podawał zawsze „event” zamiast nazwy zdarzenia (2026-12-26).
 
 ### Podgląd kolorystyki skórki na żywo (od 0.9.9) ✅
 

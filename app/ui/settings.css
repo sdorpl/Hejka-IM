@@ -189,6 +189,14 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
   overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 #addon-page .log li + li { margin-top: 2px; }
 #addon-page #plugin-log .buttons { margin-top: 6px; justify-content: flex-start; }
+#addon-page #plugin-debug .buttons { margin-top: 6px; justify-content: flex-start; }
+#addon-page .trace-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0; }
+#addon-page .trace-tools input[type="search"] { flex: 1 1 140px; min-width: 0; padding: 3px 6px; font: inherit; color: var(--hk-fg);
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); border-radius: 2px; }
+#addon-page .log.trace { max-height: 320px; font-family: monospace; }
+#addon-page details.more .trace details summary { color: inherit; font-weight: normal; margin: 0; }
+#addon-page details.more .trace .bad summary { color: var(--hk-error); }
+#addon-page .trace pre { margin: 2px 0 6px 14px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--hk-muted); }
 #addon-page .perms { margin: 0; padding: 0; list-style: none; }
 #addon-page label.check { display: flex; gap: 6px; align-items: center; color: var(--hk-fg); }
 /* Przełącznik zamiast pola wyboru (wtyczki). */

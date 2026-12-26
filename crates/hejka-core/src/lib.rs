@@ -16,6 +16,7 @@ pub mod location;
 pub mod media;
 pub mod mp4_flat;
 pub mod plugin_log;
+pub mod plugin_trace;
 pub mod plugin_ui;
 pub mod poll;
 pub mod recent;

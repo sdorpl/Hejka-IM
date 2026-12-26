@@ -3324,6 +3324,14 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   znikają po zamknięciu programu i po usunięciu wtyczki. Otwarta karta odświeża się co 2 s; „Kopiuj” i „Wyczyść”.
   Treść pisze autor wtyczki, więc obok jest prośba o sprawdzenie jej przed wysłaniem komuś. Wpisy idą też jak dotąd
   na standardowe wyjście błędów (Android: logcat).
+- Debugowanie wtyczki (2026-12-26): karta „Debugowanie” na stronie każdej wtyczki, zwinięta, zapis domyślnie wyłączony
+  (`hejka_core::plugin_trace`): zdarzenia do wtyczki (→), jej akcje z czasem, wynikiem i błędem (←), konsola wtyczki JS (>)
+  i zmiany stanu (•). Do 500 wpisów na wtyczkę i 16 wtyczek naraz, dane wpisu do 8 KiB; tylko w pamięci, bez standardowego
+  wyjścia. Hasła, tokeny, nagłówki, ustawienia, magazyn, pola okien i treść gniazd oraz HTTP zastępuje długość, adresy tracą
+  zapytanie; adresy kontaktów i treść rozmów zostają, o czym karta uprzedza. Wyłączony zapis kosztuje jeden odczyt flagi.
+  Worker przekazuje `console.*` tylko w czasie zapisu, najwyżej 20 wpisów/s (poniżej granicy zalewu). Ślad błędu podaje
+  wiersz w `plugin.js`, a przy odrzuconej akcji – miejsce jej wywołania. „Uruchom od nowa” tworzy nowy Worker,
+  a przy wtyczce sieci „Połącz konta od nowa” wczytuje moduł przy ponownym połączeniu.
 - Układ telefonu okien (etap 12d R0, 2026-12-17 – fundament przepisania okien komputerowych; tylko nowy interfejs):
   - Wspólne komponenty w `app/ui/mobile.js` i `mobile.css` (`Hejka.m`), czynne tylko pod `html.touch-modern`;
     okno, które je ma, buduje z nich swój układ w funkcji `mobileLayout()` z tych samych danych i akcji (logika

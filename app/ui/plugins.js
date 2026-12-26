@@ -19,6 +19,8 @@ const HejkaPlugins = (() => {
 
   /** @type {Map<string, any>} */
   const workers = new Map();
+  /** Wtyczki z włączonym podglądem („Debugowanie”) – także po ponownym uruchomieniu Workera. */
+  const debugged = new Set();
   let commands = [];
   let safeShown = false;
 
@@ -54,12 +56,42 @@ const HejkaPlugins = (() => {
     const info = {};
     let catalog = null;
     let plural = null;
+    // Podgląd („Debugowanie” na stronie wtyczki): `console.*` i pełne błędy idą do programu tylko, gdy jest włączony.
+    // Najwyżej 20 wpisów na sekundę – poniżej granicy zalewu, więc konsola nie zatrzyma wtyczki.
+    const debug = { on: false, second: 0, count: 0 };
+    function toConsole(level, parts) {
+      if (!debug.on) return;
+      const second = Math.floor(Date.now() / 1000);
+      if (second !== debug.second) Object.assign(debug, { second, count: 0 });
+      debug.count += 1;
+      if (debug.count > 20) return;
+      const text = parts.map((v) => {
+        if (typeof v === "string") return v;
+        if (v instanceof Error) return `${v}\n${v.stack || ""}`;
+        try {
+          return JSON.stringify(v) ?? String(v);
+        } catch (_) {
+          return String(v);
+        }
+      }).join(" ");
+      post({ api: API, type: "console", level, text: text.slice(0, 4000) });
+    }
+    for (const level of ["debug", "log", "info", "warn", "error"]) {
+      const native = console[level].bind(console);
+      console[level] = (...parts) => {
+        native(...parts);
+        try {
+          toConsole(level, parts);
+        } catch (_) { /* wartość, której nie da się zapisać, nie przerywa wtyczki */ }
+      };
+    }
     function report(e) {
       // V8 (Android, Windows) zaczyna `stack` od „Error: komunikat”, WebKit – od ramek; bez dublowania.
       const head = String(e);
       const stack = e && typeof e.stack === "string" ? e.stack : "";
       const text = !stack ? head : stack.startsWith(head) ? stack : `${head}\n${stack}`;
       post({ api: API, type: "error", text: text.slice(0, 300) });
+      toConsole("error", [text]);
     }
     function emit(name, data) {
       for (const fn of handlers.get(name) || []) {
@@ -114,8 +146,10 @@ const HejkaPlugins = (() => {
     }
     function call(name, args) {
       const id = ++seq;
+      // Podgląd: miejsce wywołania akcji – błąd z programu powstaje dopiero przy odpowiedzi i sam go nie zna.
+      const site = debug.on ? String(new Error().stack || "").replace(/^Error\n/, "") : "";
       return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
+        pending.set(id, { resolve, reject, site });
         post({ api: API, type: "action", id, name, args: args || {} });
       });
     }
@@ -259,11 +293,18 @@ const HejkaPlugins = (() => {
       const m = ev.data;
       if (!m || m.api !== API) return;
       if (m.type === "ping") return post({ api: API, type: "pong", n: m.n });
+      if (m.type === "debug") {
+        debug.on = m.on === true;
+        return undefined;
+      }
       if (m.type === "result") {
         const p = pending.get(m.id);
         if (!p) return;
         pending.delete(m.id);
-        return m.ok ? p.resolve(m.value) : p.reject(new Error(m.error));
+        if (m.ok) return p.resolve(m.value);
+        const error = new Error(m.error);
+        if (p.site) error.stack = `${error}\n${p.site}`;
+        return p.reject(error);
       }
       if (m.type === "start") {
         Object.assign(info, m.plugin);
@@ -293,6 +334,7 @@ const HejkaPlugins = (() => {
     self.addEventListener("unhandledrejection", (ev) => { ev.preventDefault(); report(ev.reason); });
   }
   const PRELUDE = `(${prelude.toString()})();\n`;
+  const PRELUDE_DEBUG = PRELUDE.replace("debug = { on: false,", "debug = { on: true,");
   const PRELUDE_LINES = PRELUDE.split("\n").length - 1;
   const LOADED = `\n;self.postMessage({ api: ${API}, type: "loaded" });\n`;
 
@@ -315,7 +357,10 @@ const HejkaPlugins = (() => {
     if (workers.has(p.id)) stop(p.id, "stopped");
     // Zakończenie skryptu: znak „loaded” po wykonaniu najwyższego poziomu wtyczki. Wyjątek albo błąd
     // składni w skrypcie – znaku nie ma i wtyczka kończy się stanem „failed” z komunikatem błędu.
-    const blob = new Blob([PRELUDE, p.source, LOADED], { type: "text/javascript" });
+    if (p.debug) debugged.add(p.id);
+    // Podgląd włączony przed skryptem wtyczki – wiadomość „debug” przyszłaby dopiero po jego najwyższym poziomie.
+    const source = [debugged.has(p.id) ? PRELUDE_DEBUG : PRELUDE, p.source, LOADED];
+    const blob = new Blob(source, { type: "text/javascript" });
     const url = URL.createObjectURL(blob);
     let worker;
     try {
@@ -355,6 +400,10 @@ const HejkaPlugins = (() => {
   function fail(w, text) {
     if (workers.get(w.id) === w) report(w.id, "error", text);
   }
+
+  /** Miejsca w śladzie błędu: adres blob: i wiersz razem z kodem programu → wiersz w skrypcie wtyczki. */
+  const pluginLines = (text) => text.replace(/blob:[^\s()]*?:(\d+)(:\d+)?(?=[\s)]|$)/g,
+    (all, line, col = "") => (line > PRELUDE_LINES ? `plugin.js:${line - PRELUDE_LINES}${col}` : "hejka"));
 
   function reply(w, id, ok, payload) {
     if (typeof id !== "number" || workers.get(w.id) !== w) return;
@@ -399,7 +448,13 @@ const HejkaPlugins = (() => {
       }
       return;
     }
-    if (m.type === "error") return fail(w, typeof m.text === "string" ? m.text : tr("Błąd wtyczki"));
+    if (m.type === "error") return fail(w, typeof m.text === "string" ? pluginLines(m.text) : tr("Błąd wtyczki"));
+    if (m.type === "console") {
+      if (debugged.has(w.id)) {
+        invoke("plugin_console", { id: w.id, level: String(m.level), text: pluginLines(String(m.text)) }).catch(() => {});
+      }
+      return;
+    }
     if (m.type === "filter-result") {
       if (typeof m.request !== "number" || !Number.isSafeInteger(m.request)) return fail(w, tr("Zły wynik filtra"));
       invoke("plugin_filter_reply", { id: w.id, request: m.request,
@@ -591,6 +646,15 @@ const HejkaPlugins = (() => {
     const w = workers.get(plugin);
     if (w) w.worker.postMessage({ api: API, type: "filter", request, phase, data });
     else invoke("plugin_filter_reply", { id: plugin, request, body: null, cancel: false }).catch(() => {});
+  });
+  listen("plugin-debug", ({ id, on }) => {
+    if (on) debugged.add(id);
+    else debugged.delete(id);
+    workers.get(id)?.worker.postMessage({ api: API, type: "debug", on });
+  });
+  listen("plugin-restart", (id) => {
+    stop(id, "stopped");
+    sync();
   });
   listen("plugins-changed", sync);
   listen("plugins-ui-changed", loadCommands);

@@ -6214,3 +6214,43 @@ async fn api3_account_window_not_shown() {
     assert_eq!(next(&mut rx).await, Event::Closed);
     assert!(host.window_ends.lock().unwrap()[0].is_some());
 }
+
+/// Podgląd ruchu („Debugowanie”): zdarzenia i akcje sesji z czasem i błędem, bez hasła konta i danych gniazd;
+/// bez włączenia – nic.
+#[tokio::test(flavor = "multi_thread")]
+async fn trace_records_events_and_actions_without_secrets() {
+    use hejka_core::plugin_trace::{self, Kind};
+    let id = "test-podglad-sesji";
+    let run = async || {
+        let mut cfg = config(3, None);
+        cfg.plugin = id.into();
+        cfg.host = Some(Arc::new(TestHost::default()));
+        let (handle, mut rx, peer) = online(cfg).await;
+        peer.act("nie-ma-takiej", json!({ "a": 1 }));
+        handle.send(Command::Plugin {
+            name: "command".into(),
+            data: json!({ "command": "x" }),
+        });
+        handle.send(Command::Disconnect);
+        until(&mut rx, |e| *e == Event::Closed).await;
+    };
+    run().await;
+    assert!(plugin_trace::entries(id, 0).is_empty());
+    assert!(plugin_trace::set(id, true));
+    run().await;
+    let list = plugin_trace::entries(id, 0);
+    plugin_trace::forget(id);
+    let find = |kind, name: &str| {
+        list.iter()
+            .find(|e| e.kind == kind && e.name == name)
+            .unwrap_or_else(|| panic!("brak {name}: {list:?}"))
+    };
+    find(Kind::Event, "start");
+    assert!(find(Kind::Event, "connect").took_us.is_some());
+    assert!(find(Kind::Event, "command").data.contains("\"x\""));
+    find(Kind::Action, "socket-open");
+    assert!(
+        list.iter().all(|e| !e.data.contains("tajne")),
+        "hasło w podglądzie: {list:?}"
+    );
+}
