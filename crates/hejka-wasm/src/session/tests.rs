@@ -160,7 +160,19 @@ impl PluginHost for TestHost {
         assert!(old.is_none(), "drugie pobranie tego samego adresu");
         Ok(file)
     }
-    fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
+    fn file_offer(
+        &self,
+        transfer: u32,
+        from: &str,
+        room: Option<(&str, &str)>,
+        name: &str,
+        size: u64,
+    ) -> Result<(), String> {
+        // Plik z konferencji: `<nadawca> w <konferencja> jako <pseudonim>`.
+        let from = match room {
+            Some((room, nick)) => &format!("{from} w {room} jako {nick}"),
+            None => from,
+        };
         self.offers
             .lock()
             .unwrap()
@@ -257,6 +269,7 @@ fn config(api: u64, server: Option<(String, u16)>) -> Config {
         http_test: None,
         headers: Vec::new(),
         group_calls: 0,
+        chat_state: Vec::new(),
         texts: None,
         store: None,
         setup: None,
@@ -6079,6 +6092,220 @@ async fn api3_room_acks() {
         }
     );
     assert_eq!(until(&mut rx, is_ack).await, Event::Displayed { from, id });
+}
+
+/// Stany rozmów wspólne z siecią (sekcja `chat_state`, od 0.9.34) – akcje i zdarzenia.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_chat_state() {
+    use hejka_xmpp::ChatFlag;
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into()];
+    cfg.chat_state = ["hide", "mute", "pin"].map(String::from).into();
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act("room-joined", json!({ "room": "k1", "participants": [] }));
+    let until_at = chrono::Utc::now().timestamp() + 3600;
+    for (name, args) in [
+        // Odrzucone: bez rozmowy, zły czas, obie rozmowy naraz, stan spoza opisu, obca konferencja.
+        ("chat-mute", json!({ "until": -1 })),
+        ("chat-mute", json!({ "to": "ala", "until": -2 })),
+        (
+            "chat-pin",
+            json!({ "to": "ala", "room": "k1", "pinned": true }),
+        ),
+        ("chat-pin", json!({ "to": "ala" })),
+        ("chat-archive", json!({ "to": "ala", "archived": true })),
+        ("message-hide", json!({ "room": "obca", "id": "m1" })),
+        ("message-hide", json!({ "to": "ala" })),
+        ("chat-mute", json!({ "room": "k1", "until": until_at })),
+        ("chat-pin", json!({ "to": "ala", "pinned": true })),
+        (
+            "message-hide",
+            json!({ "to": "ala", "id": "m1", "sent": true }),
+        ),
+        ("message-hide", json!({ "room": "k1", "id": "m2" })),
+    ] {
+        peer.act(name, args);
+    }
+    let state = |e: &Event| matches!(e, Event::ChatFlag { .. } | Event::MessageHidden { .. });
+    let hidden = |peer: &str, incoming: bool, id: &str| Event::MessageHidden {
+        peer: peer.into(),
+        incoming,
+        id: id.into(),
+    };
+    for want in [
+        Event::ChatFlag {
+            peer: "k1@rooms.demo".into(),
+            flag: ChatFlag::Muted(until_at),
+        },
+        Event::ChatFlag {
+            peer: "ala@demo".into(),
+            flag: ChatFlag::Pinned(true),
+        },
+        hidden("ala@demo", false, "m1"),
+        hidden("k1@rooms.demo", true, "m2"),
+    ] {
+        assert_eq!(until(&mut rx, state).await, want);
+    }
+    // Zmiany w programie; stan spoza opisu nie trafia do wtyczki.
+    let set = |to: &str, flag| {
+        handle.send(Command::SetChatFlag {
+            to: to.into(),
+            flag,
+        })
+    };
+    set("ala@demo", ChatFlag::Archived(true));
+    set("k1@rooms.demo", ChatFlag::Muted(-1));
+    set("ala@demo", ChatFlag::Pinned(false));
+    handle.send(Command::HideMessage {
+        to: "ala@demo".into(),
+        id: "m3".into(),
+        sent: false,
+    });
+    let ev = peer.event("chat-mute").await;
+    assert_eq!((&ev["room"], &ev["until"]), (&json!("k1"), &json!(-1)));
+    let ev = peer.event("chat-pin").await;
+    assert_eq!((&ev["to"], &ev["pinned"]), (&json!("ala"), &json!(false)));
+    let ev = peer.event("message-hide").await;
+    assert_eq!((&ev["to"], &ev["id"]), (&json!("ala"), &json!("m3")));
+    assert_eq!(ev["sent"], json!(false));
+}
+
+/// `expires` (od 0.9.34): termin w wiadomości, konferencji, historii i archiwum; miniony – bez wiadomości.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_expires() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into(), "history".into()];
+    let (handle, mut rx, mut peer) = online(cfg).await;
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    let now = chrono::Utc::now().timestamp();
+    let at = now + 3600;
+    for expires in [json!(now - 5), json!("jutro"), json!(at)] {
+        peer.act(
+            "message",
+            json!({ "from": "ala", "body": "a", "expires": expires }),
+        );
+        peer.act(
+            "room-message",
+            json!({ "room": "k1", "from": "bob", "body": "b", "expires": expires }),
+        );
+        peer.act(
+            "history-message",
+            json!({ "from": "ala", "id": "h1", "body": "c", "time": now - 10, "expires": expires }),
+        );
+    }
+    let mut seen = Vec::new();
+    while seen.len() < 3 {
+        match rx.recv().await.unwrap() {
+            Event::Message { extra, .. } | Event::RoomMessage { extra, .. } => {
+                seen.push(extra.expires)
+            }
+            Event::ArchivedMessage { expires, .. } => seen.push(expires),
+            _ => {}
+        }
+    }
+    assert_eq!(seen, [Some(at); 3], "tylko wiadomości z dobrym terminem");
+    handle.send(Command::RequestHistory {
+        request: 7,
+        jid: "ala@demo".into(),
+        before: None,
+    });
+    let ask = peer.event("history-request").await;
+    let item = |id: &str, expires: i64| json!({ "from": "ala", "id": id, "body": id, "time": now - 10, "expires": expires });
+    peer.act(
+        "history-page",
+        json!({ "request": ask["request"], "items": [item("p1", now - 1), item("p2", at)] }),
+    );
+    let Event::HistoryPage { result, .. } =
+        until(&mut rx, |e| matches!(e, Event::HistoryPage { .. })).await
+    else {
+        unreachable!()
+    };
+    let lines = result.unwrap().0;
+    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        (lines[0].ids.mid.as_str(), lines[0].expires),
+        ("p2", Some(at))
+    );
+}
+
+/// `role` w `room-participant` (od 0.9.34), także własna; zostaje przy zmianie pseudonimu.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_participant_roles() {
+    use hejka_core::room::Affiliation;
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into()];
+    let (_handle, mut rx, peer) = online(cfg).await;
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    let role = |id: &str, extra: Value| {
+        let mut args = json!({ "room": "k1", "id": id, "present": true });
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        peer.act("room-participant", args);
+    };
+    role("bob", json!({ "role": "szef" }));
+    role("bob", json!({ "role": "admin" }));
+    role("ja", json!({ "role": "owner" }));
+    role("ja", json!({ "role": "owner" }));
+    role("bob", json!({ "nick": "Bob" }));
+    role("bob", json!({ "role": null }));
+    let mut seen = Vec::new();
+    while seen.len() < 7 {
+        if let Event::Occupant {
+            occupant, removed, ..
+        } = rx.recv().await.unwrap()
+        {
+            seen.push((occupant.nick, occupant.affiliation, removed));
+        }
+    }
+    let own = |a| ("ja".to_owned(), a, false);
+    let bob = |n: &str, a, gone| (n.to_owned(), a, gone);
+    assert_eq!(
+        seen,
+        [
+            own(Affiliation::None),
+            bob("bob", Affiliation::None, false),
+            bob("bob", Affiliation::Admin, false),
+            own(Affiliation::Owner),
+            bob("bob", Affiliation::Admin, true),
+            bob("Bob", Affiliation::Admin, false),
+            bob("Bob", Affiliation::None, false),
+        ]
+    );
+}
+
+/// `file-offer` z `room` (od 0.9.34): konferencja, w której sesja jest, i pseudonim nadawcy.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_file_offer_in_a_room() {
+    let host = Arc::new(TestHost::default());
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into(), "files".into()];
+    cfg.host = Some(host.clone());
+    let (_handle, _rx, mut peer) = online(cfg).await;
+    peer.act("room-joined", json!({ "room": "k1", "participants": [] }));
+    for (n, room, nick) in [(1, "obca", "Bob"), (2, "k1", "Bob")] {
+        peer.act(
+            "file-offer",
+            json!({ "transfer": n, "from": "bob", "room": room, "nick": nick, "name": "a.pdf", "size": 3 }),
+        );
+    }
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    assert_eq!(
+        *host.offers.lock().unwrap(),
+        [(
+            2,
+            "bob@demo w k1@rooms.demo jako Bob".to_owned(),
+            "a.pdf".to_owned(),
+            3
+        )]
+    );
 }
 
 /// Widok okna konta z przyciskiem i polem hasła.

@@ -2393,8 +2393,15 @@ impl hejka_wasm::PluginHost for ProtocolHost {
         crate::files::keep_linked_media(&self.app, key, name, data)
     }
 
-    fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
-        crate::files::plugin_file_offer(&self.app, self.account, transfer, from, name, size)
+    fn file_offer(
+        &self,
+        transfer: u32,
+        from: &str,
+        room: Option<(&str, &str)>,
+        name: &str,
+        size: u64,
+    ) -> Result<(), String> {
+        crate::files::plugin_file_offer(&self.app, self.account, transfer, from, room, name, size)
     }
 
     fn file_data(&self, transfer: u32, data: &[u8]) -> Result<(), String> {
@@ -4593,6 +4600,11 @@ fn network_target<'a>(
         .ok_or_else(|| tr!("To polecenie dotyczy kontaktów sieci {name}", name = name))
 }
 
+/// Czy własna rola w konferencji pozwala na polecenie z `command_roles`; poza konferencją – nie.
+fn role_allows(roles: &[String], own: Option<hejka_core::room::Affiliation>) -> bool {
+    roles.is_empty() || own.is_some_and(|o| roles.iter().any(|r| r == o.as_str()))
+}
+
 /// Polecenie wtyczki kliknięte w menu albo na pasku okna rozmów; `contacts` – zaznaczone
 /// kontakty (miejsce `contacts`), `text` – tekst pola pisania albo wiadomości (miejsce `text`).
 /// Argumenty przychodzą z okna jako pola obiektu (komenda Tauri), stąd ich liczba.
@@ -4646,6 +4658,16 @@ pub fn plugin_command(
     } else {
         None
     };
+    // Od 0.9.34: polecenie dla roli, np. tylko dla administratora grupy.
+    if !cmd.roles.is_empty() {
+        let own = jid.as_deref().zip(account).map(|(j, a)| {
+            let net = app.state::<crate::net::Net>();
+            net.model().own_affiliation(AccountId(a), j)
+        });
+        if !role_allows(&cmd.roles, own) {
+            return Err(tr!("Twoja rola w konferencji nie pozwala na to polecenie"));
+        }
+    }
     // Wtyczka protokołowa (API 2): polecenie idzie do sesji jej kont w rdzeniu.
     if let Some(proto) = &p.protocol {
         let mut data = match (&jid, account) {
@@ -4797,6 +4819,9 @@ pub struct UiCommand {
     /// Domena sieci wtyczki protokołowej – okno pokazuje jej polecenia `chat` i `message` tylko
     /// w rozmowach i konferencjach tej sieci.
     domain: Option<String>,
+    /// Od 0.9.34: własna rola w konferencji, przy której polecenie widać (pusta – zawsze).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    roles: Vec<String>,
 }
 
 /// Polecenia włączonych wtyczek (menu Program, menu kontaktu, pasek okna rozmów).
@@ -4834,6 +4859,7 @@ pub fn plugin_ui(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<UiCommand> 
                     set_icon: c.icon.clone().filter(|i| !icons.contains_key(i)),
                     icon: c.icon.and_then(|i| icons.get(&i).cloned()),
                     group: c.group,
+                    roles: c.roles,
                     domain: p.protocol.as_ref().map(|pr| pr.domain.clone()),
                 });
             }
@@ -6896,6 +6922,17 @@ mod tests {
         p.edit("a", |r| r.enabled = true).unwrap();
         assert!(std::fs::read_to_string(&path).unwrap().contains("\"a\""));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn command_roles_need_a_matching_own_role() {
+        use hejka_core::room::Affiliation;
+        let admins = ["owner".to_owned(), "admin".to_owned()];
+        assert!(role_allows(&[], None));
+        assert!(role_allows(&admins, Some(Affiliation::Admin)));
+        assert!(!role_allows(&admins, Some(Affiliation::Member)));
+        assert!(!role_allows(&admins, Some(Affiliation::None)));
+        assert!(!role_allows(&admins, None), "poza konferencją");
     }
 
     #[test]

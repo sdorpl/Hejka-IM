@@ -451,6 +451,14 @@ html[data-hk-maximized]:not([data-hk-tiled]) .resize-edge { display: none; }
   color: var(--hk-muted); font-size: 0.9em; }
 .event-row.unread .ev-preview { color: var(--hk-fg); }
 .unread-count.fresh { min-width: 8px; padding: 0 3px; }
+.event-row.muted .ev-name { opacity: 0.6; }
+/* „Ukryte rozmowy” pod listą powiadomień */
+.ev-hidden { list-style: none; }
+.ev-hidden-head { width: 100%; padding: 6px; border: 0; background: none; color: var(--hk-muted); font: inherit; text-align: left; cursor: pointer; }
+.ev-hidden-head:hover, .ev-hidden-name:hover { color: var(--hk-fg); }
+.ev-hidden-row { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 20px; }
+.ev-hidden-name { flex: 1; min-width: 0; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .ev-empty { padding: 16px 8px; text-align: center; color: var(--hk-muted); }
 
 /* Widok „Czaty”: pokoje z oznaczeniami i liczbą osób, wczytywanie nad listą, edycja serwerów */

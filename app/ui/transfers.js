@@ -50,7 +50,7 @@ function left(t) {
 }
 
 function info(t) {
-  const parts = [`${t.incoming ? tr("Pobieranie") : tr("Wysyłanie")} · ${t.jid}`];
+  const parts = [`${t.incoming ? tr("Pobieranie") : tr("Wysyłanie")} · ${Hejka.transferPeer(t)}`];
   if (t.size) parts.push(tr("{done} z {total}", { done: size(t.done), total: size(t.size) }));
   else if (t.done) parts.push(size(t.done));
   if (t.state === "active" && t.speed) parts.push(`${size(t.speed)}/s`);

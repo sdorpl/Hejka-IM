@@ -74,6 +74,7 @@ const HejkaPinned = (() => {
       // Kanał sieci z dodatku – stan przeczytania prowadzi sieć (po wejściu do kanału).
       (p.unread || p.fresh) && !Hejka.roomProtocolOf(p.jid) ? { label: tr("Oznacz jako przeczytane"),
         action: () => invoke("unread_mark_read", { account: p.account, jid: p.jid }).catch(say) } : undefined,
+      ...HejkaFlags.items(p),
       null,
       { label: tr("Przenieś wyżej"), disabled: at <= 0, action: () => moveTo(p, at - 1) },
       { label: tr("Przenieś niżej"), disabled: at >= list.items.length - 1, action: () => moveTo(p, at + 1) },

@@ -262,7 +262,13 @@ impl Session {
                     .and_then(Value::as_u64)
                     .filter(|s| (1..=MAX_FILE).contains(s))
                     .ok_or_else(|| format!("„size”: od 1 do {MAX_FILE} bajtów"))?;
-                self.file_host()?.file_offer(id, &from, &file, size)?;
+                // Od 0.9.34: `room` (i `nick`) – plik wysłany w konferencji, w której sesja jest.
+                let room = match args.get("room") {
+                    None | Some(Value::Null) => None,
+                    Some(_) => Some(self.offer_room(args)?),
+                };
+                let room = room.as_ref().map(|(r, n)| (r.as_str(), n.as_str()));
+                self.file_host()?.file_offer(id, &from, room, &file, size)?;
                 self.transfers.insert(
                     id,
                     Transfer {

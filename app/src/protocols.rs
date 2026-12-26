@@ -55,6 +55,8 @@ pub struct ProtocolView {
     pub suggest: Vec<String>,
     /// Okna konta wtyczki zamiast okien programu (`account.windows`, od 0.9.30).
     pub account_windows: Vec<String>,
+    /// Stany rozmów wspólne z siecią (sekcja `chat_state`, od 0.9.34): `hide`, `mute`, `pin`, `archive`.
+    pub chat_state: Vec<String>,
 }
 
 /// Ustawienie tak/nie wtyczki w menu ikony sieci (wzór: „Tylko dla znajomych” w menu stanów GG).
@@ -86,6 +88,7 @@ pub fn protocol_list(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<Protoco
             conversation: p.conversation,
             suggest: p.suggest,
             account_windows: p.account_windows,
+            chat_state: p.chat_state,
             api: p.api,
             uri: p.uri,
             copy_login: p.copy_login,
@@ -146,6 +149,11 @@ pub(crate) fn protocol_of(app: &AppHandle, account: u32) -> Option<(String, Prot
         .into_iter()
         .find(|(id, _, _)| *id == plugin)
         .map(|(id, _, p)| (id, p))
+}
+
+/// Czy sieć konta uzgadnia stan rozmów `state` (sekcja `chat_state`, od 0.9.34); Jabber – nie.
+pub fn shares(app: &AppHandle, account: u32, state: &str) -> bool {
+    protocol_of(app, account).is_some_and(|(_, p)| p.chat_state.iter().any(|s| s == state))
 }
 
 /// Znaki podpowiedzi pola pisania sieci konta (`protocol.suggest`, od 0.9.8); Jabber – pusta.
@@ -494,6 +502,7 @@ fn spawn_session(
         lan,
         conversation,
         group_calls,
+        chat_state,
         ..
     } = start.protocol;
     let allow = if start.granted.contains(&Permission::Network) {
@@ -547,6 +556,7 @@ fn spawn_session(
         http_test: test_plugin_http(),
         headers: start.headers,
         group_calls,
+        chat_state,
         texts: start.texts,
         // Magazyn sesji konta (`store`, API 3, od 0.9.4) – osobny plik na konto i wtyczkę.
         store: Some(store),
@@ -1422,6 +1432,7 @@ mod tests {
             group_calls: 0,
             impexp: Default::default(),
             account_windows: Vec::new(),
+            chat_state: Vec::new(),
             api: 3,
         };
         ("gg".into(), true, p)

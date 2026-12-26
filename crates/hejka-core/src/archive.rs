@@ -84,6 +84,9 @@ pub struct Entry {
     /// Wzmianki konferencji sieci wtyczki w treści (zakresy z `room`, [`crate::format::room_links`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rooms: Vec<crate::format::Span>,
+    /// Kiedy wiadomość ma zniknąć (uniksowy, UTC, s; sieć wtyczki, od 0.9.34) – usuwa ją [`Archive::expire`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires: Option<i64>,
 }
 
 /// Zmiana zapisanej wiadomości.
@@ -103,6 +106,8 @@ pub enum Amend<'a> {
     /// Obrazek odnośnika dosłany przez sieć zastępuje treść (znacznik pliku); nie poprawka, a treść
     /// poprawiona wcześniej zostaje.
     Media(&'a str),
+    /// Usunięcie tylko u siebie: wpis i wiersze jego plików znikają bez śladu.
+    Hide,
 }
 
 /// Wiadomość do zapisania.
@@ -124,7 +129,12 @@ pub struct Message<'a> {
     pub reply_text: &'a str,
     /// Jak w [`Entry`].
     pub rooms: &'a [crate::format::Span],
+    /// Jak w [`Entry`].
+    pub expires: Option<i64>,
 }
+
+/// Terminy znikania wiadomości konta (`<konto>/expiring.json`).
+const EXPIRING_FILE: &str = "expiring.json";
 
 /// Najdłuższy zapisywany początek cytowanej wiadomości (znaki).
 pub const MAX_REPLY_TEXT: usize = 200;
@@ -260,6 +270,8 @@ pub struct Archive {
     unsynced: Mutex<BTreeMap<PathBuf, bool>>,
     /// Rozmówcy, o których wiadomo, że są w `peers.json`.
     recorded: Mutex<HashSet<PathBuf>>,
+    /// Najbliższe zniknięcie wiadomości w plikach rozmów (konto → plik → czas) – jak w [`EXPIRING_FILE`].
+    expiring: Mutex<BTreeMap<AccountId, BTreeMap<String, i64>>>,
     /// Docelowa wielkość bloku skorowidza (mniejsza tylko w testach).
     block: u64,
 }
@@ -338,6 +350,7 @@ impl Archive {
             saving: Mutex::default(),
             unsynced: Mutex::default(),
             recorded: Mutex::default(),
+            expiring: Mutex::default(),
             block: BLOCK,
         }
     }
@@ -429,6 +442,7 @@ impl Archive {
             reply_to,
             reply_text,
             rooms,
+            expires,
         } = msg;
         let _writing = lock(&self.write);
         let key = file_key(jid);
@@ -436,6 +450,9 @@ impl Archive {
         let dir = self.account_dir(account);
         fs::create_dir_all(&dir).map_err(|e| io_err(&dir, e))?;
         self.record_peer(account, jid, &path)?;
+        if let Some(at) = expires {
+            self.note_expiring(account, &key, at)?;
+        }
         let opened = self.open(account, &key)?;
         let index = opened.as_ref().map(|o| o.index.clone()).unwrap_or_default();
         let (body, _) = contact::clean_message(body);
@@ -460,6 +477,7 @@ impl Archive {
                 String::new()
             },
             rooms: rooms.to_vec(),
+            expires,
         };
         let mut line = Vec::new();
         let mut f = OpenOptions::new()
@@ -671,10 +689,20 @@ impl Archive {
         account: AccountId,
         jid: &str,
         clean: bool,
+        edit: impl FnMut(&Path, &[u8]) -> Result<Part, StoreError>,
+    ) -> Result<bool, StoreError> {
+        self.rewrite_key(account, &file_key(jid), clean, edit)
+    }
+
+    /// [`Archive::rewrite`] pliku o nazwie `key`.
+    fn rewrite_key(
+        &self,
+        account: AccountId,
+        key: &str,
+        clean: bool,
         mut edit: impl FnMut(&Path, &[u8]) -> Result<Part, StoreError>,
     ) -> Result<bool, StoreError> {
-        let key = file_key(jid);
-        let Some(mut opened) = self.open(account, &key)? else {
+        let Some(mut opened) = self.open(account, key)? else {
             return Ok(false);
         };
         let path = opened.path.clone();
@@ -701,10 +729,12 @@ impl Archive {
             }
         }
         index.len = index.blocks.iter().map(|b| b.len).sum();
+        // Usunięte wpisy: ostatni wpis pliku mógł się zmienić.
+        let shorter = index.count() < old.count();
         (index.last_id, index.last_kind) = (old.last_id, old.last_kind);
         if index.count() == 0 && clean {
             drop(opened);
-            return self.remove(account, &key).map(|()| true);
+            return self.remove(account, key).map(|()| true);
         }
         let source = &mut opened.file;
         store::write_atomic_with(&path, |out| {
@@ -728,13 +758,13 @@ impl Archive {
         drop(opened);
         // Skorowidz nowego pliku; po błędzie odczytu – powstanie od nowa.
         let sealed = File::open(&path).and_then(|mut f| {
-            if clean {
+            if clean || shorter {
                 index.reread_last(&mut f)?;
             }
             index.seal(&mut f)
         });
         self.cached(account, |c| {
-            c.put(&key, sealed.is_ok().then(|| Arc::new(index)));
+            c.put(key, sealed.is_ok().then(|| Arc::new(index)));
         });
         Ok(true)
     }
@@ -776,6 +806,9 @@ impl Archive {
                             && (e.retracted || crate::media::MediaMark::parse(&e.body).is_some())
                     });
                     if let Some(mut e) = file {
+                        if matches!(change, Amend::Hide) {
+                            continue;
+                        }
                         e.body.clear();
                         e.retracted = true;
                         out.extend(to_line(path, &e)?);
@@ -802,7 +835,7 @@ impl Archive {
                     e.mid == mid
                         && match change {
                             Amend::Remove(_) => true,
-                            Amend::Retract => e.incoming == incoming,
+                            Amend::Retract | Amend::Hide => e.incoming == incoming,
                             // Późniejsza poprawka nie przywraca usuniętej treści.
                             _ => e.incoming == incoming && !e.retracted,
                         }
@@ -814,6 +847,10 @@ impl Archive {
                 found = true;
                 any = true;
                 match change {
+                    Amend::Hide => {
+                        files_of = Some((e.time, e.incoming, e.sender.clone()));
+                        continue;
+                    }
                     Amend::Edit(body) => {
                         let (body, _) = contact::clean_message(body);
                         e.body = body;
@@ -848,6 +885,146 @@ impl Archive {
             })
         })?;
         Ok(changed && any)
+    }
+
+    fn expiring_file(&self, account: AccountId) -> PathBuf {
+        self.account_dir(account).join(EXPIRING_FILE)
+    }
+
+    /// Terminy znikania konta (przy pierwszym użyciu – z pliku). Uszkodzony plik: do sprawdzenia są
+    /// wszystkie rozmowy.
+    fn expiring<R>(
+        &self,
+        account: AccountId,
+        f: impl FnOnce(&mut BTreeMap<String, i64>) -> R,
+    ) -> R {
+        let mut all = lock(&self.expiring);
+        f(all.entry(account).or_insert_with(|| {
+            match store::load_json(&self.expiring_file(account)) {
+                Ok(m) => m.unwrap_or_default(),
+                Err(_) => self.keys(account).into_iter().map(|k| (k, 0)).collect(),
+            }
+        }))
+    }
+
+    /// Zapamiętuje termin przed dopisaniem wiadomości: przerwany zapis nie zostawia jej na zawsze.
+    fn note_expiring(&self, account: AccountId, key: &str, at: i64) -> Result<(), StoreError> {
+        let changed = self.expiring(account, |m| {
+            if m.get(key).is_some_and(|t| *t <= at) {
+                return None;
+            }
+            let mut new = m.clone();
+            new.insert(key.to_owned(), at);
+            Some(new)
+        });
+        let Some(new) = changed else { return Ok(()) };
+        store::save_json(&self.expiring_file(account), &new)?;
+        self.expiring(account, |m| *m = new);
+        Ok(())
+    }
+
+    /// Czy jakaś wiadomość konta ma już zniknąć – tanie sprawdzenie przed [`Archive::expire`].
+    pub fn expire_due(&self, account: AccountId, now: i64) -> bool {
+        self.expiring(account, |m| m.values().any(|t| *t <= now))
+    }
+
+    /// Usuwa z archiwum wiadomości konta, których termin minął, i ich treść z cytatów odpowiedzi. Wynik –
+    /// rozmowy i czasy usuniętych wiadomości.
+    pub fn expire(&self, account: AccountId, now: i64) -> Result<Vec<(String, i64)>, StoreError> {
+        let _writing = lock(&self.write);
+        let due: Vec<String> = self.expiring(account, |m| {
+            let due = m.iter().filter(|(_, t)| **t <= now);
+            due.map(|(k, _)| k.clone()).collect()
+        });
+        if due.is_empty() {
+            return Ok(Vec::new());
+        }
+        let names = self.load_index(account);
+        let mut gone = Vec::new();
+        let mut left: Vec<(String, Option<i64>)> = Vec::new();
+        for key in due {
+            let jid = names.get(&key).unwrap_or(&key).clone();
+            let marked = memchr::memmem::Finder::new(br#""expires":"#);
+            let mut next: Option<i64> = None;
+            let mut mids: HashSet<String> = HashSet::new();
+            self.rewrite_key(account, &key, false, |_, raw| {
+                if marked.find(raw).is_none() {
+                    return Ok(Part::Keep);
+                }
+                let mut out = Vec::with_capacity(raw.len());
+                for line in raw.split_inclusive(|b| *b == b'\n') {
+                    let entry = marked
+                        .find(line)
+                        .and_then(|_| serde_json::from_slice::<Entry>(line).ok());
+                    match entry.as_ref().and_then(|e| Some((e, e.expires?))) {
+                        Some((e, at)) if at <= now => {
+                            gone.push((jid.clone(), e.time));
+                            if !e.mid.is_empty() {
+                                mids.insert(e.mid.clone());
+                            }
+                            continue;
+                        }
+                        Some((_, at)) => next = Some(next.map_or(at, |n| n.min(at))),
+                        None => {}
+                    }
+                    out.extend_from_slice(line);
+                }
+                Ok(if out.len() == raw.len() {
+                    Part::Keep
+                } else {
+                    Part::Replace(out)
+                })
+            })?;
+            if !mids.is_empty() {
+                self.forget_quotes(account, &key, &mids)?;
+            }
+            left.push((key, next));
+        }
+        let new = self.expiring(account, |m| {
+            for (key, next) in left {
+                match next {
+                    Some(at) => m.insert(key, at),
+                    None => m.remove(&key),
+                };
+            }
+            m.clone()
+        });
+        store::save_json(&self.expiring_file(account), &new)?;
+        Ok(gone)
+    }
+
+    /// Cytaty wiadomości `mids` w odpowiedziach tracą zapisany początek treści.
+    fn forget_quotes(
+        &self,
+        account: AccountId,
+        key: &str,
+        mids: &HashSet<String>,
+    ) -> Result<(), StoreError> {
+        let quoted = memchr::memmem::Finder::new(br#""reply_text":"#);
+        self.rewrite_key(account, key, false, |path, raw| {
+            let mut out = Vec::with_capacity(raw.len());
+            let mut found = false;
+            for line in raw.split_inclusive(|b| *b == b'\n') {
+                let entry = quoted
+                    .find(line)
+                    .and_then(|_| serde_json::from_slice::<Entry>(line).ok())
+                    .filter(|e| mids.contains(&e.reply_to));
+                match entry {
+                    Some(mut e) => {
+                        e.reply_text.clear();
+                        found = true;
+                        out.extend(to_line(path, &e)?);
+                    }
+                    None => out.extend_from_slice(line),
+                }
+            }
+            Ok(if found {
+                Part::Replace(out)
+            } else {
+                Part::Keep
+            })
+        })
+        .map(|_| ())
     }
 
     /// Najnowsza wiadomość o identyfikatorze nadawcy `mid` (cytat wiadomości spoza okna rozmowy).
@@ -932,6 +1109,7 @@ impl Archive {
                     reply_to: &e.reply_to,
                     reply_text: &e.reply_text,
                     rooms: &e.rooms,
+                    expires: e.expires,
                 });
             },
         )?;
@@ -1216,6 +1394,7 @@ impl Archive {
         let dir = self.account_dir(account);
         lock(&self.cache).remove(&account);
         lock(&self.recorded).retain(|p| !p.starts_with(&dir));
+        lock(&self.expiring).remove(&account);
         match fs::remove_dir_all(&dir) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(io_err(&dir, e)),
             _ => Ok(()),
@@ -1553,6 +1732,7 @@ mod tests {
             reply_to: "",
             reply_text: "",
             rooms: &[],
+            expires: None,
         }
     }
 
@@ -1585,6 +1765,85 @@ mod tests {
         );
         // Pusta lista – pusta rozmowa.
         assert_eq!(last_conversation(&[]).len(), 0);
+    }
+
+    #[test]
+    fn hidden_message_leaves_no_trace() {
+        let dir = test_dir("archive-hide");
+        let ar = Archive::new(&dir);
+        let a = AccountId(1);
+        let put = |mid: &str, body: &str, incoming: bool| {
+            let m = Message {
+                mid,
+                ..msg(Kind::Chat, incoming, "", body, 100)
+            };
+            ar.append(a, "ola@s", m).unwrap();
+        };
+        put("a", "pierwsza", true);
+        put("b", "tajna", true);
+        // Plik tej samej wiadomości – wiersz pod nią, bez identyfikatora.
+        put("", "{media:x}", true);
+        put("b", "własna o tym samym identyfikatorze", false);
+        assert!(!ar.amend(a, "ola@s", true, "brak", Amend::Hide).unwrap());
+        assert!(ar.amend(a, "ola@s", true, "b", Amend::Hide).unwrap());
+        let left = ar.messages(a, "ola@s").unwrap();
+        assert!(!left.iter().any(|e| e.incoming && e.mid == "b"));
+        assert!(left.iter().any(|e| !e.incoming && e.mid == "b"));
+        let raw = std::fs::read_to_string(ar.peer_file(a, "ola@s")).unwrap();
+        assert!(!raw.contains("tajna"));
+        assert_eq!(ar.peers(a).unwrap()[0].count, left.len());
+        // Dopisywanie po usunięciu działa, także po usunięciu ostatniej.
+        assert!(ar.amend(a, "ola@s", false, "b", Amend::Hide).unwrap());
+        put("c", "następna", true);
+        assert_eq!(ar.messages(a, "ola@s").unwrap().last().unwrap().mid, "c");
+    }
+
+    #[test]
+    fn expired_messages_are_removed_also_after_restart() {
+        let dir = test_dir("archive-expire");
+        let a = AccountId(1);
+        let put = |ar: &Archive, jid: &str, mid: &str, reply_to: &str, expires: Option<i64>| {
+            let m = Message {
+                mid,
+                expires,
+                reply_to,
+                reply_text: if reply_to.is_empty() { "" } else { "znika" },
+                ..msg(Kind::Chat, true, "", mid, 100)
+            };
+            ar.append(a, jid, m).unwrap();
+        };
+        let ar = Archive::new(&dir);
+        put(&ar, "ola@s", "znika-1", "", Some(200));
+        put(&ar, "ola@s", "zostaje", "znika-1", None);
+        put(&ar, "ola@s", "znika-2", "", Some(300));
+        put(&ar, "jan@s", "znika-3", "", Some(400));
+        put(&ar, "bez@s", "zwykła", "", None);
+        ar.sync().unwrap();
+        drop(ar);
+
+        let ar = Archive::new(&dir);
+        assert!(!ar.expire_due(a, 199) && ar.expire(a, 199).unwrap().is_empty());
+        assert!(ar.expire_due(a, 200));
+        assert_eq!(ar.expire(a, 200).unwrap(), [("ola@s".to_owned(), 100)]);
+        let mids = |jid: &str| -> Vec<String> {
+            let all = ar.messages(a, jid).unwrap();
+            all.into_iter().map(|e| e.mid).collect()
+        };
+        assert_eq!(mids("ola@s"), ["zostaje", "znika-2"]);
+        assert_eq!(ar.messages(a, "ola@s").unwrap()[0].reply_text, "");
+        assert!(!ar.expire_due(a, 299), "następny termin z pliku rozmowy");
+        assert_eq!(ar.expire(a, 500).unwrap().len(), 2);
+        assert!(mids("jan@s").is_empty() && mids("ola@s") == ["zostaje"]);
+        assert!(!ar.expire_due(a, i64::MAX));
+
+        // Uszkodzona lista terminów – sprawdzane są wszystkie rozmowy.
+        put(&ar, "ola@s", "znika-4", "", Some(600));
+        drop(ar);
+        std::fs::write(dir.join("1").join(EXPIRING_FILE), "{").unwrap();
+        let ar = Archive::new(&dir);
+        assert!(ar.expire(a, 550).unwrap().is_empty());
+        assert!(!ar.expire_due(a, 599) && ar.expire_due(a, 600));
+        assert_eq!(ar.expire(a, 600).unwrap().len(), 1);
     }
 
     #[test]

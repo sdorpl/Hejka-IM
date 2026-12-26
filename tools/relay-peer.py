@@ -15,6 +15,9 @@ przestrzenie, kategorie, kanały z nieprzeczytanymi i wzmianką, wyciszony kana�
 Starsze wiadomości przy przewijaniu w górę (funkcja „history”, od 0.9.6): na pierwsze „history-request”
 30 wiadomości i „more”, na drugie – 5 ostatnich.
 
+Konto „stany” (od 0.9.34): grupa „Rodzina” z rolami, wiadomość do usunięcia u siebie, znikająca (na „Znikaj”),
+rozmowa ukryta w innym programie, plik w grupie (na „Plik”) i utrata roli administratora (na „Rola”).
+
 Użycie: relay-peer.py PORT DZIENNIK
 """
 import base64
@@ -109,6 +112,32 @@ def send(conn, action, args):
     conn.sendall((json.dumps({"action": action, "args": args}) + "\n").encode())
 
 
+def shared_states(conn, msg):
+    """Konto „stany”: stany rozmów wspólne z siecią, role i znikające wiadomości (API 3, od 0.9.34)."""
+    event, d = msg.get("event"), msg.get("data") or {}
+    if event == "connect":
+        send(conn, "connection", {"state": "online"})
+        send(conn, "roster", {"contacts": [{"id": "ola", "name": "Ola"}, {"id": "adam", "name": "Adam"}]})
+        send(conn, "room-joined", {"room": "g1", "title": "Rodzina", "participants": ["ola", "adam"], "nick": "Ja"})
+        for who, nick, role in (("stany", "Ja", "admin"), ("ola", "Ola", "owner"), ("adam", "Adam", "member")):
+            send(conn, "room-participant", {"room": "g1", "id": who, "nick": nick, "present": True, "role": role})
+        send(conn, "room-message", {"room": "g1", "from": "adam", "nick": "Adam", "id": "g-1", "body": "Obiad o 14"})
+        send(conn, "message", {"from": "adam", "id": "a-1", "body": "Stara sprawa"})
+        send(conn, "chat-archive", {"to": "adam", "archived": True})
+        send(conn, "message", {"from": "ola", "id": "o-1", "body": "Do usunięcia u mnie"})
+        send(conn, "message", {"from": "ola", "id": "o-2", "body": "Ta zostaje"})
+    if event == "send-message" and d.get("body") == "Znikaj":
+        send(conn, "message", {"from": "ola", "id": "o-3", "body": "Zniknę za chwilę", "expires": int(time.time()) + 6})
+    if event == "room-send" and d.get("body") == "Plik":
+        send(conn, "file-offer", {"transfer": 7, "from": "ola", "room": "g1", "nick": "Ola", "name": "kot.png",
+                                  "size": len(base64.b64decode(png(90, 60)))})
+    if event == "file-accept":
+        send(conn, "file-data", {"transfer": 7, "data": png(90, 60)})
+        send(conn, "file-done", {"transfer": 7})
+    if event == "room-send" and d.get("body") == "Rola":
+        send(conn, "room-participant", {"room": "g1", "id": "stany", "nick": "Ja", "present": True, "role": "member"})
+
+
 def main():
     port, log = int(sys.argv[1]), sys.argv[2]
     srv = socket.socket()
@@ -118,6 +147,7 @@ def main():
     while True:
         conn, _ = srv.accept()
         buf = b""
+        states = False  # konto „stany”
         pages = {}  # ile stron historii dostała rozmowa albo konferencja
         with conn, open(log, "a", encoding="utf-8") as out:
             while True:
@@ -133,6 +163,10 @@ def main():
                         continue
                     out.write(json.dumps(msg, ensure_ascii=False) + "\n")
                     out.flush()
+                    states = states or (msg.get("event") == "connect" and msg["data"].get("login") == "stany")
+                    if states:
+                        shared_states(conn, msg)
+                        continue
                     if msg.get("event") == "connect":
                         send(conn, "connection", {"state": "online"})
                         send(conn, "roster", {"contacts": [{"id": "bot", "name": "Bot sieci"}]})

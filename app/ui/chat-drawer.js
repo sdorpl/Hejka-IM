@@ -102,6 +102,7 @@ function drawerRows() {
     }
   }
   for (const c of view.chats) {
+    if (HejkaFlags.archived(c) && key(c) !== view.active) continue; // ukryta do nowej wiadomości
     const last = c.lines && c.lines[c.lines.length - 1];
     add({ account: c.account, jid: c.jid, room: !!c.room, name: c.name, availability: c.availability,
       time: last ? last.time : 0, preview: "", unread: c.unread, fresh: c.fresh });
@@ -136,7 +137,7 @@ function drawerBadge() {
 }
 
 /** Do przypięcia nadaje się to, do czego można wrócić: bez rozmów prywatnych z pokoju i konferencji z zaproszenia. */
-const canPin = (r) => !r.jid.includes("/") && (!Hejka.roomProtocolOf(r.jid) || Boolean(r.node));
+const canPin = (r) => !r.jid.includes("/") && (!Hejka.roomProtocolOf(r.jid) || Boolean(r.node) || HejkaFlags.shares(r, "pin"));
 
 function openRow(r) {
   if (r.chat) { showContext(false); return activate(key(r.chat)); }
@@ -157,6 +158,7 @@ function rowMenu(r, ev) {
     { label: tr("Kopiuj adres"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
       action: () => navigator.clipboard.writeText(r.jid).catch(() => {}) },
     canPin(r) ? HejkaPinned.item(r) : undefined,
+    ...HejkaFlags.items(r),
     null,
     r.chat ? { label: r.room ? tr("Opuść pokój") : tr("Zamknij kartę"), icon: r.room ? "quit" : "close", danger: r.room,
       action: () => closeTab(r.chat) } : undefined,
@@ -248,4 +250,5 @@ function renderDrawer() {
 }
 
 Hejka.listen("recent-changed", loadRecents);
+document.addEventListener("hejka-chat-flags", loadRecents);
 document.addEventListener("DOMContentLoaded", () => Hejka.m.whenActive(loadRecents));

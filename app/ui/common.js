@@ -2276,6 +2276,9 @@ const Hejka = (() => {
   }
   const protocolsReady = loadProtocols();
 
+  /** Od kogo jest plik na liście transferów: rozmówca albo nadawca i konferencja (od 0.9.34). */
+  const transferPeer = (t) => (t.sender ? tr("{nick} ({room})", { nick: t.sender, room: t.place || t.jid }) : t.jid);
+
   /** Otwiera w przeglądarce stronę sieci z opisu wtyczki (`register`, `password`, `account`). */
   function protocolLink(p, kind) {
     invoke("protocol_link_open", { id: p.id, kind }).catch(notice);
@@ -2351,7 +2354,7 @@ const Hejka = (() => {
 
   return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, iconUrl, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, position, node, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, emoticonsVersion, withEmoticons, emoticonNode, emojiText, skinReady, fragment, hook, setPluginStyles, hasTemplate, onTemplates, defineSkeleton,
-    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, stateDot, loadProtocols, protocolsReady,
+    avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, transferPeer, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount, ownAccountWindow, accountWindow,
     protocols: () => protocols };
 })();

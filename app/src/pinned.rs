@@ -63,7 +63,7 @@ fn space_of<'a>(tree: &'a [Node], node: &'a Node) -> Option<&'a str> {
 }
 
 /// Czy adres jest pokojem sieci `domain`.
-fn net_room(jid: &str, domain: &str) -> bool {
+pub(crate) fn net_room(jid: &str, domain: &str) -> bool {
     jid.rsplit_once('@')
         .is_some_and(|(_, d)| d.strip_prefix("rooms.") == Some(domain))
 }
@@ -74,6 +74,7 @@ fn view(
     nets: &BTreeMap<u32, (String, String)>,
     m: &Model,
 ) -> Vec<PinnedView> {
+    let now = crate::net::now();
     let mut out = Vec::new();
     for p in pinned {
         let Some(own) = accounts.iter().find(|a| a.id == p.account) else {
@@ -88,6 +89,7 @@ fn view(
         // Adres kanału z wielkością liter sieci; pokoje i kontakty XMPP są zawsze małymi literami.
         let jid = match (node, p.jid.split_once('@')) {
             (Some(n), Some((_, domain))) => format!("{}@{domain}", n.id),
+            _ if net.is_some() => m.known_jid(a, &p.jid),
             _ => p.jid.clone(),
         };
         let recent = m.recent.get(a, &jid);
@@ -130,7 +132,6 @@ fn view(
         let unread = recent.map_or(0, |r| r.unread);
         out.push(PinnedView {
             account: p.account,
-            jid,
             room: p.room,
             name,
             place: place.join(" · "),
@@ -147,7 +148,8 @@ fn view(
                 None => 0,
             },
             fresh: node.is_none() && recent.is_some_and(|r| r.fresh && r.unread == 0),
-            muted: node.is_some_and(|n| n.muted),
+            muted: node.is_some_and(|n| n.muted) || m.muted(a, &jid, now),
+            jid,
             online,
             missing: in_net && online && !tree.is_empty() && node.is_none(),
         });
@@ -232,11 +234,60 @@ pub fn pinned_set(
         room,
         name,
     };
+    let to = chat.jid.clone();
+    let was = is_pinned(&state, account, &to);
     let mut result = Ok(());
     state.edit_settings(|s| result = set(s, chat, on))?;
     result?;
     let _ = app.emit("pinned-changed", ());
+    // Sieć z `chat_state: ["pin"]` dostaje zmianę (od 0.9.34); konto rozłączone – przypięcie zostaje tylko tu.
+    if was != on && crate::protocols::shares(&app, account, "pin") {
+        let flag = hejka_xmpp::ChatFlag::Pinned(on);
+        let _ = app.state::<Net>().send(
+            AccountId(account),
+            hejka_xmpp::Command::SetChatFlag { to, flag },
+        );
+    }
     Ok(())
+}
+
+fn is_pinned(state: &AppState, account: u32, jid: &str) -> bool {
+    let s = state.settings();
+    s.pinned.iter().any(|p| p.same(account, jid))
+}
+
+/// Przypięcie zmienione w innym kliencie sieci (akcja `chat-pin`, od 0.9.34) – bez zdarzenia z powrotem.
+/// Ponad limit przypiętych – pominięte.
+pub fn from_network(app: &AppHandle, account: AccountId, jid: &str, on: bool) {
+    let state = app.state::<AppState>();
+    if is_pinned(&state, account.0, jid) == on {
+        return;
+    }
+    let nets = crate::net::account_nets(app);
+    let net = nets.get(&account.0);
+    let room = net.is_some_and(|(d, _)| net_room(jid, d));
+    let name = {
+        let net_state = app.state::<Net>();
+        let m = net_state.model();
+        if room {
+            crate::net::room_list_name(&m, account, jid, net)
+        } else {
+            m.roster.display_name(account, jid)
+        }
+    };
+    let chat = PinnedChat {
+        account: account.0,
+        jid: jid.to_owned(),
+        room,
+        name,
+    };
+    let mut result = Ok(());
+    let saved = state.edit_settings(|s| result = set(s, chat, on));
+    if let Err(e) = saved.map(|_| ()).and(result) {
+        eprintln!("Hejka IM: przypięcie z sieci pominięte: {e}");
+        return;
+    }
+    let _ = app.emit("pinned-changed", ());
 }
 
 /// Rozmowa wskazana przez okno (kolejność przypiętych).

@@ -61,6 +61,9 @@ impl Affiliation {
     pub const LISTED: [Self; 4] = [Self::Owner, Self::Admin, Self::Member, Self::Outcast];
 }
 
+/// Role, które podaje sieć wtyczki (`room-participant`, `command_roles`, od 0.9.34) – nazwy z [`Affiliation`].
+pub const NET_ROLES: &[&str] = &["owner", "admin", "member"];
+
 /// Rola w pokoju (na czas obecności).
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,

@@ -1124,6 +1124,7 @@ async function contactMenu(c, g, x, y) {
       action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(err) } : undefined,
     conferenceItem([c]),
     HejkaPinned.item(c),
+    ...HejkaFlags.items(c),
     { label: tr("Zmień nazwę…"), icon: "edit", disabled: stranger, action: () => renameContact(c) },
     { label: tr("Przenieś do"), disabled: stranger, sub: target(tr("Przenieś do"), true) },
     { label: tr("Skopiuj do"), disabled: stranger, sub: target(tr("Skopiuj do"), false) },
@@ -2416,20 +2417,20 @@ async function showOffers() {
   if (list.length === 1) {
     const [t] = list;
     answer = ask({ title: tr("Przyjęcie pliku"), ok: tr("Przyjmij"), cancel: tr("Odrzuć"),
-      text: [tr("{jid} chce wysłać ci plik:", { jid: t.jid }), `${t.name} (${offerSize(t.size)})`, tr("Czy chcesz go przyjąć?")],
+      text: [tr("{jid} chce wysłać ci plik:", { jid: Hejka.transferPeer(t) }), `${t.name} (${offerSize(t.size)})`, tr("Czy chcesz go przyjąć?")],
       init: (_form, finish) => { state.refresh = () => { state.again = true; finish(null); }; } })
       .then((v) => ({ accept: v ? ids : [], reject: v ? [] : ids }));
   } else {
-    const senders = new Set(list.map((t) => t.jid));
+    const senders = new Set(list.map(Hejka.transferPeer));
     const total = list.reduce((n, t) => n + (t.size || 0), 0);
     const text = senders.size === 1
-      ? tr("{jid} chce wysłać ci pliki ({count}, razem {total}):", { jid: list[0].jid, count: list.length, total: offerSize(total) })
+      ? tr("{jid} chce wysłać ci pliki ({count}, razem {total}):", { jid: Hejka.transferPeer(list[0]), count: list.length, total: offerSize(total) })
       : tr("Kontakty chcą wysłać ci pliki ({count}, razem {total}):", { count: list.length, total: offerSize(total) });
     answer = ask({
       title: tr("Przyjęcie plików"), ok: tr("Przyjmij wszystkie"), cancel: tr("Odrzuć wszystkie"),
       text: [text, tr("Odznaczone pliki zostaną odrzucone.")],
       fields: list.map((t) => ({ type: "checkbox", name: `f${t.id}`, value: !offers.unchecked.has(t.id),
-        label: `${t.name} (${offerSize(t.size)})${senders.size > 1 ? ` – ${t.jid}` : ""}` })),
+        label: `${t.name} (${offerSize(t.size)})${senders.size > 1 ? ` – ${Hejka.transferPeer(t)}` : ""}` })),
       init: (form, finish) => {
         state.refresh = () => {
           for (const input of form.querySelectorAll(".offer-list input")) {

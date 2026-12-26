@@ -62,6 +62,7 @@ wtyczki-zaczepy|Wtyczki API 3: wiadomości między wtyczkami („Zaczepy”)
 wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia” („Nowości”)
 wtyczki-pliki|Wtyczki API 3: forma doręczenia plików wtyczki („Gofile” z ../Hejka-IM-Gofile, serwer testowy zamiast gofile.io)
 siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą, zaczepy z wtyczką JS („Przekaźnik”)
+stany-rozmow|Stany rozmów wspólne z siecią wtyczki („Przekaźnik”): wyciszenie, ukrycie, „Usuń u mnie”, znikające wiadomości, role, plik w grupie
 konto-wtyczki|Własne okna konta wtyczki sieci („Przekaźnik”): dodanie, zmiana hasła, usunięcie
 dodatek-zewnetrzny|Dodatek z osobnego repozytorium (--addon <katalog>, opis w jego tests/hejka.json)
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
@@ -3195,6 +3196,110 @@ mv "$out/accounts-przed-siecia.json" "$HEJKA_DATA_DIR/accounts.json"
 mv "$out/secrets-przed-siecia.json" "$HEJKA_DATA_DIR/secrets.json"
 chmod 600 "$HEJKA_DATA_DIR/secrets.json"
 start_app
+}
+
+# Stany rozmów wspólne z siecią wtyczki (API 3 `chat_state`, `command_roles`, `expires`, od 0.9.34): konto „stany”
+# serwera testowego tools/relay-peer.py.
+sc_stany_rozmow() {
+echo "Stany rozmów wspólne z siecią wtyczki"
+wasm_dir="$root/target/wasm-test"
+nice -n 19 cargo build -q -p hejka-net-demo --release --target wasm32-unknown-unknown --target-dir "$wasm_dir" \
+    || fail "budowa hejka-net-demo do WASM (rustup target add wasm32-unknown-unknown)"
+mkdir -p "$out/stany-rozmow"
+cp "$wasm_dir/wasm32-unknown-unknown/release/hejka_net_demo.wasm" "$out/stany-rozmow/relay.wasm"
+cat >"$out/stany-rozmow/addon.json" <<'JSON'
+{"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
+ "chat_state": ["hide", "mute", "pin", "archive"],
+ "command_roles": {"wyrzuc": ["owner", "admin"], "ustawienia": ["owner", "admin"]},
+ "plugin": {"api": 3, "module": "relay.wasm",
+  "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
+   "features": ["rooms", "files"]},
+  "commands": [{"id": "wyrzuc", "label": "Usuń z grupy", "place": "participant"},
+               {"id": "ustawienia", "label": "Ustawienia grupy", "place": "chat"}]}}
+JSON
+python3 -I "$root/tools/pack-addon.py" "$out/stany-rozmow" "$out/stany-rozmow.hjk" >/dev/null
+relay_port="$(free_port)"
+rm -f "$out/relay.log"
+python3 -I "$root/tools/relay-peer.py" "$relay_port" "$out/relay.log" 2>"$out/relay-peer.err" &
+relay_pid=$!
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/stany-rozmow.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return                    # „Zainstaluj”
+sleep 1
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys
+a,s,port=sys.argv[1],sys.argv[2],int(sys.argv[3])
+d=json.load(open(a)); d["accounts"]=[{"id": 99, "jid": "stany@demo", "host": "127.0.0.1", "port": port, "auto_connect": True, "protocol": "przekaznik"}]; json.dump(d,open(a,"w"))
+d=json.load(open(s)); d.setdefault("passwords",{})["99"]="tajne"; json.dump(d,open(s,"w"))' \
+    "$HEJKA_DATA_DIR/accounts.json" "$HEJKA_DATA_DIR/secrets.json" "$relay_port"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
+mkdir -p "$out/dom-stany"
+HOME="$out/dom-stany" start_app
+sleep 3
+wait_window "Hejka IM"
+# Zdarzenie w dzienniku wtyczki (kolejność pól jak w json.dumps(sort_keys)).
+net_event() {
+    tries=0
+    until grep -qF "$1" "$out/relay.log"; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 20 ] || fail "wtyczka nie dostała: $1"
+        sleep 0.5
+    done
+}
+locate "Ola - ola"               # okno rozmowy otwarte po wiadomości
+click 60 107
+$X rclick $((WX + 60)) $((WY + 107))
+sleep 0.7
+shot 87a-usun-u-mnie-menu
+click 130 123                    # „Usuń u mnie…”
+sleep 0.5
+$X key Return                    # „Tak”
+net_event '"data": {"id": "o-1", "sent": false, "to": "ola"}, "event": "message-hide"'
+sleep 0.5
+click 200 260
+$X type "Znikaj"
+$X key Return
+sleep 2
+shot 87b-znikajaca
+grep -rqF "Zniknę za chwilę" "$HEJKA_DATA_DIR" --include='*' || fail "znikającej wiadomości nie ma w archiwum"
+sleep 9
+shot 87c-znikajaca-po-terminie
+! grep -rqF "Zniknę za chwilę" "$HEJKA_DATA_DIR" || fail "wiadomość po terminie została w danych"
+click 60 212                     # zakładka grupy „Rodzina”
+sleep 1
+$X rclick $((WX + 335)) $((WY + 120))
+sleep 0.7
+shot 87d-grupa-administrator     # „Usuń z grupy” i „Ustawienia grupy”
+$X key Escape
+click 437 20                     # menu „⋯”
+click 290 94                     # „Wycisz”
+click 170 141                    # „Na stałe”
+net_event '"data": {"room": "g1", "until": -1}, "event": "chat-mute"'
+click 200 260
+$X type "Rola"
+$X key Return
+sleep 1
+$X rclick $((WX + 335)) $((WY + 120))
+sleep 0.7
+shot 87e-grupa-uczestnik         # bez poleceń administratora
+$X key Escape
+click 200 260
+$X type "Plik"
+$X key Return
+wait_window "Przyjęcie plik"
+shot 87f-plik-w-grupie           # „Ola (Rodzina) chce wysłać ci plik”
+locate "Konferencja"
+$X key Escape
+for _ in 1 2 3; do $X key ctrl+w; sleep 0.3; done
+wait_window "Hejka IM"
+click 123 43                     # „Powiadomienia”: Adam ukryty przez sieć
+sleep 1
+shot 87g-powiadomienia-ukryte
+grep -q '"archived": true' "$HEJKA_DATA_DIR/chat-state.json" || fail "ukrycie rozmowy nie zapisane"
 }
 
 # Okna konta wtyczki sieci (API 3 `account`, od 0.9.30): „Przekaźnik” pokazuje własne okno zamiast okien programu.

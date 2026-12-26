@@ -381,6 +381,16 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::Retracted { peer, incoming, id } => {
                     archive_amend(&app, account, peer, *incoming, id, Amend::Retract)
                 }
+                hejka_xmpp::Event::MessageHidden { peer, incoming, id } => {
+                    archive_amend(&app, account, peer, *incoming, id, Amend::Hide)
+                }
+                hejka_xmpp::Event::ChatFlag {
+                    peer,
+                    flag: hejka_xmpp::ChatFlag::Pinned(on),
+                } => {
+                    crate::pinned::from_network(&app, account, peer, *on);
+                    continue;
+                }
                 hejka_xmpp::Event::RoomMessageRemoved {
                     room,
                     id,
@@ -475,7 +485,10 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                     | hejka_xmpp::Event::ChatState { .. }
                     | hejka_xmpp::Event::RoomTyping { .. }
                     | hejka_xmpp::Event::MediaReady { .. }
+                    | hejka_xmpp::Event::ChatFlag { .. }
             );
+            // Po połączeniu sieć podaje stany setek rozmów naraz – okna odświeżają się raz.
+            let flags = matches!(ev, hejka_xmpp::Event::ChatFlag { .. });
             let media_ready = matches!(ev, hejka_xmpp::Event::MediaReady { .. });
             let ui = app.state::<Net>().model().apply(account, ev, now());
             // Zdarzenia wtyczek po zmianie modelu: wtyczka od razu widzi nową listę.
@@ -515,6 +528,8 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             if touch_tabs {
                 tabs_changed(&app);
                 crate::recent::touch(&app);
+            } else if flags {
+                schedule_touch(&app);
             }
             if online {
                 crate::services::account_online(&app, account);
@@ -656,7 +671,13 @@ fn archive_write(app: &AppHandle, job: impl FnOnce(&AppHandle, &Net, &Archive) +
 }
 
 /// Zapis wiersza rozmowy w archiwum (gdy włączone). Błąd zapisu – komunikat, rozmowa trwa dalej.
-fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line: &ChatLine) {
+pub(crate) fn archive_line(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    kind: Kind,
+    line: &ChatLine,
+) {
     if !app.state::<AppState>().chat_settings().archive {
         return;
     }
@@ -682,6 +703,7 @@ fn archive_line(app: &AppHandle, account: AccountId, jid: &str, kind: Kind, line
             reply_to,
             reply_text,
             rooms: &rooms,
+            expires: line.expires,
         };
         match ar.append(account, &peer, msg) {
             Ok(_) => {
@@ -704,10 +726,11 @@ enum OwnedAmend {
     Remove(Option<String>),
     Fill(Vec<(String, Option<String>)>),
     Media(String),
+    Hide,
 }
 
 /// Poprawka albo wycofanie wiadomości w archiwum (gdy włączone).
-fn archive_amend(
+pub(crate) fn archive_amend(
     app: &AppHandle,
     account: AccountId,
     jid: &str,
@@ -715,7 +738,8 @@ fn archive_amend(
     mid: &str,
     change: Amend<'_>,
 ) {
-    if !app.state::<AppState>().chat_settings().archive {
+    // Usunięcie u siebie dotyczy też tego, co zapisano przed wyłączeniem archiwum.
+    if !app.state::<AppState>().chat_settings().archive && !matches!(change, Amend::Hide) {
         return;
     }
     let peer = app.state::<Net>().model().archive_peer(account, jid);
@@ -726,20 +750,86 @@ fn archive_amend(
         Amend::Remove(reason) => OwnedAmend::Remove(reason.map(str::to_owned)),
         Amend::Fill(images) => OwnedAmend::Fill(images.to_vec()),
         Amend::Media(mark) => OwnedAmend::Media(mark.to_owned()),
+        Amend::Hide => OwnedAmend::Hide,
     };
-    archive_write(app, move |app, _, ar| {
+    let jid = jid.to_owned();
+    archive_write(app, move |app, net, ar| {
         let change = match &change {
             OwnedAmend::Edit(body) => Amend::Edit(body),
             OwnedAmend::Retract => Amend::Retract,
             OwnedAmend::Remove(reason) => Amend::Remove(reason.as_deref()),
             OwnedAmend::Fill(images) => Amend::Fill(images),
             OwnedAmend::Media(mark) => Amend::Media(mark),
+            OwnedAmend::Hide => Amend::Hide,
         };
-        if let Err(e) = ar.amend(account, &peer, incoming, &mid, change) {
-            archive_error(
+        // Rozmowa bez zakładki: początek ukrytej wiadomości na liście ostatnich zna tylko archiwum.
+        let hidden = matches!(change, Amend::Hide)
+            .then(|| ar.find_message(account, &peer, &mid).ok().flatten())
+            .flatten();
+        match ar.amend(account, &peer, incoming, &mid, change) {
+            Ok(_) => {
+                if let Some(e) = hidden {
+                    net.model().forget_preview(account, &jid, e.time);
+                }
+            }
+            Err(e) => archive_error(
                 app,
                 tr!("Nie zmieniono wiadomości w archiwum: {error}", error = e),
-            );
+            ),
+        }
+    });
+}
+
+/// Po błędzie sprzątania archiwum następna próba dopiero po tylu sekundach.
+const EXPIRE_RETRY: i64 = 60;
+/// Najbliższa próba sprzątania archiwum (czas uniksowy).
+static EXPIRE_AT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
+/// Znikające wiadomości sieci wtyczek (`expires`, od 0.9.34): po terminie wypadają z okien i z archiwum,
+/// a wyciszenia na czas się kończą. Wołane co kilka sekund (`recent.rs`).
+pub(crate) fn expire_messages(app: &AppHandle) {
+    use std::sync::atomic::Ordering::Relaxed;
+    let now = now();
+    let ui = app.state::<Net>().model().expire(now);
+    if !ui.is_empty() {
+        emit(app, ui);
+    }
+    if EXPIRE_AT.load(Relaxed) > now {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let due: Vec<AccountId> = {
+        let net = app.state::<Net>();
+        let ar = net.archive_now(&state);
+        let ids = state.account_ids().into_iter();
+        ids.filter(|a| ar.expire_due(*a, now)).collect()
+    };
+    if due.is_empty() {
+        return;
+    }
+    // Do końca zlecenia w kolejce – bez następnych takich samych.
+    EXPIRE_AT.store(now + EXPIRE_RETRY, Relaxed);
+    archive_write(app, move |app, net, ar| {
+        let mut ok = true;
+        for account in due {
+            match ar.expire(account, now) {
+                Ok(gone) => {
+                    let mut m = net.model();
+                    for (jid, time) in gone {
+                        m.forget_preview(account, &jid, time);
+                    }
+                }
+                Err(e) => {
+                    ok = false;
+                    archive_error(
+                        app,
+                        tr!("Nie zmieniono wiadomości w archiwum: {error}", error = e),
+                    );
+                }
+            }
+        }
+        if ok {
+            EXPIRE_AT.store(0, Relaxed);
         }
     });
 }
@@ -785,6 +875,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
         encrypted,
         read,
         reply,
+        expires,
     } = ev
     else {
         return;
@@ -810,6 +901,7 @@ fn archive_synced(app: &AppHandle, account: AccountId, ev: hejka_xmpp::Event) {
             reply_to: &reply.id,
             reply_text: &reply.text,
             rooms: &[],
+            expires,
         };
         match store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network) {
             Ok(added) if !network => {
@@ -1042,6 +1134,7 @@ fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
             sid: e.sid,
             mid: e.mid,
         },
+        expires: e.expires,
     }
 }
 
@@ -1227,6 +1320,22 @@ async fn filter_display(app: &AppHandle, account: AccountId, mut ui: Vec<Ui>) ->
     ui
 }
 
+/// Odświeżenie list i liczników raz na serię zmian stanów rozmów.
+fn schedule_touch(app: &AppHandle) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static PENDING: AtomicBool = AtomicBool::new(false);
+    if PENDING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        PENDING.store(false, Ordering::SeqCst);
+        crate::recent::touch(&app);
+    });
+}
+
 /// Grupuje częste zmiany listy kontaktów (np. przy logowaniu do Discorda), żeby nie zalewać UI.
 fn schedule_roster_changed(app: &AppHandle) {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -1248,7 +1357,7 @@ fn schedule_roster_changed(app: &AppHandle) {
 }
 
 /// Zdarzenia modelu → zdarzenia Tauri dla okien.
-fn emit(app: &AppHandle, ui: Vec<Ui>) {
+pub(crate) fn emit(app: &AppHandle, ui: Vec<Ui>) {
     for u in ui {
         let _ = match u {
             Ui::RosterChanged => {
@@ -1404,6 +1513,20 @@ fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 "chat",
                 "chat-line-changed",
                 LinePayload { account, jid, line },
+            ),
+            Ui::LinesRemoved {
+                account,
+                jid,
+                lines,
+            } => crate::platform::emit_to(
+                app,
+                "chat",
+                "chat-lines-removed",
+                DisplayedPayload {
+                    account,
+                    jid,
+                    lines,
+                },
             ),
             Ui::Attention { account, jid } => {
                 crate::addons::play(app, "attention");
@@ -3354,6 +3477,7 @@ pub fn chat_archive_older(app: AppHandle, account: u32, jid: String) -> Result<O
                     ids: l.ids,
                     reply: l.reply,
                     styles: l.styles,
+                    expires: l.expires,
                     ..Default::default()
                 }
             })

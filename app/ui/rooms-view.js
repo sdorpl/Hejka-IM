@@ -509,10 +509,11 @@
     // Pokój spoza kont (serwer wpisany ręcznie) nie ma konta, do którego należałoby przypięcie.
     const { account, net } = view.source || {};
     // Pokoje sieci bez drzewa kanałów (np. konferencje) otwiera tylko zaproszenie.
-    const keep = account && (!net || view.tree);
+    const keep = account && (!net || view.tree || HejkaFlags.shares({ jid }, "pin"));
     popup([
       { label: tr("Dołącz"), bold: true, action: () => join(jid) },
       keep ? HejkaPinned.item({ account, jid, room: true, name }) : undefined,
+      ...(account ? HejkaFlags.items({ account, jid }) : []),
     ].filter(Boolean), ev.clientX, ev.clientY, { head: { name, sub: jid, desc: "" } });
   }
 
@@ -721,8 +722,9 @@
         data-rv-tab=${k} @click=${() => setMode(k)}>${label}</button>`)}</div>`);
     const head = (text) => Hejka.node(html`<h2 class="m-section">${text}</h2>`);
     // Rozmowa prywatna z pokoju i konferencja sieci bez drzewa kanałów – nie ma do czego wracać.
-    const goneNet = (jid) => { const p = Hejka.roomProtocolOf(jid); return p && !Hejka.hasFeature(p, "channels"); };
-    const pinItems = (r, room) => (r.jid.includes("/") || goneNet(r.jid) ? [] : [HejkaPinned.item({ account: r.account, jid: r.jid, room, name: r.name })]);
+    const goneNet = (jid) => { const p = Hejka.roomProtocolOf(jid); return p && !Hejka.hasFeature(p, "channels") && !HejkaFlags.shares({ jid }, "pin"); };
+    const pinItems = (r, room) => (r.jid.includes("/") || goneNet(r.jid) ? [] : [HejkaPinned.item({ account: r.account, jid: r.jid, room, name: r.name })])
+      .concat(HejkaFlags.items(r));
     const roomsHead = head(tr("Pokoje"));
     const rooms = M.list({ label: tr("Pokoje"), row: (r) => ({ title: r.name, sub: r.sub, icon: "rooms", room: true, badge: badgeOf(r), cls: r.unread || r.fresh ? "m-row-unread" : "",
       open: () => invoke("recent_open", { account: r.account, jid: r.jid, room: true }).catch(notice),
@@ -763,7 +765,8 @@
       const [info, recent] = await Promise.all([invoke("room_list_info").catch(() => null),
         invoke("recent_list").catch(() => [])]);
       if (n !== seq) return;
-      const joined = info ? info.rooms : [];
+      // Ukryte pokoje – w „Ukryte rozmowy” widoku „Powiadomienia”.
+      const joined = info ? info.rooms.filter((r) => !HejkaFlags.archived(r)) : [];
       const key = (x) => `${x.account}|${low(x.jid)}`;
       const inRooms = new Set(joined.map(key));
       const many = new Set(joined.map((r) => r.account)).size > 1;
@@ -789,6 +792,7 @@
     });
     observer.observe($("#rooms-view"), { attributes: true, attributeFilter: ["hidden"] });
     listen("recent-changed", () => { if (shown() && mode === "mine") load(); });
+    document.addEventListener("hejka-chat-flags", () => { if (shown() && mode === "mine") load(); });
     listen("accounts-changed", () => { if (shown() && mode === "mine") load(); });
     setMode("mine");
   });
@@ -806,12 +810,12 @@
     const roomOpen = (jid) => (view.info ? view.info.joined : []).some((j) => low(j) === low(jid));
     const pin = (jid, name) => {
       const { account, net } = view.source;
-      return account && (!net || view.tree) ? HejkaPinned.item({ account, jid, room: true, name }) : undefined;
+      return account && (!net || view.tree || HejkaFlags.shares({ jid }, "pin")) ? HejkaPinned.item({ account, jid, room: true, name }) : undefined;
     };
     const roomItem = (jid, name, more) => ({ title: name, room: true, icon: "rooms", open: () => openRoom(jid),
       head: { name, sub: jid, desc: "" },
       menu: () => [{ label: roomOpen(jid) ? tr("Otwórz") : tr("Dołącz"), icon: "rooms", bold: true, action: () => openRoom(jid) },
-        pin(jid, name)].filter(Boolean), ...more });
+        pin(jid, name), ...(view.source.account ? HejkaFlags.items({ account: view.source.account, jid }) : [])].filter(Boolean), ...more });
 
     /** Pokoje usługi: foldery, potem pokoje według filtra, z nagłówkami kategorii. */
     function serviceRows() {

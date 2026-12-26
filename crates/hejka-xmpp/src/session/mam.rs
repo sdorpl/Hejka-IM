@@ -210,6 +210,7 @@ impl Session {
                 id: extra.reply_to,
                 text: extra.reply_text,
             },
+            expires: None,
         });
     }
 

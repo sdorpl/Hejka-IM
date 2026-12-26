@@ -771,7 +771,7 @@
     },
     "event": {
       "window": "list",
-      "description": "wiersz widoku „Powiadomienia” (ponad wzór, etap 11): ostatnia rozmowa z kontaktem albo w pokoju albo inne zdarzenie; program dokłada klasy event-row, event-<rodzaj> (rozmowy: chat, room, private; zdarzenia: auth, auth-revoked, file-done, invite, online, error), event (inne zdarzenie), unread (nieprzeczytane albo nowe w pokoju), out (ostatnia wiadomość nasza), room (pokój, zaproszenie), picked (zaznaczony) i atrybuty data-account, data-jid, data-key; kliknięcie i Enter wykonują (otwierają rozmowę, okno dołączania, transfery…), prawy przycisk – menu",
+      "description": "wiersz widoku „Powiadomienia” (ponad wzór, etap 11): ostatnia rozmowa z kontaktem albo w pokoju albo inne zdarzenie; program dokłada klasy event-row, event-<rodzaj> (rozmowy: chat, room, private; zdarzenia: auth, auth-revoked, file-done, invite, online, error), event (inne zdarzenie), unread (nieprzeczytane albo nowe w pokoju), out (ostatnia wiadomość nasza), room (pokój, zaproszenie), picked (zaznaczony), muted (rozmowa wyciszona, od 0.9.34) i atrybuty data-account, data-jid, data-key; kliknięcie i Enter wykonują (otwierają rozmowę, okno dołączania, transfery…), prawy przycisk – menu",
       "markers": {
         "name": "nazwa kontaktu albo pokoju (błąd połączenia – adres konta)",
         "when": "czas ostatniej wiadomości: dziś „gg:mm”, wczoraj „wczoraj”, starsze – data",

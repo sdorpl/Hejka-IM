@@ -57,7 +57,7 @@
     if (list.length === 1) {
       const [t] = list;
       draw(html`${head(tr("Przyjęcie pliku"))}
-        <p class="prompt-text">${tr("{jid} chce wysłać ci plik:", { jid: t.jid })}</p>
+        <p class="prompt-text">${tr("{jid} chce wysłać ci plik:", { jid: Hejka.transferPeer(t) })}</p>
         <p class="prompt-text"><b>${t.name}</b> (${size(t.size)})</p>
         <footer class="prompt-buttons">${laterButton}<span class="spacer"></span>
           <button type="button" class="button" @click=${() => answer([], ids)}>${tr("Odrzuć")}</button>
@@ -65,17 +65,17 @@
         </footer>`, box);
       return;
     }
-    const senders = new Set(list.map((t) => t.jid));
+    const senders = new Set(list.map(Hejka.transferPeer));
     const total = list.reduce((n, t) => n + (t.size || 0), 0);
     const picked = ids.filter((id) => !unchecked.has(id));
     const toggle = (id, on) => { if (on) unchecked.delete(id); else unchecked.add(id); loadOffers(); };
     draw(html`${head(tr("Przyjęcie plików"))}
       <p class="prompt-text">${senders.size === 1
-        ? tr("{jid} chce wysłać ci pliki ({count}, razem {total}):", { jid: list[0].jid, count: list.length, total: size(total) })
+        ? tr("{jid} chce wysłać ci pliki ({count}, razem {total}):", { jid: Hejka.transferPeer(list[0]), count: list.length, total: size(total) })
         : tr("Kontakty chcą wysłać ci pliki ({count}, razem {total}):", { count: list.length, total: size(total) })}</p>
       <div class="prompt-list offer-list">${repeat(list, (t) => t.id, (t) => html`<label class="check"><input type="checkbox"
         .checked=${!unchecked.has(t.id)} @change=${(ev) => toggle(t.id, ev.target.checked)}> ${t.name} (${size(t.size)})${
-        senders.size > 1 ? ` – ${t.jid}` : ""}</label>`)}</div>
+        senders.size > 1 ? ` – ${Hejka.transferPeer(t)}` : ""}</label>`)}</div>
       <footer class="prompt-buttons">${laterButton}<span class="spacer"></span>
         <button type="button" class="button" @click=${() => answer([], ids)}>${tr("Odrzuć wszystkie")}</button>
         <button type="button" class="button default" ?disabled=${!picked.length}

@@ -692,16 +692,16 @@ telefonu – nagłówek sekcji listy (domyślnie --hk-accent)).
 - `event` – fragment `list`: wiersz widoku „Powiadomienia” (ponad wzór, etap 11): ostatnia rozmowa z kontaktem albo w
   pokoju albo inne zdarzenie; program dokłada klasy event-row, event-<rodzaj> (rozmowy: chat, room, private;
   zdarzenia: auth, auth-revoked, file-done, invite, online, error), event (inne zdarzenie), unread (nieprzeczytane
-  albo nowe w pokoju), out (ostatnia wiadomość nasza), room (pokój, zaproszenie), picked (zaznaczony) i atrybuty
-  data-account, data-jid, data-key; kliknięcie i Enter wykonują (otwierają rozmowę, okno dołączania, transfery…),
-  prawy przycisk – menu. Znaczniki: `{{name}}` (nazwa kontaktu albo pokoju (błąd połączenia – adres konta)),
-  `{{when}}` (czas ostatniej wiadomości: dziś „gg:mm”, wczoraj „wczoraj”, starsze – data), `{{text}}` (początek
-  ostatniej wiadomości („Ja: …” dla wysłanej) albo opis zdarzenia), `{{kind}}` (rodzaj wiersza (jak w klasie
-  event-<rodzaj>)), `{{unread}}` (liczba nieprzeczytanych (pusta – brak)). Miejsca: `icon` (ikona: stan kontaktu
-  (span.status-dot), pokój albo rodzaj zdarzenia (span.ev-icon z data-icon)), `account` (nazwa konta (span.ev-account)
-  – tylko przy kilku kontach), `count` (licznik nieprzeczytanych (span.unread-count) albo znak „nowe” pokoju
-  (span.unread-count.fresh); zdarzenia – brak). Akcje: `open` (wykonuje (otwiera rozmowę albo zdarzenie)), `menu`
-  (otwiera menu wiersza). Wymagane: `name`.
+  albo nowe w pokoju), out (ostatnia wiadomość nasza), room (pokój, zaproszenie), picked (zaznaczony), muted (rozmowa
+  wyciszona, od 0.9.34) i atrybuty data-account, data-jid, data-key; kliknięcie i Enter wykonują (otwierają rozmowę,
+  okno dołączania, transfery…), prawy przycisk – menu. Znaczniki: `{{name}}` (nazwa kontaktu albo pokoju (błąd
+  połączenia – adres konta)), `{{when}}` (czas ostatniej wiadomości: dziś „gg:mm”, wczoraj „wczoraj”, starsze – data),
+  `{{text}}` (początek ostatniej wiadomości („Ja: …” dla wysłanej) albo opis zdarzenia), `{{kind}}` (rodzaj wiersza
+  (jak w klasie event-<rodzaj>)), `{{unread}}` (liczba nieprzeczytanych (pusta – brak)). Miejsca: `icon` (ikona: stan
+  kontaktu (span.status-dot), pokój albo rodzaj zdarzenia (span.ev-icon z data-icon)), `account` (nazwa konta
+  (span.ev-account) – tylko przy kilku kontach), `count` (licznik nieprzeczytanych (span.unread-count) albo znak
+  „nowe” pokoju (span.unread-count.fresh); zdarzenia – brak). Akcje: `open` (wykonuje (otwiera rozmowę albo
+  zdarzenie)), `menu` (otwiera menu wiersza). Wymagane: `name`.
 - `chat-body` – szkielet okna `chat`: szkielet okna rozmów (wzór: Message/body.htm i układ okna rozmowy); każde
   miejsce obowiązkowe poza „optional” (bez niego program wstawia element obok pola wpisywania). Miejsca: `notices`
   (komunikaty (#notices)), `head` (nagłówek rozmowy (#conv-head, nowy widok rozmowy; nieobowiązkowe – brak: program

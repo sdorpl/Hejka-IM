@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use hejka_core::account::AccountId;
+use hejka_core::chat_state::ChatStates;
 use hejka_core::contact::{Availability, ChatState, Contact, Subscription};
 use hejka_core::events::{EventKind, EventKinds, Events};
 use hejka_core::media::MediaMark;
@@ -138,6 +139,9 @@ pub struct ChatLine {
     /// Ankieta (sieć wtyczki, od 0.9.26) – okno rysuje ją zamiast treści.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poll: Option<Box<hejka_core::poll::Poll>>,
+    /// Kiedy wiadomość znika (sekundy od 1970; sieć wtyczki, od 0.9.34) – [`Model::expire`].
+    #[serde(skip)]
+    pub expires: Option<i64>,
 }
 
 /// Wiersz z archiwum programu do pokazania w rozmowie.
@@ -154,6 +158,8 @@ pub struct OldLine {
     pub reply: hejka_xmpp::ReplyTo,
     /// Wzmianki konferencji (innych stylów archiwum nie trzyma).
     pub styles: Vec<hejka_core::format::Span>,
+    /// Jak w [`ChatLine`].
+    pub expires: Option<i64>,
 }
 
 impl From<(i64, bool, String)> for OldLine {
@@ -177,6 +183,7 @@ impl From<OldLine> for ChatLine {
             ids: l.ids,
             encrypted: l.encrypted,
             styles: l.styles,
+            expires: l.expires,
             history: true,
             ..Self::default()
         }
@@ -222,6 +229,7 @@ fn page_lines(l: hejka_xmpp::HistoryLine) -> Vec<ChatLine> {
         moderated: l.moderated,
         encrypted: l.encrypted,
         poll: l.poll,
+        expires: l.expires,
         ..Default::default()
     };
     let files: Vec<ChatLine> = media.map(|m| media_line(&line, m)).collect();
@@ -247,8 +255,25 @@ fn media_line(of: &ChatLine, body: String) -> ChatLine {
         resource: of.resource.clone(),
         history: of.history,
         silent: true,
+        expires: of.expires,
         ..Default::default()
     }
+}
+
+/// Wiersze plików wiadomości `of` – tuż pod nią, bez własnego identyfikatora.
+fn files_under<'a>(
+    lines: impl Iterator<Item = &'a ChatLine>,
+    of: &'a ChatLine,
+) -> impl Iterator<Item = &'a ChatLine> {
+    lines
+        .skip_while(|l| l.id != of.id)
+        .skip(1)
+        .take_while(move |l| {
+            l.ids.mid.is_empty()
+                && (l.time, l.incoming) == (of.time, of.incoming)
+                && l.resource == of.resource
+                && MediaMark::parse(&l.body).is_some()
+        })
 }
 
 /// Cytat odpowiedzi: wiadomość, na którą odpowiedziano.
@@ -449,6 +474,12 @@ pub enum Ui {
         jid: String,
         line: ChatLine,
     },
+    /// Wiersze usunięte bez śladu: u siebie albo po terminie (sieć wtyczki, od 0.9.34).
+    LinesRemoved {
+        account: u32,
+        jid: String,
+        lines: Vec<u64>,
+    },
     /// Rozmówca prosi o uwagę (dźwięk, dymek, trzęsienie okna rozmów).
     Attention {
         account: u32,
@@ -595,6 +626,12 @@ pub struct Model {
     pub room_notices: bool,
     /// Drzewo kanałów kont sieci z wtyczek (funkcja `channels`, etap 12c) – do rozłączenia.
     pub channels: BTreeMap<AccountId, Vec<hejka_core::channels::Node>>,
+    /// Wyciszenie i ukrycie rozmów wspólne z sieciami wtyczek (od 0.9.34); zapis – `recent.rs`, gdy
+    /// `chat_state_dirty`.
+    pub chat_state: ChatStates,
+    pub chat_state_dirty: bool,
+    /// Wersja stanów (rośnie przy każdej zmianie) – do odświeżania okien.
+    chat_state_gen: u64,
 }
 
 impl Model {
@@ -930,7 +967,224 @@ impl Model {
     /// Nieodczytane zdarzenia widoku „Powiadomienia”: rozmowy z nowymi wiadomościami (każda – jedno)
     /// i inne zdarzenia rodzajów, które widać.
     pub fn unread_events(&self) -> usize {
-        self.recent.unread_conversations() + self.events.unread_shown(&self.event_kinds)
+        let chats = self.shown_recent().filter(|(_, e)| e.is_unread()).count();
+        chats + self.events.unread_shown(&self.event_kinds)
+    }
+
+    /// Nieprzeczytane wiadomości wszystkich rozmów, bez ukrytych.
+    pub fn total_unread(&self) -> u32 {
+        self.shown_recent()
+            .fold(0u32, |s, (_, e)| s.saturating_add(e.unread))
+    }
+
+    /// Ostatnie rozmowy bez ukrytych na liście, od najnowszej.
+    pub fn shown_recent(
+        &self,
+    ) -> impl Iterator<Item = (AccountId, &hejka_core::recent::RecentEntry)> {
+        self.recent
+            .all()
+            .into_iter()
+            .filter(|(a, e)| !self.chat_state.get(*a, &e.jid).archived)
+    }
+
+    fn chat_state_changed(&mut self, changed: bool) -> bool {
+        if changed {
+            self.chat_state_dirty = true;
+            self.chat_state_gen += 1;
+            // Lista ostatnich rozmów i liczniki pomijają ukryte.
+            self.recent_gen += 1;
+        }
+        changed
+    }
+
+    pub fn chat_state_generation(&self) -> u64 {
+        self.chat_state_gen
+    }
+
+    /// Wyciszenie rozmowy: 0 – wyłączone, -1 – na stałe, inaczej do tej chwili.
+    pub fn set_muted(&mut self, account: AccountId, jid: &str, until: i64, now: i64) -> bool {
+        let changed = self.chat_state.set_muted(account, jid, until, now);
+        self.chat_state_changed(changed)
+    }
+
+    /// Ukrycie rozmowy na liście do następnej wiadomości.
+    pub fn set_archived(&mut self, account: AccountId, jid: &str, on: bool) -> bool {
+        let changed = self.chat_state.set_archived(account, jid, on);
+        self.chat_state_changed(changed)
+    }
+
+    /// Adres rozmowy z wielkością liter sieci (stany rozmów i przypięte trzymają małe litery).
+    pub fn known_jid(&self, account: AccountId, jid: &str) -> String {
+        let same = |j: &str| j.eq_ignore_ascii_case(jid);
+        let chat = self
+            .chats
+            .iter()
+            .find(|c| c.account == account.0 && same(&c.jid))
+            .map(|c| c.jid.clone());
+        chat.or_else(|| {
+            let all = self.recent.all().into_iter();
+            all.filter(|(a, _)| *a == account)
+                .find(|(_, e)| same(&e.jid))
+                .map(|(_, e)| e.jid.clone())
+        })
+        .unwrap_or_else(|| jid.to_owned())
+    }
+
+    /// Własna przynależność w pokoju (sieć wtyczki: `role` własnego uczestnika).
+    pub fn own_affiliation(&self, account: AccountId, room: &str) -> hejka_core::room::Affiliation {
+        self.chat_index(account, room)
+            .and_then(|i| self.chats[i].room.as_ref())
+            .and_then(|r| r.occupants.get(&r.nick))
+            .map(|o| o.affiliation)
+            .unwrap_or_default()
+    }
+
+    /// Wiersz z plikiem, który przyszedł do konferencji (`nick` – nadawca). Bez otwartej zakładki – tylko
+    /// lista ostatnich i archiwum (numer wiersza 0).
+    pub fn room_file(
+        &mut self,
+        account: AccountId,
+        room: &str,
+        nick: &str,
+        body: String,
+        now: i64,
+    ) -> ChatLine {
+        self.set_archived(account, room, false);
+        self.note_recent(
+            account,
+            room,
+            RecentKind::Room,
+            now,
+            false,
+            &body,
+            nick,
+            Bump::Mark,
+        );
+        let line = ChatLine {
+            time: now,
+            incoming: true,
+            body,
+            resource: nick.to_owned(),
+            silent: true,
+            ..Default::default()
+        };
+        let Some(i) = self.chat_index(account, room) else {
+            return line;
+        };
+        let line = self.append(i, line);
+        if self.chats[i].first_unread == 0 {
+            self.chats[i].first_unread = line.id;
+        }
+        line
+    }
+
+    pub fn muted(&self, account: AccountId, jid: &str, now: i64) -> bool {
+        self.chat_state.get(account, jid).is_muted(now)
+    }
+
+    /// Usuwa z rozmowy wiersze `ids` bez śladu: także z cytatów odpowiedzi i z listy ostatnich rozmów.
+    fn drop_lines(&mut self, i: usize, ids: &BTreeSet<u64>) -> Vec<Ui> {
+        let chat = &mut self.chats[i];
+        let (account, jid) = (AccountId(chat.account), chat.jid.clone());
+        let mut gone = Vec::new();
+        // Kreska „Nowe wiadomości” przechodzi na następną wiadomość, która zostaje.
+        let mut mark = chat.first_unread;
+        for l in &chat.lines {
+            if mark == 0 && !gone.is_empty() && !ids.contains(&l.id) && !l.system {
+                mark = l.id;
+            }
+            if ids.contains(&l.id) {
+                if l.id == mark {
+                    mark = 0;
+                }
+                gone.push((l.id, l.time, l.ids.mid.clone()));
+            }
+        }
+        if gone.is_empty() {
+            return Vec::new();
+        }
+        if chat.first_unread != 0 {
+            chat.first_unread = mark;
+        }
+        chat.lines.retain(|l| !ids.contains(&l.id));
+        let mut ui = vec![Ui::LinesRemoved {
+            account: account.0,
+            jid: jid.clone(),
+            lines: gone.iter().map(|(id, ..)| *id).collect(),
+        }];
+        let mids: BTreeSet<&str> = gone
+            .iter()
+            .map(|(.., mid)| mid.as_str())
+            .filter(|m| !m.is_empty())
+            .collect();
+        for l in &mut chat.lines {
+            if let Some(q) = l.reply.as_mut().filter(|q| mids.contains(q.mid.as_str())) {
+                *q = Quote {
+                    mid: q.mid.clone(),
+                    ..Quote::default()
+                };
+                ui.push(Ui::LineChanged {
+                    account: account.0,
+                    jid: jid.clone(),
+                    line: l.clone(),
+                });
+            }
+        }
+        for (_, time, _) in &gone {
+            self.forget_preview(account, &jid, *time);
+        }
+        ui
+    }
+
+    /// Początek usuniętej wiadomości znika z listy ostatnich rozmów.
+    pub fn forget_preview(&mut self, account: AccountId, jid: &str, time: i64) {
+        let changed = self.recent.forget_preview(account, jid, time);
+        self.recent_changed(changed);
+    }
+
+    /// Wiadomość usunięta tylko u siebie, razem z wierszami jej plików.
+    pub fn hide_message(
+        &mut self,
+        account: AccountId,
+        peer: &str,
+        incoming: bool,
+        id: &str,
+    ) -> Vec<Ui> {
+        let Some(i) = self.chat_index(account, peer).filter(|_| !id.is_empty()) else {
+            return Vec::new();
+        };
+        let lines = &self.chats[i].lines;
+        let found = lines.iter().rev().find(|l| {
+            !l.system
+                && l.incoming == incoming
+                && (l.ids.mid == id || l.stanza.as_deref() == Some(id))
+        });
+        let Some(of) = found else {
+            return Vec::new();
+        };
+        let mut ids: BTreeSet<u64> = files_under(lines.iter(), of).map(|l| l.id).collect();
+        ids.insert(of.id);
+        self.drop_lines(i, &ids)
+    }
+
+    /// Wiadomości, których termin minął, znikają z otwartych rozmów; kończą się też wyciszenia na czas.
+    pub fn expire(&mut self, now: i64) -> Vec<Ui> {
+        let ended = self.chat_state.end_mutes(now);
+        self.chat_state_changed(ended);
+        let mut ui = Vec::new();
+        for i in 0..self.chats.len() {
+            let due = |l: &&ChatLine| l.expires.is_some_and(|t| t <= now);
+            let ids: BTreeSet<u64> = self.chats[i]
+                .lines
+                .iter()
+                .filter(due)
+                .map(|l| l.id)
+                .collect();
+            if !ids.is_empty() {
+                ui.extend(self.drop_lines(i, &ids));
+            }
+        }
+        ui
     }
 
     /// Zdarzenie obsłużone gdzie indziej (autoryzacja z paska, połączone konto).
@@ -1158,7 +1412,9 @@ impl Model {
             l.encrypted = extra.encrypted;
             l.untrusted = extra.untrusted;
             l.poll.clone_from(&extra.poll);
+            l.expires = extra.expires;
         }
+        line.expires = extra.expires;
         line.poll.clone_from(&extra.poll);
         line.encrypted = extra.encrypted;
         line.untrusted = extra.untrusted;
@@ -1453,6 +1709,8 @@ impl Model {
         self.recent_changed(changed);
         let changed = self.events.remove_account(account);
         self.events_changed(changed);
+        let changed = self.chat_state.remove_account(account);
+        self.chat_state_changed(changed);
     }
 
     /// Kłódka rozmowy sieci wtyczki.
@@ -1511,6 +1769,8 @@ impl Model {
         let was_open = self.chat_index(account, jid).is_some();
         let i = self.open_chat(account, jid);
         let kind = self.recent_kind(account, jid);
+        // Nowa wiadomość przywraca ukrytą rozmowę na listę.
+        self.set_archived(account, jid, false);
         if incoming {
             self.note_recent(account, jid, kind, time, false, preview, "", Bump::Count);
         } else {
@@ -2077,6 +2337,7 @@ impl Model {
                 // zaległy bez dźwięku i powiadomienia.
                 let mut media = std::mem::take(&mut extra.media).into_iter();
                 extra.silent |= sent.is_some() && body.trim().is_empty();
+                extra.silent |= self.muted(account, &from, now);
                 let body = line_body(body, &mut media);
                 let preview = hejka_core::format::hidden(&body, &extra.styles);
                 let body = (body, preview.as_str());
@@ -2235,6 +2496,19 @@ impl Model {
                     });
                 }
             }
+            Event::MessageHidden { peer, incoming, id } => {
+                ui.extend(self.hide_message(account, &peer, incoming, &id));
+            }
+            Event::ChatFlag { peer, flag } => match flag {
+                hejka_xmpp::ChatFlag::Muted(until) => {
+                    self.set_muted(account, &peer, until, now);
+                }
+                hejka_xmpp::ChatFlag::Archived(on) => {
+                    self.set_archived(account, &peer, on);
+                }
+                // Przypięte są w ustawieniach (`net`).
+                hejka_xmpp::ChatFlag::Pinned(_) => {}
+            },
             Event::Retracted { peer, incoming, id } => {
                 ui.extend(self.remove_message(account, &peer, incoming, &id, None));
             }
@@ -2297,11 +2571,19 @@ impl Model {
                     .get(account, &from)
                     .is_some_and(|c| !c.groups.iter().any(|g| g == STRANGERS));
                 if known && self.attention_allowed(account, &from, true, now) {
-                    ui.push(self.attention_line(account, &from, true, now));
-                    ui.push(Ui::Attention {
-                        account: account.0,
-                        jid: from,
-                    });
+                    // Wyciszona rozmowa: sam wpis, bez dźwięku, trzęsienia i otwierania okna.
+                    let muted = self.muted(account, &from, now);
+                    let mut line = self.attention_line(account, &from, true, now);
+                    if let (true, Ui::ChatLine { open, .. }) = (muted, &mut line) {
+                        *open = false;
+                    }
+                    ui.push(line);
+                    if !muted {
+                        ui.push(Ui::Attention {
+                            account: account.0,
+                            jid: from,
+                        });
+                    }
                 }
             }
             Event::ChatState { from, state, .. } => {
@@ -2595,7 +2877,7 @@ impl Model {
                 let body = line_body(body, &mut media);
                 // Zaległy obrazek bez treści – tylko do obejrzenia, bez otwierania okna.
                 let old_file = time.is_some() && MediaMark::parse(&body).is_some();
-                let silent = extra.silent || old_file;
+                let silent = extra.silent || old_file || self.muted(account, &room, now);
                 // Z czasu przerwy w połączeniu: nowa mimo czasu z serwera, ale bez serii dźwięków.
                 let fresh = time.is_none() || extra.missed;
                 let line = self.append(
@@ -2614,6 +2896,7 @@ impl Model {
                         untrusted: extra.untrusted,
                         styles: extra.styles,
                         poll: extra.poll,
+                        expires: extra.expires,
                         reply,
                         ..Default::default()
                     },
@@ -2624,6 +2907,7 @@ impl Model {
                     .map(|r| r.nick.clone())
                     .unwrap_or_default();
                 if fresh {
+                    self.set_archived(account, &room, false);
                     let body = hejka_core::format::hidden(&line.body, &line.styles);
                     let sender = line.resource.clone();
                     if own {
@@ -4281,6 +4565,194 @@ mod tests {
         assert!(m.apply(A, peer("obcy@x"), 6).is_empty());
     }
 
+    fn message(from: &str, body: &str, id: &str, expires: Option<i64>) -> Event {
+        Event::Message {
+            from: from.into(),
+            resource: String::new(),
+            body: body.into(),
+            truncated: false,
+            sent: None,
+            ids: hejka_xmpp::MessageIds {
+                mid: id.into(),
+                ..Default::default()
+            },
+            extra: hejka_xmpp::MessageExtra {
+                expires,
+                ..Default::default()
+            },
+        }
+    }
+
+    fn joined_room(m: &mut Model, room: &str) {
+        let ev = Event::RoomJoined {
+            room: room.into(),
+            nick: "Jan".into(),
+            created: false,
+        };
+        m.apply(A, ev, 1);
+    }
+
+    fn room_message(room: &str, body: &str) -> Event {
+        Event::RoomMessage {
+            room: room.into(),
+            nick: "Ola".into(),
+            body: body.into(),
+            time: None,
+            truncated: false,
+            ids: Default::default(),
+            extra: Default::default(),
+        }
+    }
+
+    /// Usunięcie u siebie: wiersz, jego pliki, cytaty i początek na liście znikają; kreska „nowe” idzie dalej.
+    #[test]
+    fn hidden_message_leaves_the_window() {
+        let mut m = Model {
+            recent_bodies: true,
+            ..Default::default()
+        };
+        let mut first = message("ola@siec", "tajne", "m1", None);
+        if let Event::Message { extra, .. } = &mut first {
+            extra.media = vec!["{media:0123456789abcdef0123456789abcdef01234567.png}".to_owned()];
+        }
+        m.apply(A, first, 10);
+        assert_eq!(m.chats[0].lines.len(), 2, "wiadomość i jej plik");
+        let mut reply = message("ola@siec", "odpowiedź", "m2", None);
+        if let Event::Message { extra, .. } = &mut reply {
+            extra.reply_to = "m1".into();
+        }
+        m.apply(A, reply, 10);
+        let hide = |incoming, id: &str| Event::MessageHidden {
+            peer: "ola@siec".into(),
+            incoming,
+            id: id.into(),
+        };
+        assert!(
+            m.apply(A, hide(false, "m1"), 11).is_empty(),
+            "inny kierunek"
+        );
+        assert!(m.apply(A, hide(true, ""), 11).is_empty());
+        let gone: Vec<u64> = m.chats[0].lines.iter().take(2).map(|l| l.id).collect();
+        let ui = m.apply(A, hide(true, "m1"), 11);
+        let [Ui::LinesRemoved { lines, .. }, Ui::LineChanged { line, .. }] = &ui[..] else {
+            panic!("{ui:?}");
+        };
+        assert_eq!(*lines, gone);
+        let quote = line.reply.as_ref().unwrap();
+        assert!(!quote.known && quote.text.is_empty() && quote.line == 0);
+        assert_eq!(m.chats[0].lines.len(), 1);
+        assert_eq!(m.chats[0].first_unread, line.id);
+        m.apply(A, hide(true, "m2"), 12);
+        assert_eq!(m.chats[0].first_unread, 0);
+        assert_eq!(m.recent.get(A, "ola@siec").unwrap().preview, "");
+    }
+
+    #[test]
+    fn expired_lines_disappear() {
+        let mut m = Model::default();
+        m.apply(A, message("ola@siec", "krótka", "m1", Some(50)), 10);
+        m.apply(A, message("ola@siec", "zwykła", "m2", None), 11);
+        let old = OldLine {
+            time: 5,
+            incoming: true,
+            body: "z archiwum".into(),
+            expires: Some(60),
+            ..Default::default()
+        };
+        m.prepend_history(A, "ola@siec", vec![old]);
+        assert!(m.expire(49).is_empty());
+        assert!(matches!(&m.expire(50)[..], [Ui::LinesRemoved { lines, .. }] if lines.len() == 1));
+        assert_eq!(m.expire(60).len(), 1);
+        let left: Vec<&str> = m.chats[0].lines.iter().map(|l| l.body.as_str()).collect();
+        assert_eq!(left, ["zwykła"]);
+    }
+
+    #[test]
+    fn muted_chat_is_silent_until_the_end() {
+        let room = "g1@rooms.siec";
+        let mut m = Model::default();
+        joined_room(&mut m, room);
+        let mute = |peer: &str, until| Event::ChatFlag {
+            peer: peer.into(),
+            flag: hejka_xmpp::ChatFlag::Muted(until),
+        };
+        m.apply(A, mute(room, 100), 10);
+        m.apply(A, mute("ola@siec", -1), 10);
+        let silent = |ui: &[Ui]| {
+            ui.iter()
+                .any(|u| matches!(u, Ui::ChatLine { line, .. } if line.silent))
+        };
+        assert!(silent(&m.apply(A, room_message(room, "Jan: hej"), 20)));
+        assert_eq!(m.recent.unread(A, room), 0, "bez licznika wzmianek");
+        assert!(silent(&m.apply(A, incoming("ola@siec", "a"), 20)));
+        assert_eq!(m.recent.unread(A, "ola@siec"), 1, "rozmowa liczy dalej");
+        let generation = m.chat_state_generation();
+        m.expire(100);
+        assert_ne!(m.chat_state_generation(), generation);
+        assert!(!silent(&m.apply(A, room_message(room, "Jan: hej"), 100)));
+        assert_eq!(m.recent.unread(A, room), 1);
+        // Prośba o uwagę w wyciszonej rozmowie – sam wpis.
+        m.roster.upsert(A, contact("ola@siec"));
+        let ui = m.apply(
+            A,
+            Event::Attention {
+                from: "ola@siec".into(),
+            },
+            200,
+        );
+        assert!(
+            matches!(&ui[..], [Ui::ChatLine { open: false, .. }]),
+            "{ui:?}"
+        );
+    }
+
+    #[test]
+    fn archived_chat_returns_with_a_new_message() {
+        let room = "g1@rooms.siec";
+        let mut m = Model::default();
+        joined_room(&mut m, room);
+        let archive = |peer: &str| Event::ChatFlag {
+            peer: peer.into(),
+            flag: hejka_xmpp::ChatFlag::Archived(true),
+        };
+        m.apply(A, incoming("Ola@siec", "a"), 10);
+        m.apply(A, room_message(room, "b"), 10);
+        assert_eq!((m.total_unread(), m.unread_events()), (1, 2));
+        m.apply(A, archive("ola@siec"), 11);
+        m.apply(A, archive(room), 11);
+        assert_eq!((m.total_unread(), m.unread_events()), (0, 0));
+        assert_eq!(m.shown_recent().count(), 0);
+        // Historia z sieci nie przywraca rozmowy, nowa wiadomość – tak.
+        let mut old = room_message(room, "stara");
+        if let Event::RoomMessage { time, .. } = &mut old {
+            *time = Some(5);
+        }
+        m.apply(A, old, 12);
+        assert_eq!(m.shown_recent().count(), 0);
+        m.apply(A, room_message(room, "nowa"), 13);
+        m.push_line(A, "Ola@siec", false, "moja".into(), String::new(), 14);
+        assert_eq!(m.shown_recent().count(), 2);
+        assert_eq!(m.known_jid(A, "ola@siec"), "Ola@siec");
+        assert_eq!(m.known_jid(A, "nikt@siec"), "nikt@siec");
+        m.set_archived(A, room, true);
+        m.forget_account(A);
+        assert_eq!(m.chat_state.all().count(), 0);
+    }
+
+    /// Plik z konferencji: wiersz z nadawcą; bez zakładki – tylko lista ostatnich.
+    #[test]
+    fn room_file_has_a_sender() {
+        let room = "g1@rooms.siec";
+        let mut m = Model::default();
+        let line = m.room_file(A, room, "Ola", "{media:x}".into(), 5);
+        assert_eq!((line.id, m.chats.len()), (0, 0), "zakładka się nie otwiera");
+        assert!(m.recent.get(A, room).is_some_and(|e| e.is_unread()));
+        joined_room(&mut m, room);
+        let line = m.room_file(A, room, "Ola", "{media:x}".into(), 6);
+        assert_eq!((line.resource.as_str(), line.incoming), ("Ola", true));
+        assert_eq!(m.chats[0].first_unread, line.id);
+    }
+
     /// Pokój bez wzmianki: znak „nowe” (bez licznika) też znika po przeczytaniu w innym programie.
     #[test]
     fn read_elsewhere_clears_room_mark() {
@@ -4787,6 +5259,7 @@ mod tests {
                     encrypted: false,
                     reply: Default::default(),
                     styles: Vec::new(),
+                    expires: None,
                 },
                 OldLine {
                     time: 101,
@@ -4796,6 +5269,7 @@ mod tests {
                     encrypted: false,
                     reply: Default::default(),
                     styles: Vec::new(),
+                    expires: None,
                 },
             ],
         );

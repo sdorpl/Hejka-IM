@@ -431,7 +431,9 @@ pub(crate) async fn run(
                 Some(
                     Command::EncryptionOpen { .. }
                     | Command::GroupCallJoin { .. }
-                    | Command::GroupCallLeave { .. },
+                    | Command::GroupCallLeave { .. }
+                    | Command::HideMessage { .. }
+                    | Command::SetChatFlag { .. },
                 ) => {}
                 Some(Command::PublishTune(tune)) if s.online => s.publish_tune(tune).await,
                 Some(Command::PublishTune(_)) => {}

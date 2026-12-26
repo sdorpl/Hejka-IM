@@ -26,6 +26,7 @@ use hejka_xmpp::{Event, MessageExtra, MessageIds, MessageKind, Outgoing};
 use rand_core::RngCore;
 use serde_json::{Value, json};
 
+use super::chat_state::{Expires, expires_arg};
 use super::{B64, Session, availability, sent_time, str_id, u32_arg};
 
 /// Najdłuższy punkt synchronizacji historii (`history-done`).
@@ -183,6 +184,7 @@ impl Session {
         // Od 0.9.26: szyfrowana przez sieć wtyczki i ankieta.
         extra.encrypted = args.get("encrypted").and_then(Value::as_bool) == Some(true);
         extra.poll = message_poll(&self.cfg.plugin, args);
+        extra.expires = expires_arg(args)?.at();
         if self.has("replies")
             && self.extras.replies
             && let Ok(id) = message_id(args, "reply_to")
@@ -369,6 +371,10 @@ impl Session {
                     return Ok(());
                 }
                 let time = sent_time(args)?.ok_or("zły albo brak „time”")?;
+                let expires = expires_arg(args)?;
+                if expires == Expires::Past {
+                    return Ok(());
+                }
                 let id = message_id(args, "id")?;
                 self.emit(Event::ArchivedMessage {
                     peer,
@@ -383,6 +389,7 @@ impl Session {
                     encrypted: false,
                     read: false,
                     reply: self.history_reply(args, false),
+                    expires: expires.at(),
                 });
             }
             "history-done" => {

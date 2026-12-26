@@ -372,3 +372,14 @@ commit w programie, potem w `Hejka-GG`):
     - ✅ **`http-part` i `parts`** – treść żądania do 64 MiB w porcjach.
     - ✅ **`message-ack` z `room`** – ✓ i ✓✓ przy własnych wiadomościach w konferencji.
     - ☐ Okno programu z prawdziwą siecią i telefon.
+17. ◐ **API 0.9.34: stany rozmów, znikające wiadomości, plik w konferencji, role** (zlecenie użytkownika: 2026-12-26 –
+    siedem potrzeb z planu dodatku WhatsApp i nic poza nimi; opis – SDK, „Od programu 0.9.34”). Sekcje opisu są na
+    najwyższym poziomie, więc starszy program je pomija.
+    - ✅ **`chat_state`** (`hide`, `mute`, `pin`, `archive`): zdarzenia i akcje `message-hide`, `chat-mute`, `chat-pin`,
+      `chat-archive` (`hejka-wasm` `session/chat_state.rs`, `hejka-core/src/chat_state.rs`, `app/src/chat_state.rs`,
+      okna: `chat-flags.js`). Na akcję nie wraca zdarzenie. Stan w `chat-state.json`, do 5000 rozmów na konto.
+    - ✅ **`expires`** w `message`, `room-message`, `history-message` i `history-page`.
+    - ✅ **`file-offer` z `room` i `nick`**.
+    - ✅ **`role`** w `room-participant` i sekcja `command_roles` – sprawdzana w oknie i w komendzie programu.
+    - ☐ Termin znikania własnych wiadomości wysłanych z programu – osobna zmiana API, do decyzji użytkownika.
+    - ☐ Prawdziwa sieć, Windows i telefon.

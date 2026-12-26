@@ -111,11 +111,49 @@ impl Session {
         Occupant {
             nick: self.nick_of(room, id),
             jid: Some(self.jid(id)),
-            affiliation: Affiliation::None,
+            affiliation: self
+                .room_roles
+                .get(room)
+                .and_then(|m| m.get(id))
+                .copied()
+                .unwrap_or_default(),
             role: Role::Participant,
             availability: Availability::Available,
             status: String::new(),
         }
+    }
+
+    /// Konferencja pliku z `file-offer`: jej adres i pseudonim nadawcy (`nick` – jak w `room-message`).
+    pub(super) fn offer_room(&mut self, args: &Value) -> Result<(String, String), String> {
+        let id = str_id(args, "room")?.to_owned();
+        if !(self.rooms_on() && self.rooms.contains(&id)) {
+            return Err(format!("sesja nie jest w konferencji „{id}”"));
+        }
+        let from = str_id(args, "from")?.to_owned();
+        let room = self.room_jid(&id);
+        self.rename(&id, &room, &from, nick_arg(args));
+        let nick = self.nick_of(&id, &from);
+        Ok((room, nick))
+    }
+
+    /// Rola uczestnika z `room-participant` (od 0.9.34; bez pola – bez zmian). Zwraca, czy się zmieniła.
+    fn set_role(&mut self, room: &str, who: &str, args: &Value) -> Result<bool, String> {
+        let role = match args.get("role") {
+            None => return Ok(false),
+            Some(Value::Null) => Affiliation::None,
+            Some(v) => match v.as_str() {
+                Some(r) if hejka_core::room::NET_ROLES.contains(&r) => Affiliation::parse(r),
+                _ => return Err("zła „role” (owner, admin, member)".into()),
+            },
+        };
+        let map = self.room_roles.entry(room.to_owned()).or_default();
+        if role == Affiliation::None {
+            return Ok(map.remove(who).is_some());
+        }
+        if map.len() >= hejka_core::room::MAX_OCCUPANTS && !map.contains_key(who) {
+            return Ok(false);
+        }
+        Ok(map.insert(who.to_owned(), role) != Some(role))
     }
 
     /// Nowy pseudonim uczestnika: stary wpis znika z listy, nowy się pojawia.
@@ -433,6 +471,15 @@ impl Session {
             "room-participant" => {
                 let who = str_id(args, "id")?;
                 if who == self.cfg.login {
+                    // Własna rola (od 0.9.34) – od niej zależą polecenia z `command_roles`.
+                    if self.set_role(&id, who, args)? {
+                        self.emit(Event::Occupant {
+                            room,
+                            occupant: self.occupant(&id, who),
+                            removed: false,
+                            new_nick: None,
+                        });
+                    }
                     return Ok(());
                 }
                 let present = args
@@ -440,6 +487,11 @@ impl Session {
                     .and_then(Value::as_bool)
                     .ok_or("brak „present”")?;
                 let who = who.to_owned();
+                if present {
+                    self.set_role(&id, &who, args)?;
+                } else if let Some(m) = self.room_roles.get_mut(&id) {
+                    m.remove(&who);
+                }
                 if present && self.rename(&id, &room, &who, nick_arg(args)) {
                     return Ok(());
                 }
@@ -451,6 +503,10 @@ impl Session {
                 });
             }
             "room-message" => {
+                let expires = super::chat_state::expires_arg(args)?;
+                if expires == super::chat_state::Expires::Past {
+                    return Ok(());
+                }
                 let body = args
                     .get("body")
                     .and_then(Value::as_str)
@@ -471,6 +527,7 @@ impl Session {
                     silent: self.v3() && args.get("silent").and_then(Value::as_bool) == Some(true),
                     encrypted: args.get("encrypted").and_then(Value::as_bool) == Some(true),
                     poll: super::changes::message_poll(&self.cfg.plugin, args),
+                    expires: expires.at(),
                     ..Default::default()
                 };
                 // Od 0.9.14: odpowiedź (`reply_to`) w konferencji sieci z `replies`.
@@ -558,6 +615,7 @@ impl Session {
                 self.typing_rooms.remove(&id);
                 self.group_room_left(&id);
                 self.room_nicks.remove(&id);
+                self.room_roles.remove(&id);
                 self.emit(Event::RoomLeft {
                     room,
                     reason: reason(args, "reason"),

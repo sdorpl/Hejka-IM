@@ -4,6 +4,7 @@
 pub mod account;
 pub mod archive;
 pub mod channels;
+pub mod chat_state;
 pub mod contact;
 pub mod contacts_io;
 pub mod emoji;

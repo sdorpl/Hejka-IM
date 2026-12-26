@@ -84,6 +84,12 @@ pub struct Transfer {
     pub incoming: bool,
     pub account: u32,
     pub jid: String,
+    /// Pseudonim nadawcy pliku wysłanego w konferencji (`jid` – jej adres; od 0.9.34).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sender: Option<String>,
+    /// Nazwa tej konferencji w chwili propozycji.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     pub name: String,
     pub size: u64,
     pub done: u64,
@@ -450,7 +456,7 @@ pub fn on_event(app: &AppHandle, account: u32, ev: Event) {
             size,
         } => {
             let auto = auto_accept(app, account, &from, &name, size);
-            match file_offer(app, account, transfer, &from, &name, size, !auto) {
+            match file_offer(app, account, transfer, (&from, None), &name, size, !auto) {
                 Ok(id) if auto => {
                     if let Err(e) = answer_offer(app, id, true) {
                         let _ = app.emit("notice", e);
@@ -1247,6 +1253,8 @@ pub fn file_send(
         incoming: false,
         account,
         jid: jid.clone(),
+        sender: None,
+        place: None,
         name: staged.name.clone(),
         size: staged.size,
         done: 0,
@@ -1478,6 +1486,8 @@ pub fn file_send_plugin(
         incoming: false,
         account,
         jid: jid.clone(),
+        sender: None,
+        place: None,
         name: staged.name.clone(),
         size: staged.size,
         done: 0,
@@ -1827,6 +1837,8 @@ pub fn file_download(app: AppHandle, account: u32, jid: String, url: String) -> 
         incoming: true,
         account,
         jid,
+        sender: None,
+        place: None,
         name: dest
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -2330,14 +2342,17 @@ fn plugin_transfer(app: &AppHandle, account: u32, transfer: u32) -> Result<(u64,
 
 /// Plik od kontaktu sieci wtyczki (sprawdzony w `hejka-wasm`): pozycja „Negocjacja” na liście
 /// transferów i pytanie w oknie głównym (wzór `frmTransferAuth`); odpowiedź – `plugin_file_answer`.
+/// `room` – konferencja, w której plik wysłano, i pseudonim nadawcy (od 0.9.34).
 pub fn plugin_file_offer(
     app: &AppHandle,
     account: u32,
     transfer: u32,
     from: &str,
+    room: Option<(&str, &str)>,
     name: &str,
     size: u64,
 ) -> Result<(), String> {
+    let from = room.map_or((from, None), |(room, nick)| (room, Some(nick)));
     file_offer(app, account, transfer, from, name, size, true).map(|_| ())
 }
 
@@ -2366,17 +2381,23 @@ fn auto_accept(app: &AppHandle, account: u32, from: &str, name: &str, size: u64)
         })
 }
 
-/// Propozycja pliku na liście transferów; `ask` – okno główne pyta o przyjęcie (inaczej przyjmuje
+/// Propozycja pliku na liście transferów; `from` – adres rozmowy i nadawca w konferencji; `ask` – okno główne pyta o przyjęcie (inaczej przyjmuje
 /// wołający). Zwraca numer transferu.
 fn file_offer(
     app: &AppHandle,
     account: u32,
     transfer: u32,
-    from: &str,
+    (from, sender): (&str, Option<&str>),
     name: &str,
     size: u64,
     ask: bool,
 ) -> Result<u64, String> {
+    let place = sender.map(|_| {
+        let nets = crate::net::account_nets(app);
+        let net = app.state::<Net>();
+        let m = net.model();
+        crate::net::room_list_name(&m, AccountId(account), from, nets.get(&account))
+    });
     let files = app.state::<Files>();
     let id = files.next_id();
     let path = temp_dir(app)?.join(format!("odbior-{id}"));
@@ -2386,6 +2407,8 @@ fn file_offer(
         incoming: true,
         account,
         jid: from.to_owned(),
+        sender: sender.map(str::to_owned),
+        place,
         name: media::safe_file_name(name),
         size,
         done: 0,
@@ -2408,7 +2431,14 @@ fn file_offer(
         return Ok(id);
     }
     changed(app);
-    crate::addons::play(app, "transfer");
+    let muted = {
+        let net = app.state::<Net>();
+        let m = net.model();
+        m.muted(AccountId(account), from, now())
+    };
+    if !muted {
+        crate::addons::play(app, "transfer");
+    }
     // Komputer: osobne okienko przyjęcia plików (`prompts.rs`); telefon – pytanie w oknie głównym.
     if crate::prompts::separate() {
         crate::prompts::show(app, crate::prompts::OFFERS);
@@ -2576,7 +2606,10 @@ pub fn plugin_file_end(app: &AppHandle, account: u32, transfer: u32, result: Res
                         );
                         crate::recent::touch(&app);
                         if let Some(file) = media {
-                            media_line(&app, account, &t.jid, &file, true);
+                            match &t.sender {
+                                Some(nick) => room_media_line(&app, account, &t.jid, nick, &file),
+                                None => media_line(&app, account, &t.jid, &file, true),
+                            }
                         }
                     }
                     Err(e) => {
@@ -2727,6 +2760,24 @@ fn media_line(app: &AppHandle, account: u32, jid: &str, file: &str, incoming: bo
         "chat-line",
         serde_json::json!({ "account": account, "jid": jid, "line": line }),
     );
+}
+
+/// Jak [`media_line`] dla pliku od uczestnika `nick` konferencji `room`.
+fn room_media_line(app: &AppHandle, account: u32, room: &str, nick: &str, file: &str) {
+    let id = AccountId(account);
+    let body = format!("{{media:{file}}}");
+    let line = app
+        .state::<Net>()
+        .model()
+        .room_file(id, room, nick, body, now());
+    crate::net::archive_line(app, id, room, hejka_core::archive::Kind::Room, &line);
+    crate::recent::touch(app);
+    if line.id != 0 {
+        let _ = app.emit(
+            "chat-line",
+            serde_json::json!({ "account": account, "jid": room, "line": line }),
+        );
+    }
 }
 
 /// Odebrany obrazek albo nagranie dla okna rozmowy (`data:`); nazwa – tylko nadana przez rdzeń.
@@ -3059,6 +3110,8 @@ pub(crate) fn plugin_out(app: &AppHandle, account: u32, jid: &str, staged: &Stag
         incoming: false,
         account,
         jid: jid.to_owned(),
+        sender: None,
+        place: None,
         name: staged.name.clone(),
         size: staged.size,
         done: 0,
@@ -3110,6 +3163,8 @@ fn send_direct_file(
         incoming: false,
         account,
         jid: jid.to_owned(),
+        sender: None,
+        place: None,
         name: staged.name.clone(),
         size: staged.size,
         done: 0,
@@ -3450,6 +3505,8 @@ mod tests {
             incoming: false,
             account: 1,
             jid: "ola@hejka.test".into(),
+            sender: None,
+            place: None,
             name: "a.png".into(),
             size: 3,
             done: 0,

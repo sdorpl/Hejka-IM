@@ -40,6 +40,7 @@ fn message(body: &str, time: i64) -> Message<'_> {
         reply_to: "",
         reply_text: "",
         rooms: &[],
+        expires: None,
     }
 }
 

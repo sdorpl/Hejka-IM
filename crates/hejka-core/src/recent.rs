@@ -434,6 +434,17 @@ impl Recent {
         changed
     }
 
+    /// Początek wiadomości z czasu `time` znika z listy (wiadomość usunięta u siebie albo znikająca);
+    /// sama rozmowa zostaje. Zwraca, czy coś się zmieniło.
+    pub fn forget_preview(&mut self, account: AccountId, peer: &str, time: i64) -> bool {
+        self.accounts
+            .get_mut(&account.0)
+            .and_then(|l| l.iter_mut().find(|e| e.jid == peer))
+            .filter(|e| e.time == time && !e.preview.is_empty())
+            .map(|e| e.preview.clear())
+            .is_some()
+    }
+
     /// Usuwa rozmowę z listy (np. „Usuń z widoku”, usunięcie z Historii).
     pub fn remove(&mut self, account: AccountId, peer: &str) -> bool {
         let Some(list) = self.accounts.get_mut(&account.0) else {
@@ -825,6 +836,7 @@ mod tests {
             reply_to: "",
             reply_text: "",
             rooms: &[],
+            expires: None,
         };
         ar.append(A, "ola@x", m(Kind::Chat, true, "", "pierwsza", 10))
             .unwrap();

@@ -18,6 +18,8 @@
     picked: null, // klucz "konto|jid"
     loading: 0,
     cat: "all", // filtr nowego interfejsu telefonu ([CATS])
+    hidden: [], // rozmowy ukryte na liście (chats_hidden)
+    hiddenOpen: false,
     groups: new Set(), // rozwinięte grupy „dostępny” (klucz sekcji)
   };
   /** Nowy interfejs telefonu: sekcje, filtry-pigułki, awatary, akcje w wierszu (2026-12-21). */
@@ -62,9 +64,9 @@
 
   async function load() {
     const run = ++view.loading;
-    let chats, events;
+    let chats, events, hidden;
     try {
-      [chats, events] = await Promise.all([invoke("recent_list"), invoke("events_list")]);
+      [chats, events, hidden] = await Promise.all([invoke("recent_list"), invoke("events_list"), invoke("chats_hidden")]);
     } catch (e) {
       notice(e);
       return;
@@ -77,6 +79,7 @@
     // Nieprzeczytane na górze, potem od najnowszego (rozmowy przychodzą już w tym porządku).
     rows.sort((a, b) => Number(unread(b)) - Number(unread(a)) || b.time - a.time);
     view.rows = rows;
+    view.hidden = Array.isArray(hidden) ? hidden : [];
     render();
   }
 
@@ -137,17 +140,31 @@
     return html`<span class="status-dot" data-status=${r.availability || "unavailable"} aria-hidden="true"></span>`;
   }
 
+  /** Rozmowy ukryte do nowej wiadomości (sieć z dodatku): nagłówek pod listą, po rozwinięciu – wiersze. */
+  function hiddenT() {
+    const list = view.hidden;
+    if (!list.length || (modern() && view.cat !== "all" && view.cat !== "messages")) return nothing;
+    const openIt = (r) => invoke("recent_open", { account: r.account, jid: r.jid, room: r.room }).catch(notice);
+    return html`<li class="ev-hidden"><button type="button" class="ev-hidden-head" aria-expanded=${String(view.hiddenOpen)}
+        @click=${() => { view.hiddenOpen = !view.hiddenOpen; render(); }}><span aria-hidden="true">${view.hiddenOpen ? "▾" : "▸"}</span>
+        ${tr("Ukryte rozmowy")} (${list.length})</button></li>${view.hiddenOpen
+      ? repeat(list, key, (r) => html`<li class="ev-hidden ev-hidden-row"><button type="button" class="ev-hidden-name" title=${r.name}
+          @click=${() => openIt(r)}>${r.name}</button>${r.unread || !r.time ? nothing : html`<span class="ev-time">${when(r.time)}</span>`}${
+          r.unread ? html`<span class="unread-count">${r.unread > 999 ? "999+" : r.unread}</span>` : nothing}<button type="button"
+          class="button" @click=${() => HejkaFlags.archive(r, false)}>${tr("Przywróć")}</button></li>`) : nothing}`;
+  }
+
   function render() {
     if (modern()) return renderModern();
     const list = visible();
     if (view.picked && !list.some((r) => key(r) === view.picked)) view.picked = null;
     const box = $("#ev-list");
     if (!list.length) {
-      draw(html`<li class="ev-empty">${view.unreadOnly ? tr("Brak nieprzeczytanych powiadomień") : tr("Brak powiadomień")}</li>`, box);
+      draw(html`<li class="ev-empty">${view.unreadOnly ? tr("Brak nieprzeczytanych powiadomień") : tr("Brak powiadomień")}</li>${hiddenT()}`, box);
       return;
     }
     // Wiersz ze szablonu skórki `event`; Lit tylko układa gotowe węzły.
-    draw(list.map((r) => {
+    draw(html`${list.map((r) => {
       const text = r.event ? r.text : r.preview ? (r.outgoing ? tr("Ja: {text}", { text: r.preview }) : r.preview) : "";
       const count = r.event ? null : r.unread > 0
         ? Hejka.node(html`<span class="unread-count" title=${tr("Nieprzeczytane")}>${r.unread > 999 ? "999+" : String(r.unread)}</span>`)
@@ -157,6 +174,7 @@
       if (r.outgoing) cls.push("out");
       if (r.kind === "room" || r.kind === "invite") cls.push("room");
       if (r.event) cls.push("event");
+      if (r.muted) cls.push("muted");
       if (view.picked === key(r)) cls.push("picked");
       const el = Hejka.fragment("event", {
         // Konto sieci z wtyczki bez nazwy (zdarzenie konta, np. „Nie zalogowano”): „Discord ola@example.org”
@@ -183,7 +201,7 @@
       if (!el.title && r.jid) el.title = r.jid;
       if (!el.title && r.url) el.title = r.url;
       return el;
-    }), box);
+    })}${hiddenT()}`, box);
     const cur = box.querySelector(".picked");
     if (cur) cur.scrollIntoView({ block: "nearest" });
   }
@@ -268,7 +286,7 @@
     const count = r.event ? null : r.unread > 0 ? (r.unread > 999 ? "999+" : String(r.unread)) : r.fresh ? "•" : null;
     const name = String(r.name).includes("\\40") && Hejka.protocolOf(r.name) ? Hejka.accountName(r.name) : r.name;
     const cls = { "event-row": true, [`event-${r.kind}`]: true, unread: unread(r), out: !!r.outgoing,
-      room: r.kind === "room" || r.kind === "invite", event: !!r.event, picked: view.picked === key(r), sub };
+      room: r.kind === "room" || r.kind === "invite", event: !!r.event, muted: !!r.muted, picked: view.picked === key(r), sub };
     return html`<li class=${classMap(cls)} data-key=${key(r)} data-account=${String(r.account)} data-jid=${r.jid || ""}
       title=${r.jid || r.url || ""}
       @click=${() => { pick(r); open(r); }}
@@ -329,12 +347,12 @@
         <span>${unreadOnly ? tr("Nowe wiadomości, prośby i pliki pojawią się tutaj. Starsze są w filtrze „Wszystkie”.")
           : view.cat === "all" ? tr("Rozmowy i zdarzenia pojawią się tutaj.") : tr("W tym filtrze nic nie ma.")}</span>
         ${view.cat !== "all" ? html`<button type="button" class="ev-act" @click=${() => { view.cat = "all"; render(); }}>${tr("Pokaż wszystkie")}</button>` : nothing}
-      </li>`, box);
+      </li>${hiddenT()}`, box);
       return;
     }
     draw(html`${repeat(sections(list), (s) => s.title, (s) => html`
       <li class="ev-section" role="presentation">${s.title}</li>
-      ${repeat(s.items, (it) => (it.online ? it.key : key(it)), (it) => (it.online ? groupT(it) : rowT(it)))}`)}`, box);
+      ${repeat(s.items, (it) => (it.online ? it.key : key(it)), (it) => (it.online ? groupT(it) : rowT(it)))}`)}${hiddenT()}`, box);
     const cur = box.querySelector(".picked");
     if (cur) cur.scrollIntoView({ block: "nearest" });
   }
@@ -391,6 +409,7 @@
         invoke("open_archive", { account: r.account, jid: r.jid }).catch(notice) },
       !isContact(r) ? undefined : { label: tr("Wizytówka"), icon: "vcard", action: () =>
         invoke("open_vcard", { account: r.account, jid: r.jid }).catch(notice) },
+      ...(r.event ? [] : HejkaFlags.items(r)),
       { label: tr("Usuń z widoku"), icon: "delete", danger: true, action: () => remove(r) },
       null,
       { label: tr("Oznacz wszystkie jako przeczytane"), action: () =>

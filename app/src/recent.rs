@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use hejka_core::account::AccountId;
+use hejka_core::chat_state::{self, ChatStates};
 use hejka_core::contact::Availability;
 use hejka_core::events::{self, EventKind, Events};
 use hejka_core::recent::{self, Recent, RecentKind};
@@ -21,6 +22,8 @@ const SAVE_DELAY: Duration = Duration::from_secs(3);
 
 /// Ostatnio rozesłana wersja listy (żeby nie odświeżać okien bez zmian).
 static EMITTED: AtomicU64 = AtomicU64::new(0);
+/// Jak [`EMITTED`] dla wyciszeń i ukryć rozmów.
+static FLAGS_EMITTED: AtomicU64 = AtomicU64::new(0);
 /// Zapis w toku – jeden naraz (zapis z pętli i przy zamknięciu programu).
 static SAVING: Mutex<()> = Mutex::new(());
 
@@ -64,10 +67,29 @@ pub fn init(app: &AppHandle) {
             Events::default()
         }
     };
+    let flags = match ChatStates::load(&state.data_path(chat_state::FILE), &known, now()) {
+        Ok(l) => {
+            if let Some(aside) = &l.quarantined {
+                state.push_notice(tr!(
+                    "Lista wyciszonych i ukrytych rozmów była uszkodzona (odłożono ją jako {file}).",
+                    file = aside.display()
+                ));
+            }
+            l.value
+        }
+        Err(e) => {
+            state.push_notice(tr!(
+                "Nie można wczytać listy wyciszonych i ukrytych rozmów: {error}",
+                error = e
+            ));
+            ChatStates::default()
+        }
+    };
     {
         let net = app.state::<Net>();
         let mut m = net.model();
         m.recent = loaded;
+        m.chat_state = flags;
         m.events = events;
         m.recent_bodies = settings.chat.archive;
         m.room_notices = settings.chat.room_notices;
@@ -82,6 +104,7 @@ pub fn init(app: &AppHandle) {
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(SAVE_DELAY);
+            crate::net::expire_messages(&app);
             save(&app);
             // Zmiany spoza zdarzeń sieci (np. wysłana wiadomość) – najpóźniej tu.
             touch(&app);
@@ -105,14 +128,16 @@ fn rebuild_from_archive(app: &AppHandle, accounts: &[AccountId]) {
 /// Zapis list (ostatnie rozmowy, zdarzenia), gdy się zmieniły.
 pub fn save(app: &AppHandle) {
     let _guard = SAVING.lock().unwrap_or_else(|p| p.into_inner());
-    let (recent, events) = {
+    let (recent, events, flags) = {
         let net = app.state::<Net>();
         let mut m = net.model();
         let recent = m.recent_dirty.then(|| m.recent.clone());
         let events = m.events_dirty.then(|| m.events.clone());
         m.recent_dirty = false;
         m.events_dirty = false;
-        (recent, events)
+        let flags = m.chat_state_dirty.then(|| m.chat_state.clone());
+        m.chat_state_dirty = false;
+        (recent, events, flags)
     };
     let state = app.state::<AppState>();
     if let Some(r) = recent
@@ -127,19 +152,29 @@ pub fn save(app: &AppHandle) {
         app.state::<Net>().model().events_dirty = true;
         eprintln!("Hejka IM: nie zapisano listy zdarzeń: {e}");
     }
+    if let Some(f) = flags
+        && let Err(e) = f.save(&state.data_path(chat_state::FILE))
+    {
+        app.state::<Net>().model().chat_state_dirty = true;
+        eprintln!("Hejka IM: nie zapisano stanów rozmów: {e}");
+    }
 }
 
 /// Po zmianie modelu: gdy lista się zmieniła – okna, zasobnik i plakietka.
 pub fn touch(app: &AppHandle) {
-    let (generation, unread, events) = {
+    let (generation, unread, events, flags) = {
         let net = app.state::<Net>();
         let m = net.model();
         (
             m.recent_generation(),
-            m.recent.total_unread(None),
+            m.total_unread(),
             m.unread_events(),
+            m.chat_state_generation(),
         )
     };
+    if FLAGS_EMITTED.swap(flags, Ordering::Relaxed) != flags {
+        let _ = app.emit("chat-flags-changed", ());
+    }
     if EMITTED.swap(generation, Ordering::Relaxed) == generation {
         return;
     }
@@ -177,6 +212,8 @@ pub struct RecentView {
     preview: String,
     unread: u32,
     fresh: bool,
+    /// Wyciszona (stan wspólny z siecią wtyczki).
+    muted: bool,
 }
 
 /// Ostatnie rozmowy wszystkich kont: nieprzeczytane na górze, potem od najnowszej; do liczby
@@ -192,7 +229,8 @@ pub fn recent_list(
     let accounts = state.accounts();
     let many = accounts.len() > 1;
     let m = net.model();
-    let mut all = m.recent.all();
+    let now = now();
+    let mut all: Vec<_> = m.shown_recent().collect();
     all.retain(|(a, _)| accounts.iter().any(|x| x.id == a.0));
     all.sort_by_key(|(_, e)| !e.is_unread());
     let mut out = Vec::new();
@@ -224,6 +262,7 @@ pub fn recent_list(
             preview: e.preview.clone(),
             unread: e.unread,
             fresh: e.fresh,
+            muted: m.chat_state.get(a, &e.jid).is_muted(now),
         });
     }
     out
@@ -242,7 +281,7 @@ pub struct UnreadSummary {
 pub fn unread_summary(net: State<'_, Net>) -> UnreadSummary {
     let m = net.model();
     UnreadSummary {
-        messages: m.recent.total_unread(None),
+        messages: m.total_unread(),
         events: m.unread_events(),
     }
 }
@@ -412,12 +451,19 @@ pub fn events_list(
             let acc = accounts.iter().find(|x| x.id == e.account)?;
             let name = match e.kind {
                 EventKind::Error => acc.jid.clone(),
-                EventKind::Invite => crate::net::room_list_name(
-                    &m,
-                    AccountId(e.account),
-                    &e.jid,
-                    nets.get(&e.account),
-                ),
+                EventKind::Invite | EventKind::FileDone
+                    if e.kind == EventKind::Invite
+                        || nets
+                            .get(&e.account)
+                            .is_some_and(|(d, _)| crate::pinned::net_room(&e.jid, d)) =>
+                {
+                    crate::net::room_list_name(
+                        &m,
+                        AccountId(e.account),
+                        &e.jid,
+                        nets.get(&e.account),
+                    )
+                }
                 _ => m.roster.display_name(AccountId(e.account), &e.jid),
             };
             Some(EventView {

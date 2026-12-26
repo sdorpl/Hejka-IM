@@ -123,6 +123,10 @@ impl Session {
             return Err("pusta wiadomość".into());
         }
         let time = sent_time(v)?.ok_or("zły albo brak „time”")?;
+        let expires = super::chat_state::expires_arg(v)?;
+        if expires == super::chat_state::Expires::Past {
+            return Err("wiadomość już zniknęła".into());
+        }
         let ids: MessageIds = self.message_ids(v)?;
         let styles = self.styles(v, &clean, &body)?;
         // Od 0.9.15: `reactions: {their: [...], mine: [...]}` – tylko sieć z funkcją `reactions`.
@@ -165,6 +169,7 @@ impl Session {
             // Zła ankieta nie gubi wiadomości – zostaje jej treść.
             encrypted: v.get("encrypted").and_then(Value::as_bool) == Some(true),
             poll: super::changes::message_poll(&self.cfg.plugin, v),
+            expires: expires.at(),
             ..Default::default()
         })
     }

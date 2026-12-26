@@ -210,6 +210,10 @@ pub enum Command {
         id: Option<String>,
         kind: Outgoing,
     },
+    /// Wiadomość `id` usunięta tylko u siebie (sieć wtyczki, `message-hide`, od 0.9.34); `sent` – własna.
+    HideMessage { to: String, id: String, sent: bool },
+    /// Stan rozmowy ustawiony w programie (sieć wtyczki, od 0.9.34).
+    SetChatFlag { to: String, flag: ChatFlag },
     /// Głos w ankiecie wiadomości `target` (sieć wtyczki, od 0.9.26): cały zestaw odpowiedzi,
     /// pusty – wycofanie. XMPP – nic.
     PollVote {
@@ -591,6 +595,18 @@ pub struct MessageExtra {
     pub untrusted: bool,
     /// Ankieta (sieć wtyczki, pole `poll`, od 0.9.26) – okno pokazuje ją zamiast treści.
     pub poll: Option<Box<hejka_core::poll::Poll>>,
+    /// Kiedy wiadomość ma zniknąć (sekundy od 1970; sieć wtyczki, pole `expires`, od 0.9.34).
+    pub expires: Option<i64>,
+}
+
+/// Stan rozmowy wspólny z siecią wtyczki (sekcja opisu `chat_state`, od 0.9.34).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChatFlag {
+    /// Wyciszona do tej chwili (sekundy od 1970); 0 – wyłączone, -1 – na stałe.
+    Muted(i64),
+    Pinned(bool),
+    /// Ukryta na liście rozmów do następnej wiadomości.
+    Archived(bool),
 }
 
 /// Zaufanie do urządzenia OMEMO.
@@ -703,6 +719,7 @@ pub struct HistoryLine {
     /// Jak w [`MessageExtra`] (od 0.9.26).
     pub encrypted: bool,
     pub poll: Option<Box<hejka_core::poll::Poll>>,
+    pub expires: Option<i64>,
 }
 
 /// Podpowiedź pola pisania od wtyczki sieci (akcja `suggestions`, od 0.9.8): `label` – co widać
@@ -1025,6 +1042,8 @@ pub enum Event {
         read: bool,
         /// Odpowiedź; pusty identyfikator – zwykła wiadomość.
         reply: ReplyTo,
+        /// Jak w [`MessageExtra`].
+        expires: Option<i64>,
     },
     /// Koniec synchronizacji z archiwum serwera: `last` – punkt dla następnej (identyfikator
     /// archiwum); `ok` – `false`, gdy serwer nie ma archiwum albo odmówił.
@@ -1051,6 +1070,14 @@ pub enum Event {
     },
     /// Własna wiadomość `id` poszła zaszyfrowana (sieć wtyczki, `message-encrypted`, od 0.9.26).
     SentEncrypted { peer: String, id: String },
+    /// Wiadomość usunięta tylko u siebie w innym kliencie sieci (wtyczka, `message-hide`, od 0.9.34).
+    MessageHidden {
+        peer: String,
+        incoming: bool,
+        id: String,
+    },
+    /// Stan rozmowy zmieniony w innym kliencie sieci (wtyczka, od 0.9.34).
+    ChatFlag { peer: String, flag: ChatFlag },
     /// Nowy stan ankiety w wiadomości `id` (sieć wtyczki, `poll-update`, od 0.9.26).
     PollChanged {
         peer: String,

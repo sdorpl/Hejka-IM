@@ -33,6 +33,7 @@
 mod account;
 mod calls;
 mod changes;
+mod chat_state;
 mod cookies;
 mod dialog;
 mod directory;
@@ -222,8 +223,16 @@ pub trait PluginHost: Send + Sync {
     }
     /// Plik od kontaktu `from` (API 3, `files`) – program pyta użytkownika i odpowiada poleceniem
     /// [`Command::Plugin`] `file-answer`. Nazwa oczyszczona, rozmiar w limicie.
-    fn file_offer(&self, transfer: u32, from: &str, name: &str, size: u64) -> Result<(), String> {
-        let _ = (transfer, from, name, size);
+    /// `room` – konferencja, w której plik wysłano (adres i pseudonim nadawcy, od 0.9.34).
+    fn file_offer(
+        &self,
+        transfer: u32,
+        from: &str,
+        room: Option<(&str, &str)>,
+        name: &str,
+        size: u64,
+    ) -> Result<(), String> {
+        let _ = (transfer, from, room, name, size);
         Err("pliki niedostępne".into())
     }
     /// Kolejna porcja przyjmowanego pliku (sesja pilnuje rozmiaru); `Err` przerywa transfer.
@@ -426,6 +435,8 @@ pub struct Config {
     pub headers: Vec<String>,
     /// Najwięcej osób w rozmowie grupowej (`group_calls.max` opisu, od 0.9.29); 0 – sieć ich nie ma.
     pub group_calls: u8,
+    /// Stany rozmów wspólne z siecią (sekcja opisu `chat_state`, od 0.9.34) – pusta: wtyczka ich nie zna.
+    pub chat_state: Vec<String>,
     /// Tłumaczenia dodatku w języku programu (`{ language, texts }`, sekcja `languages`); w `start`.
     pub texts: Option<Value>,
     /// Plik magazynu konta (`store-*`, funkcja `store`); `None` – niedostępny.
@@ -575,6 +586,8 @@ struct Session {
     typing_rooms: HashSet<String>,
     /// Pseudonimy w konferencjach (API 3 `nick`): pokój → (login → pseudonim); "" – własny.
     room_nicks: HashMap<String, HashMap<String, String>>,
+    /// Role uczestników podane przez sieć (`room-participant` z `role`, od 0.9.34): pokój → (login → rola).
+    room_roles: HashMap<String, HashMap<String, hejka_core::room::Affiliation>>,
     /// Lista pokoi sieci w widoku „Czaty” (`room-list`, API 3).
     room_list: room_list::RoomList,
     invites: HashSet<String>,
@@ -686,6 +699,7 @@ async fn run(
         rooms: HashSet::new(),
         typing_rooms: HashSet::new(),
         room_nicks: HashMap::new(),
+        room_roles: HashMap::new(),
         room_list: room_list::RoomList::default(),
         invites: HashSet::new(),
         transfers: HashMap::new(),
@@ -1229,6 +1243,15 @@ impl Session {
                     None => return,
                 }
             }
+            // Stany rozmów z menu programu (sekcja `chat_state`, od 0.9.34).
+            Command::HideMessage { to, id, sent } => match self.hide_message(&to, &id, sent) {
+                Some(ev) => ev,
+                None => return,
+            },
+            Command::SetChatFlag { to, flag } => match self.set_chat_flag(&to, flag) {
+                Some(ev) => ev,
+                None => return,
+            },
             // Głos w ankiecie (od 0.9.26) – sieć, która przysłała ankietę, zna to zdarzenie.
             Command::PollVote {
                 to,
@@ -2042,6 +2065,10 @@ impl Session {
                 });
             }
             "message" => {
+                // Od 0.9.34: znikająca wiadomość, której czas już minął.
+                if self.v3() && chat_state::expires_arg(args)? == chat_state::Expires::Past {
+                    return Ok(());
+                }
                 let body = args
                     .get("body")
                     .and_then(Value::as_str)
@@ -2511,6 +2538,9 @@ impl Session {
             // Od 0.9.29: kłódka rozmowy albo konferencji.
             "chat-encryption" if self.v3() => self.chat_encryption(args)?,
             "poll-update" if self.v3() => self.poll_update(args)?,
+            "message-hide" | "chat-mute" | "chat-pin" | "chat-archive" => {
+                self.chat_state_action(name, args)?
+            }
             "attention" => {
                 let from = self.jid(str_id(args, "from")?);
                 self.emit(Event::Attention { from });
@@ -2817,6 +2847,12 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "account_windows": account::WINDOWS,
             // Od 0.9.29: rozmowy grupowe (`group-call*`) – najwięcej osób według programu.
             "group_calls": MAX_GROUP_CALL,
+            // Od 0.9.34: stany rozmów (sekcja `chat_state` opisu), akcje z polem `expires`, `room` w `file-offer`
+            // i `role` w `room-participant`.
+            "chat_state": hejka_core::chat_state::NAMES,
+            "expires": ["message", "room-message", "history-message", "history-page"],
+            "file_rooms": true,
+            "roles": hejka_core::room::NET_ROLES,
         },
     });
     if let Some(texts) = &cfg.texts {

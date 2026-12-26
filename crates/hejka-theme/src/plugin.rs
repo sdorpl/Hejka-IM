@@ -300,7 +300,14 @@ pub struct Command {
     /// API 3 (od 0.9.20): widok pokazywany od razu po kliknięciu (`opens` w opisie dodatku).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opens: Option<Opens>,
+    /// Własna rola w konferencji, przy której polecenie widać ([`ROLES`], sekcja `command_roles` opisu, od
+    /// 0.9.34); pusta lista – zawsze.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
 }
+
+/// Role uczestnika konferencji sieci (`room-participant`, `command_roles`, od 0.9.34).
+pub use hejka_core::room::NET_ROLES as ROLES;
 
 /// Widok polecenia (`opens`, od 0.9.20): `"widok"` albo `{ "view", "window" }`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -643,7 +650,14 @@ pub struct Protocol {
     /// Okna konta, które wtyczka pokazuje sama (`account.windows` na najwyższym poziomie opisu, od 0.9.30;
     /// [`ACCOUNT_WINDOWS`]); pusta lista – okna programu.
     pub account_windows: Vec<String>,
+    /// Stany rozmów wspólne z siecią (sekcja `chat_state` opisu, od 0.9.34; [`CHAT_STATES`]); pusta lista –
+    /// wtyczka ich nie zna, a okna nie pokazują „Usuń u mnie”, „Wycisz” i „Ukryj”.
+    pub chat_state: Vec<String>,
 }
+
+/// Stany rozmów, które wtyczka uzgadnia z siecią: usunięcie wiadomości u siebie, wyciszenie, przypięcie,
+/// ukrycie na liście.
+pub use hejka_core::chat_state::NAMES as CHAT_STATES;
 
 /// Okna konta, które wtyczka może zastąpić: dodanie, rejestracja, edycja, zmiana hasła, usunięcie.
 pub const ACCOUNT_WINDOWS: &[&str] = &["add", "register", "edit", "password", "remove"];
@@ -1223,6 +1237,7 @@ fn space_commands(
             icon: c.icon,
             group: None,
             opens: c.opens.map(|o| opened_view(o, &what)).transpose()?,
+            roles: Vec::new(),
         });
     }
     Ok(())
@@ -1290,6 +1305,43 @@ fn account_windows(v: &serde_json::Value) -> Result<Vec<String>, Error> {
         )));
     }
     Ok(l.windows)
+}
+
+/// Lista nazw z opisu: co najmniej jedna, tylko z `known`, bez powtórzeń.
+fn names(v: &serde_json::Value, what: &str, known: &[&str]) -> Result<Vec<String>, Error> {
+    let l: Vec<String> =
+        serde_json::from_value(v.clone()).map_err(|e| bad(format!("{what}: {e}")))?;
+    let repeated = (l.iter().enumerate()).any(|(i, w)| l[..i].contains(w));
+    if l.is_empty() || repeated || !l.iter().all(|w| known.contains(&w.as_str())) {
+        return Err(bad(tr!(
+            "{what}: co najmniej jedno z {list}, bez powtórzeń",
+            what = what,
+            list = known.join(", ")
+        )));
+    }
+    Ok(l)
+}
+
+/// `command_roles` z opisu dodatku (od 0.9.34): polecenie → role, przy których je widać. Tylko polecenia
+/// konferencji, więc miejsca z rozmową.
+fn command_roles(v: &serde_json::Value, commands: &mut [Command]) -> Result<(), Error> {
+    let map: BTreeMap<String, serde_json::Value> =
+        serde_json::from_value(v.clone()).map_err(|e| bad(format!("command_roles: {e}")))?;
+    for (id, roles) in &map {
+        let what = format!("command_roles.{id}");
+        let c = commands
+            .iter_mut()
+            .find(|c| c.id == *id)
+            .ok_or_else(|| bad(tr!("{what}: nie ma takiego polecenia", what = what)))?;
+        if !matches!(c.place, Place::Participant | Place::Message | Place::Chat) {
+            return Err(bad(tr!(
+                "{what}: tylko polecenie miejsca participant, message albo chat",
+                what = what
+            )));
+        }
+        c.roles = names(roles, &what, ROLES)?;
+    }
+    Ok(())
 }
 
 /// Sprawdza `send_limits` z opisu dodatku: (obrazek, plik) w bajtach.
@@ -1588,6 +1640,16 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             }
         }
     }
+    if let Some(v) = m.section("chat_state") {
+        match protocol.as_mut() {
+            Some(p) if raw.api >= 3 => p.chat_state = names(v, "chat_state", CHAT_STATES)?,
+            _ => {
+                return Err(bad(tr!(
+                    "chat_state – tylko dla wtyczki protokołowej API w wersji 3"
+                )));
+            }
+        }
+    }
     let location = m.section("location").map(location).transpose()?;
     if location.is_some() && raw.api < 3 {
         return Err(bad(tr!("location wymaga API w wersji 3")));
@@ -1838,6 +1900,7 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             icon: c.icon,
             group,
             opens: None,
+            roles: Vec::new(),
         });
     }
     // `opens` (od 0.9.20) – poza `plugin`, żeby starszy program dodatek nadal przyjął (nieznane sekcje
@@ -1857,6 +1920,14 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             raw.icons.contains_key(i) || crate::icons::builtin().iter().any(|b| b.name == i)
         };
         space_commands(v, icon, &mut commands)?;
+    }
+    if let Some(v) = m.section("command_roles") {
+        if !protocol.as_ref().is_some_and(|p| p.has("rooms")) {
+            return Err(bad(tr!(
+                "command_roles – tylko dla wtyczki sieci z funkcją „rooms”"
+            )));
+        }
+        command_roles(v, &mut commands)?;
     }
     if let Some(v) = m.section("opens") {
         opens(v, raw.api, &mut commands)?;
@@ -2447,6 +2518,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         group_calls: 0,
         impexp: ImpExp::default(),
         account_windows: Vec::new(),
+        chat_state: Vec::new(),
     })
 }
 
@@ -2808,6 +2880,49 @@ mod tests {
                 load_with(api, &format!(r#","account":{bad}"#)).is_err(),
                 "{bad}"
             );
+        }
+    }
+
+    /// Od 0.9.34: `chat_state` i `command_roles` poza `plugin` – starszy program je pomija.
+    #[test]
+    fn chat_state_and_command_roles_sections() {
+        let load_with = |api: u32, extra: &str| {
+            let m = Manifest::parse(
+                format!(
+                    r#"{{"format":1,"kind":"plugin","id":"p","name":"P","plugin":{{"api":{api},
+                    "module":"gg.wasm","permissions":["network"],
+                    "commands":[{{"id":"wyrzuc","label":"Wyrzuć","place":"participant"}},
+                        {{"id":"prog","label":"Program","place":"program"}}],
+                    "protocol":{{"name":"S","domain":"s","login":{{"label":"L"}},
+                        "network":[{{"host":"s.example","port":443}}],"features":["rooms"]}}}}{extra}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            load(&m, &wasm_files()).map(|(p, _)| p)
+        };
+        let p = load_with(3, "").unwrap();
+        assert!(p.protocol.unwrap().chat_state.is_empty() && p.commands[0].roles.is_empty());
+        let p = load_with(
+            3,
+            r#","chat_state":["hide","mute","pin","archive"],"command_roles":{"wyrzuc":["owner","admin"]}"#,
+        )
+        .unwrap();
+        assert_eq!(p.protocol.unwrap().chat_state, CHAT_STATES);
+        assert_eq!(p.commands[0].roles, ["owner", "admin"]);
+        assert!(p.commands[1].roles.is_empty());
+        for bad in [
+            r#""chat_state":[]"#,
+            r#""chat_state":["mute","mute"]"#,
+            r#""chat_state":["inne"]"#,
+            r#""chat_state":{"mute":true}"#,
+            r#""command_roles":{"brak":["admin"]}"#,
+            r#""command_roles":{"prog":["admin"]}"#,
+            r#""command_roles":{"wyrzuc":[]}"#,
+            r#""command_roles":{"wyrzuc":["moderator"]}"#,
+            r#""command_roles":["wyrzuc"]"#,
+        ] {
+            assert!(load_with(3, &format!(",{bad}")).is_err(), "{bad}");
         }
     }
 

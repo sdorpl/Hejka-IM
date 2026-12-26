@@ -222,7 +222,7 @@ pub fn refresh(app: &AppHandle) {
     let (own, unread) = {
         let net = app.state::<Net>();
         let m = net.model();
-        (m.combined_own(), m.recent.total_unread(None))
+        (m.combined_own(), m.total_unread())
     };
     #[cfg(desktop)]
     if let Some(tray) = app.tray_by_id(TRAY_ID) {

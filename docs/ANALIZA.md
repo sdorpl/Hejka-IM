@@ -1606,6 +1606,21 @@ i telefon niesprawdzone.
 - Zapis i usunięcie wymagają przycisku klikniętego w tym oknie (raz na kliknięcie). O usunięcie program pyta zawsze
   sam. Gdy wtyczka zawiedzie albo nie pokaże okna w 10 s, program proponuje własne.
 
+### Stany rozmów sieci wtyczki, znikanie, role (od 0.9.34, 2026-12-26 – własne)
+
+- Konto sieci z sekcją `chat_state` ma w menu „Wycisz”, „Ukryj” i „Usuń u mnie” – tylko te, które sieć uzgadnia między
+  urządzeniami. Sieci bez tej sekcji i konta Jabber działają jak dotąd.
+- **Wyciszona:** bez dźwięku, dymka i otwierania okna; prywatna nadal liczy nieprzeczytane, w pokoju bez licznika wzmianek.
+  Prośba o uwagę to tylko wiersz, propozycja pliku przychodzi bez dźwięku, rozmowy głosowe dzwonią.
+- **Ukryta:** znika z „Powiadomień”, liczników, plakietki, „Moje” na telefonie i szuflady rozmów. Widać ją w „Ukryte
+  rozmowy (N)” pod listą „Powiadomień” z przyciskiem „Przywróć”; wraca sama po nowej albo wysłanej wiadomości, nie po historii.
+- **Usunięta u mnie:** znika z okna i archiwum bez śladu, w odróżnieniu od wycofania u wszystkich.
+- Bez połączenia te trzy zmiany kończą się błędem, bo sieć by się o nich nie dowiedziała. Przypięcie działa, ale zostaje lokalne.
+- **Znikające:** program usuwa wiadomość z okna i archiwum po terminie podanym przez sieć (sprawdza co 3 s, po błędzie
+  ponawia po minucie). Zapisane obrazki zostają na dysku; własne wiadomości wysłane z programu terminu nie mają.
+- **Role:** polecenia z `command_roles` widać tylko przy pasującej własnej roli w konferencji; program sprawdza to także
+  przy wykonaniu. Plik wysłany w konferencji ma jej nazwę i nadawcę, a obrazek trafia do niej, nie do rozmowy z osobą.
+
 ## Sieć GG – dodatek z wtyczką WASM (wzór: wtyczka sieci GG z AQQ 3.0, `GGNet.dll`)
 
 AQQ 3.0 obsługiwało GG wbudowaną wtyczką `GGNet.dll` (`System/Shared/Plugins64/`): protokół GG 11, program

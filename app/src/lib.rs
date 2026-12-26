@@ -13,6 +13,7 @@ mod auto;
 mod batch;
 mod bookmarks;
 mod calls;
+mod chat_state;
 mod commands;
 mod devices;
 mod emoji;
@@ -594,6 +595,11 @@ pub fn run() {
             pinned::pinned_set,
             pinned::pinned_move,
             pinned::pinned_collapse,
+            chat_state::chat_flags,
+            chat_state::chat_mute,
+            chat_state::chat_archive,
+            chat_state::chats_hidden,
+            chat_state::chat_hide_line,
             recent::recent_list,
             recent::unread_summary,
             recent::unread_mark_read,

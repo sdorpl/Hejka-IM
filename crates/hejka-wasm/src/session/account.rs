@@ -324,6 +324,10 @@ mod tests {
         for bad in [
             "roster",
             "message",
+            "message-hide",
+            "chat-mute",
+            "chat-pin",
+            "chat-archive",
             "connection",
             "account-password",
             "notify",

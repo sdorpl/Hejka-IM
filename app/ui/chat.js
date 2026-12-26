@@ -276,7 +276,7 @@ function react(c, line, reaction) {
 
 /** Menu wiersza w pokoju – tylko konferencja sieci z wtyczki, która zmienia wiadomości. */
 const roomLineMenu = (c) => ["replies", "corrections", "retraction", "reactions"].some((f) => chatOpt(f, c))
-  || pluginCommands.some((x) => x.place === "message" && x.domain && x.domain === netDomain(c));
+  || HejkaFlags.shares(c, "hide") || pluginCommands.some((x) => x.place === "message" && x.domain && x.domain === netDomain(c));
 
 /** Ostatni własny wiersz bieżącej sesji (do poprawki). */
 function lastOwn(c) {
@@ -326,6 +326,7 @@ function lineMenu(c, line, ev) {
     canCorrect(c, line)
       ? { label: tr("Popraw"), icon: "edit", action: () => startCompose(c, line, "edit") } : undefined,
     canRetract(c, whole) ? { label: tr("Wycofaj…"), danger: true, action: () => retractLine(c, whole) } : undefined,
+    HejkaFlags.hideItem(c, whole),
     canModerate(c, whole) ? { label: tr("Usuń wiadomość…"), danger: true, action: () => moderateLine(c, whole) } : undefined,
     // Telefon (nowy interfejs): ten sam wybór otwiera „☺+” w rzędzie nad pozycjami arkusza.
     reactable(c, whole) && !modernUi() ? other : undefined,
@@ -1846,8 +1847,9 @@ function occupantMenu(c, o, x, y) {
     // Wizytówka uczestnika konferencji sieci wtyczki (od 0.9.14) – z konferencją, np. role na serwerze.
     p && o.jid ? { label: tr("Wizytówka"), icon: "vcard", action: () =>
       invoke("open_vcard", { account: c.account, jid: o.jid.split("/")[0], room: c.jid }).catch(notice) } : undefined,
-    admin && o.jid ? null : undefined,
-    admin && o.jid ? { label: tr("Przynależność"), sub: [
+    // Role konferencji sieci z wtyczki (od 0.9.34) zmieniają polecenia tej wtyczki, nie program.
+    !p && admin && o.jid ? null : undefined,
+    !p && admin && o.jid ? { label: tr("Przynależność"), sub: [
       { label: tr("Członek"), checked: o.affiliation === "member", action: () => setAff("member") },
       { label: tr("Administrator"), checked: o.affiliation === "admin", action: () => setAff("admin") },
       { label: tr("Brak"), checked: o.affiliation === "none", action: () => setAff("none") },
@@ -1921,7 +1923,8 @@ async function roomMenu(x, y) {
       Hejka.hasFeature(p, "subject") ? { label: tr("Zmień temat…"), icon: "edit", disabled: !joined, action: () => askSubject(c) } : undefined,
       { label: tr("Zaproś do konferencji…"), disabled: !joined, action: () => inviteToRoom(c) },
       // Bez drzewa kanałów (np. konferencja GG) wraca się tylko z nowego zaproszenia – nie ma czego przypinać.
-      Hejka.hasFeature(p, "channels") ? HejkaPinned.item(pinOf(c)) : undefined,
+      Hejka.hasFeature(p, "channels") || HejkaFlags.shares(c, "pin") ? HejkaPinned.item(pinOf(c)) : undefined,
+      ...HejkaFlags.items(c),
       joined ? locationItem(c) : undefined,
       null,
       joined ? { label: tr("Opuść konferencję"), icon: "quit", action: () => closeTab(c) } : undefined,
@@ -2109,7 +2112,7 @@ function renderOffers() {
   const box = $("#messages");
   box.querySelector(".offer-box")?.remove();
   const c = current();
-  if (!c || c.room) return;
+  if (!c) return;
   const bare = (j) => String(j || "").split("/")[0].toLowerCase();
   const mine = sendingList.filter((t) => t.incoming && t.offer && t.account === c.account && bare(t.jid) === bare(c.jid));
   if (!mine.length) return;
@@ -2119,7 +2122,10 @@ function renderOffers() {
   const total = mine.reduce((n, t) => n + (t.size || 0), 0);
   const atEnd = stickToEnd;
   box.append(node(html`<div class="offer-box" role="group" aria-label=${tr("Pliki do przyjęcia")}><div class="offer">
-    <div class="offer-title">${one ? tr("Rozmówca chce wysłać ci plik")
+    <div class="offer-title">${one && c.room ? tr("{nick} chce wysłać plik", { nick: roomName(c, mine[0].sender) || mine[0].sender || "?" })
+      : one ? tr("Rozmówca chce wysłać ci plik")
+      : c.room ? trn(mine.length, "{n} plik do przyjęcia (razem {total})", "{n} pliki do przyjęcia (razem {total})",
+        "{n} plików do przyjęcia (razem {total})", { total: offerSize(total) })
       : trn(mine.length, "{n} plik od rozmówcy (razem {total})", "{n} pliki od rozmówcy (razem {total})",
         "{n} plików od rozmówcy (razem {total})", { total: offerSize(total) })}</div>
     <ul class="offer-files">${mine.map((t) => html`<li title=${t.name}>${t.name} (${offerSize(t.size)})</li>`)}</ul>
@@ -2453,6 +2459,7 @@ function moreMenu(c, x, y) {
     { label: tr("Znajdź w rozmowie…"), icon: "search", action: () => openFind() },
     // Rozmowa prywatna z uczestnikiem pokoju istnieje tylko, dopóki on w nim jest.
     c.jid.includes("/") ? undefined : HejkaPinned.item(pinOf(c)),
+    ...HejkaFlags.items(c),
     c.stranger ? { label: tr("Dodaj do listy kontaktów"), icon: "contact-add",
       action: () => invoke("chat_add_contact", { account: c.account, jid: c.jid, name: c.name }).catch(notice) } : undefined,
     attention ? { label: tr("Poproś o uwagę"), icon: "attention", action: () => document.querySelector("#toolbar [data-tool=attention]")?.click() } : undefined,
@@ -2704,6 +2711,7 @@ function nodeMenu(account, n, ev, sub = "") {
     { label: tr("Kopiuj nazwę"), icon: "copy", quick: true, quickLabel: tr("Kopiuj"),
       action: () => navigator.clipboard.writeText(n.name).catch(() => {}) },
     HejkaPinned.item({ account, jid, room: true, name: n.name }),
+    ...HejkaFlags.items({ account, jid }),
     ...(own.length ? [null, ...pluginMenuItems(own, { chat: { account, jid } })] : []),
     ...(open ? [null, { label: tr("Opuść konferencję"), icon: "quit", danger: true, action: () => closeTab(open) }] : []),
   ].filter((x) => x !== undefined);
@@ -3400,6 +3408,27 @@ listen("chat-line-changed", ({ account, jid, line }) => {
   if (c) replaceLine(c, line);
 });
 
+// Wiersze usunięte u siebie albo po terminie (sieć wtyczki, od 0.9.34).
+listen("chat-lines-removed", ({ account, jid, lines }) => {
+  const c = view.chats.find((x) => x.account === account && x.jid === jid);
+  if (!c) return;
+  const gone = new Set(lines);
+  const first = c.lines.findIndex((l) => l.id === firstRows.get(key(c)));
+  const rest = c.lines.slice(Math.max(0, first)).find((l) => !gone.has(l.id));
+  if (c.first_unread && gone.has(c.first_unread)) {
+    const at = c.lines.findIndex((l) => l.id === c.first_unread);
+    c.first_unread = (c.lines.slice(at).find((l) => !gone.has(l.id) && !l.system) || { id: 0 }).id;
+  }
+  c.lines = c.lines.filter((l) => !gone.has(l.id));
+  if (firstRows.has(key(c))) {
+    if (rest) firstRows.set(key(c), rest.id);
+    else firstRows.delete(key(c));
+  }
+  if (key(c) !== view.active) return;
+  if (view.compose && gone.has(view.compose.line)) cancelCompose();
+  refreshMessages();
+});
+
 // Rozmówca potwierdził doręczenie wysłanej wiadomości (XEP-0184) – klasa „delivered” wiersza.
 listen("chat-delivered", ({ account, jid, line }) => markLines(account, jid, [line], "delivered"));
 // Rozmówca przeczytał (XEP-0333) – jedno zdarzenie dla wszystkich wierszy objętych znacznikiem.
@@ -3496,6 +3525,7 @@ async function updateRoom({ account, room }) {
   if (key(c) !== view.active) return;
   renderRoom();
   renderStatus();
+  pluginToolsFor(c); // własna rola mogła się zmienić
   // Możliwości pokoju przychodzą po wejściu: kłódka i „☺+” przy pokazanych już wiadomościach.
   if (features) { renderOmemo(c); refreshMessages(); }
 }
@@ -3566,7 +3596,13 @@ function netDomain(c) {
   return p ? p.domain : null;
 }
 /** Polecenia wtyczki sieci (`domain`) – tylko w jej rozmowach i konferencjach; reszta – wszędzie. */
-const forChat = (cmd, c) => !cmd.domain || cmd.domain === netDomain(c);
+const forChat = (cmd, c) => (!cmd.domain || cmd.domain === netDomain(c)) && roleAllows(cmd.roles, c);
+/** Od 0.9.34: polecenie dla roli (`command_roles`) – tylko przy takiej własnej roli w konferencji; rdzeń sprawdza ją drugi raz. */
+function roleAllows(roles, c) {
+  if (!roles || !roles.length) return true;
+  const me = c && c.room && c.room.occupants && c.room.occupants[c.room.nick];
+  return Boolean(me && roles.includes(me.affiliation));
+}
 /** API 3 (0.9.6): polecenia wtyczki sieci z menu wiadomości (`message`) dla wiersza `line`. */
 function pluginMessageItems(c, line) {
   const list = pluginCommands.filter((x) => x.place === "message" && forChat(x, c));
@@ -3575,7 +3611,7 @@ function pluginMessageItems(c, line) {
 /** Przyciski wtyczek na pasku – polecenia sieci tylko w jej oknach. */
 function pluginToolsFor(c) {
   document.querySelectorAll("#toolbar .plugin-tool[data-domain]").forEach((b) => {
-    b.hidden = b.dataset.domain !== netDomain(c);
+    b.hidden = b.dataset.domain !== netDomain(c) || !b.hejkaRoles.some((r) => roleAllows(r, c));
   });
 }
 /** Pozycje menu z poleceń wtyczek; grupy (`group`) – podmenu. */
@@ -3583,7 +3619,7 @@ function pluginMenuItems(list, extra) {
   const out = [];
   const groups = new Map();
   for (const c of list) {
-    const it = { label: c.label, img: c.icon || null, icon: c.set_icon || undefined, title: c.plugin_name, domain: c.domain || null, action: () => runPlugin(c, extra) };
+    const it = { label: c.label, img: c.icon || null, icon: c.set_icon || undefined, title: c.plugin_name, domain: c.domain || null, roles: c.roles, action: () => runPlugin(c, extra) };
     if (!c.group) {
       out.push(it);
       continue;
@@ -3621,12 +3657,13 @@ async function loadPluginTools() {
   const open = (ev, it) => {
     ev.stopPropagation();
     const r = ev.currentTarget.getBoundingClientRect();
-    popup(it.sub, r.left, r.bottom);
+    popup(it.sub.filter((x) => roleAllows(x.roles, current())), r.left, r.bottom);
   };
   // Pasek ma też stałe przyciski z HTML – polecenia wtyczek są dokładane jako gotowe elementy.
   $("#toolbar").append(...pluginMenuItems(list, {}).map((it) => node(html`<button type="button"
     class=${`plugin-tool${it.sub ? " has-menu" : ""}`} title=${it.sub ? `${it.label} – ${it.title}` : it.title}
-    data-domain=${it.domain || nothing} data-icon=${it.icon || nothing} @click=${(ev) => (it.sub ? open(ev, it) : it.action())}>${
+    data-domain=${it.domain || nothing} .hejkaRoles=${it.sub ? it.sub.map((x) => x.roles) : [it.roles]}
+    data-icon=${it.icon || nothing} @click=${(ev) => (it.sub ? open(ev, it) : it.action())}>${
     it.sub ? `${it.label} ▾` : html`${it.img ? html`<img class="plugin-tool-img" src=${Hejka.iconUrl(it.img)} alt="">` : nothing}${it.label}`}</button>`)));
   pluginToolsFor(current());
 }
