@@ -18,6 +18,8 @@ Starsze wiadomości przy przewijaniu w górę (funkcja „history”, od 0.9.6):
 Konto „stany” (od 0.9.34): grupa „Rodzina” z rolami, wiadomość do usunięcia u siebie, znikająca (na „Znikaj”),
 rozmowa ukryta w innym programie, plik w grupie (na „Plik”) i utrata roli administratora (na „Rola”).
 
+Konto „historia” (od 0.9.34): kanał z historią na powolnym serwerze (odpowiedź po 6 s).
+
 Użycie: relay-peer.py PORT DZIENNIK
 """
 import base64
@@ -138,6 +140,32 @@ def shared_states(conn, msg):
         send(conn, "room-participant", {"room": "g1", "id": "stany", "nick": "Ja", "present": True, "role": "member"})
 
 
+def shared_channel(conn, msg):
+    """Konto „historia”: kanał, którego serwer odpowiada po 6 s – wiersze z archiwum programu widać wcześniej.
+
+    Po ponownym połączeniu na serwerze jest nowa wiadomość, a jedna dawna ma zmienioną treść."""
+    event, d = msg.get("event"), msg.get("data") or {}
+    if event == "connect":
+        shared_channel.logins += 1
+        send(conn, "connection", {"state": "online"})
+        send(conn, "roster", {"contacts": [{"id": "ola", "name": "Ola"}]})
+        send(conn, "room-joined", {"room": "k1", "title": "Kanał", "participants": [], "nick": "Ja"})
+        send(conn, "message", {"from": "ola", "id": f"p-{shared_channel.logins}", "body": "Zajrzyj na kanał"})
+    if event == "history-request":
+        again = shared_channel.logins > 1
+        items = [{"from": "ola", "nick": "Ola", "id": f"k-{i}", "time": 1790000000 + i * 600,
+                  "body": f"Wiadomość {i} z serwera"} for i in range(1, 7 if again else 6)]
+        if again:
+            items[3]["body"] = "Wiadomość 4 poprawiona"
+        if d["before"]:
+            items = []
+        time.sleep(6)
+        send(conn, "history-page", {"request": d["request"], "items": items, "more": False})
+
+
+shared_channel.logins = 0
+
+
 def main():
     port, log = int(sys.argv[1]), sys.argv[2]
     srv = socket.socket()
@@ -148,6 +176,7 @@ def main():
         conn, _ = srv.accept()
         buf = b""
         states = False  # konto „stany”
+        slow = False  # konto „historia”
         pages = {}  # ile stron historii dostała rozmowa albo konferencja
         with conn, open(log, "a", encoding="utf-8") as out:
             while True:
@@ -166,6 +195,10 @@ def main():
                     states = states or (msg.get("event") == "connect" and msg["data"].get("login") == "stany")
                     if states:
                         shared_states(conn, msg)
+                        continue
+                    slow = slow or (msg.get("event") == "connect" and msg["data"].get("login") == "historia")
+                    if slow:
+                        shared_channel(conn, msg)
                         continue
                     if msg.get("event") == "connect":
                         send(conn, "connection", {"state": "online"})
@@ -208,6 +241,10 @@ def main():
                         send(conn, "room-list", {"request": d["request"], "items": items})
                     if msg.get("event") == "history-request":
                         d = msg["data"]
+                        # Karta z wierszami pyta o najnowszą stronę (od 0.9.34) – tu nic nowego.
+                        if d.get("room") and not d["before"]:
+                            send(conn, "history-page", {"request": d["request"], "items": [], "more": True})
+                            continue
                         pages[d.get("room") or d["to"]] = page = pages.get(d.get("room") or d["to"], 0) + 1
                         start = (d["before"] or {"time": int(time.time())})["time"]
                         count = 30 if page == 1 else 5

@@ -159,3 +159,10 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
 - ◐ „pisze…” w konferencji: `chat-state` z `room`; własny stan wysyłany tylko do pokoi, których `room-joined` miało `typing: true`.
 - ◐ Forum w drzewie kanałów (`forum`): klik wchodzi jak do pokoju, wątki pod nim.
 - ☐ Klik w forum w prawdziwym oknie, prawdziwe konto i telefon.
+
+## Wiersze z dysku przed odpowiedzią serwera ◐ (zlecenie użytkownika 2026-12-26, od 0.9.34)
+
+- ✅ Pokój i kanał od razu z archiwum programu, najnowsza strona z serwera dokładana w tle (`Model::merge_latest`, `fillLatest`).
+- ✅ Historia z serwera zapisywana w archiwum bez powtórzeń.
+- ✅ Testy modelu i scenariusz `historia-z-dysku` (serwer odpowiada po 6 s).
+- ☐ Prawdziwe konto Discorda, pokój Jabber z historią na serwerze i telefon.

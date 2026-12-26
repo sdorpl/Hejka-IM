@@ -396,6 +396,7 @@ pub fn run() {
             net::chat_read,
             net::chat_load_previous,
             net::chat_history_older,
+            net::chat_history_latest,
             net::chat_archive_older,
             net::chat_quote,
             net::chat_correct,

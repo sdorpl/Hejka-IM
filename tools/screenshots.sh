@@ -63,6 +63,7 @@ wtyczki-nowosci|Wtyczki API 3: źródło powiadomień w widoku „Powiadomienia�
 wtyczki-pliki|Wtyczki API 3: forma doręczenia plików wtyczki („Gofile” z ../Hejka-IM-Gofile, serwer testowy zamiast gofile.io)
 siec-wtyczki|Wtyczka protokołowa API 3: okno wtyczki z polem, obrazkiem i tabelą, zaczepy z wtyczką JS („Przekaźnik”)
 stany-rozmow|Stany rozmów wspólne z siecią wtyczki („Przekaźnik”): wyciszenie, ukrycie, „Usuń u mnie”, znikające wiadomości, role, plik w grupie
+historia-z-dysku|Kanał sieci wtyczki z wolnym serwerem: wiersze z archiwum od razu, potem brakujące i poprawione z serwera
 konto-wtyczki|Własne okna konta wtyczki sieci („Przekaźnik”): dodanie, zmiana hasła, usunięcie
 dodatek-zewnetrzny|Dodatek z osobnego repozytorium (--addon <katalog>, opis w jego tests/hejka.json)
 wyglad|Wygląd systemowy, skórki, „Dostosuj wygląd”
@@ -3011,7 +3012,7 @@ $X wheel $((WX + 22)) $((WY + 250)) -40
 sleep 0.3
 # Starsze wiadomości z serwera sieci (API 3 „history”, od 0.9.6): kółko w górę na początku rozmowy – pasek
 # „Wczytywanie…”, potem strona nad wierszami bez przesunięcia widoku; druga strona – początek rozmowy.
-grep -q '"event": "history-request"' "$out/relay.log" && fail "history-request bez przewinięcia"
+grep '"event": "history-request"' "$out/relay.log" | grep -q '"before": {' && fail "history-request o starsze bez przewinięcia"
 $X wheel $((WX + 450)) $((WY + 200)) -1
 sleep 0.5
 shot 85d3-kanal-historia-wczytywanie
@@ -3022,8 +3023,8 @@ sleep 3
 $X wheel $((WX + 450)) $((WY + 200)) -40
 sleep 1
 shot 85d5-kanal-poczatek
-[ "$(grep '"event": "history-request"' "$out/relay.log" | grep -c '"room": "c2"')" = 2 ] \
-    || fail "history-request: dwie strony kanału, nie więcej"
+[ "$(grep '"event": "history-request"' "$out/relay.log" | grep '"room": "c2"' | grep -c '"before": {')" = 2 ] \
+    || fail "history-request: dwie starsze strony kanału, nie więcej"
 # Menu konferencji sieci z funkcją `subject` (od 0.9.6): „Zmień temat…”.
 click 676 19                     # „Pokój ▾”
 shot 85d7-kanal-menu-pokoju
@@ -3300,6 +3301,62 @@ click 123 43                     # „Powiadomienia”: Adam ukryty przez sieć
 sleep 1
 shot 87g-powiadomienia-ukryte
 grep -q '"archived": true' "$HEJKA_DATA_DIR/chat-state.json" || fail "ukrycie rozmowy nie zapisane"
+}
+
+sc_historia_z_dysku() {
+echo "Historia kanału z dysku przed odpowiedzią serwera"
+wasm_dir="$root/target/wasm-test"
+nice -n 19 cargo build -q -p hejka-net-demo --release --target wasm32-unknown-unknown --target-dir "$wasm_dir" \
+    || fail "budowa hejka-net-demo do WASM (rustup target add wasm32-unknown-unknown)"
+mkdir -p "$out/historia-z-dysku"
+cp "$wasm_dir/wasm32-unknown-unknown/release/hejka_net_demo.wasm" "$out/historia-z-dysku/relay.wasm"
+cat >"$out/historia-z-dysku/addon.json" <<'JSON'
+{"format": 1, "kind": "plugin", "id": "przekaznik", "name": "Przekaźnik", "version": "1.0",
+ "plugin": {"api": 3, "module": "relay.wasm",
+  "protocol": {"name": "Przekaźnik", "domain": "demo", "login": {"label": "Login", "digits": false, "max": 32},
+   "features": ["rooms", "history"]}}}
+JSON
+python3 -I "$root/tools/pack-addon.py" "$out/historia-z-dysku" "$out/historia-z-dysku.hjk" >/dev/null
+relay_port="$(free_port)"
+rm -f "$out/relay.log"
+python3 -I "$root/tools/relay-peer.py" "$relay_port" "$out/relay.log" 2>"$out/relay-peer.err" &
+relay_pid=$!
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+start_app "$out/historia-z-dysku.hjk"
+wait_window "Instalator dodatków"
+click 160 120
+$X key Return                    # „Zainstaluj”
+sleep 1
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+python3 -I -c 'import json,sys
+a,s,port=sys.argv[1],sys.argv[2],int(sys.argv[3])
+d=json.load(open(a)); d["accounts"]=[{"id": 99, "jid": "historia@demo", "host": "127.0.0.1", "port": port, "auto_connect": True, "protocol": "przekaznik"}]; json.dump(d,open(a,"w"))
+d=json.load(open(s)); d.setdefault("passwords",{})["99"]="tajne"; json.dump(d,open(s,"w"))' \
+    "$HEJKA_DATA_DIR/accounts.json" "$HEJKA_DATA_DIR/secrets.json" "$relay_port"
+chmod 600 "$HEJKA_DATA_DIR/secrets.json"
+mkdir -p "$out/dom-historia"
+open_channel() {
+    wait_window "Ola - ola"      # wiadomość otwiera okno rozmów; kanał ma w nim zakładkę
+    click 40 212
+    $X move $((WX + 200)) $((WY + 260))
+}
+HOME="$out/dom-historia" start_app
+open_channel
+shot 88a-kanal-pierwszy-raz       # pusty kanał: „Wczytywanie…”
+sleep 7
+shot 88b-kanal-z-serwera
+grep -rqF "Wiadomość 5 z serwera" "$HEJKA_DATA_DIR/archive" || fail "strony z serwera nie ma w archiwum"
+kill "$pid"
+wait "$pid" 2>/dev/null || true
+HOME="$out/dom-historia" start_app
+open_channel
+shot 88c-kanal-z-dysku            # wiersze od razu, serwer jeszcze nie odpowiedział
+sleep 7
+shot 88d-kanal-uzupelniony        # „Wiadomość 4 poprawiona” i „Wiadomość 6”
+[ "$(grep -roF "Wiadomość 5 z serwera" "$HEJKA_DATA_DIR/archive" | wc -l)" = 1 ] || fail "powtórzenie w archiwum"
+grep -rqF "Wiadomość 4 poprawiona" "$HEJKA_DATA_DIR/archive" || fail "poprawki nie ma w archiwum"
 }
 
 # Okna konta wtyczki sieci (API 3 `account`, od 0.9.30): „Przekaźnik” pokazuje własne okno zamiast okien programu.

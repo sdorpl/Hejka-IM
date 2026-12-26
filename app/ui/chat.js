@@ -475,22 +475,55 @@ async function mergeOlder(k) {
   });
 }
 
-/** Kanał sieci otwarty bez wierszy (nic nowego od ostatniego razu): ostatnia strona historii od razu, bez ciągnięcia
- *  w dół. Chwila zwłoki – wiadomości z samego wejścia do kanału mają pierwszeństwo; raz na otwarcie karty. */
+/** Najnowsza strona z serwera sieci – raz na otwarcie karty (i po ponownym wejściu do pokoju). Karta pokazuje już
+ *  wiersze z archiwum programu; strona dokłada brakujące i zmienione. Pusta karta (pierwszy raz) – z paskiem
+ *  „Wczytywanie…”. Zwykła rozmowa z wierszami jest na bieżąco – zaległe wiadomości przysyła sieć po połączeniu. */
 const filled = new Set();
-function fillEmpty() {
+function fillLatest() {
   const c = current();
   if (!c) return;
   const k = key(c);
-  const empty = (x) => hasOlder(x) && (!x.room || x.room.joined) && !x.lines.some((l) => !l.system) && !older.has(key(x));
-  if (filled.has(k) || !empty(c)) return;
+  if (c.room && !c.room.joined) { filled.delete(k); return; }
+  const empty = !c.lines.some((l) => !l.system);
+  if (filled.has(k) || !hasOlder(c) || older.has(k) || (!c.room && !empty)) return;
   filled.add(k);
+  if (empty) {
+    older.set(k, { state: "loading" });
+    showOlder();
+  }
+  // Chwila zwłoki – szybkie przechodzenie między kartami nie pyta serwera o każdą.
   setTimeout(async () => {
-    const now = current();
-    if (!now || key(now) !== k || !empty(now)) { filled.delete(k); return; }
-    await loadOlder(now);
-    if (key(current() || {}) === k) scrollToEnd();
-  }, 1200);
+    if (key(current() || {}) !== k) {
+      filled.delete(k);
+      if (empty) older.delete(k);
+      return;
+    }
+    let state = null;
+    let added = 0;
+    try {
+      const r = await invoke("chat_history_latest", { account: c.account, jid: c.jid });
+      added = r.added;
+      if (!r.more) netDone.add(k);
+    } catch (e) {
+      // Wiersze z archiwum zostają – o starszych stronach powie przewinięcie w górę.
+      if (empty) state = { state: "error", text: String(e) };
+    }
+    if (empty) {
+      if (state) older.set(k, state);
+      else if (!added) older.set(k, { state: "end" });
+      else older.delete(k);
+    }
+    await mergeLines(k);
+  }, 150);
+}
+
+/** Wiersze wstawione albo zmienione w programie między pokazanymi: czytane miejsce (albo dół) zostaje. */
+async function mergeLines(k) {
+  await mergeOlder(k);
+  if (key(current() || {}) !== k) return;
+  if (stickToEnd) firstRows.delete(k);
+  refreshMessages();
+  showOlder();
 }
 {
   const box = $("#messages");
@@ -1710,7 +1743,7 @@ function renderStranger() {
 }
 
 function renderRoom() {
-  fillEmpty();
+  fillLatest();
   const c = current();
   const room = c && c.room;
   $("#room-head").hidden = !room;
@@ -3409,6 +3442,12 @@ listen("chat-line-changed", ({ account, jid, line }) => {
 });
 
 // Wiersze usunięte u siebie albo po terminie (sieć wtyczki, od 0.9.34).
+const mergeSoon = new Map(); // seria wierszy historii – jedno odświeżenie karty
+listen("chat-lines-merged", ({ account, jid }) => {
+  const k = key({ account, jid });
+  if (mergeSoon.has(k)) return;
+  mergeSoon.set(k, setTimeout(() => { mergeSoon.delete(k); mergeLines(k); }, 100));
+});
 listen("chat-lines-removed", ({ account, jid, lines }) => {
   const c = view.chats.find((x) => x.account === account && x.jid === jid);
   if (!c) return;

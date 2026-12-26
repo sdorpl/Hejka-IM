@@ -139,8 +139,8 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
 - **Dotyk rozmowy (od 2026-12-23):** szuflada i panel uczestników otwierają się też spoza pasa krawędzi (`drawer`, opcja
   `anywhere`), chyba że wiersz ma odpowiedź gestem w tę stronę albo element przewija się w bok (`data-hk-sideways`). Oś ruchu
   wybierana po 6 px; próg jest też dla pustego `pointerType` (dotyk bez rodzaju narzędzia, `adb input`) – bez niego
-  @use-gesture nie wybiera osi. Odpowiedź działa na wiersze historii z identyfikatorem. Pusty kanał sieci po 1,2 s sam prosi
-  o stronę historii (`fillEmpty`). Przytrzymanie kanału, serwera i wiersza listy otwiera menu (`nodeMenu`, `spaceMenu`,
+  @use-gesture nie wybiera osi. Odpowiedź działa na wiersze historii z identyfikatorem. Otwarty kanał sieci sam prosi o najnowszą
+  stronę historii (`fillLatest`, „Okno rozmowy – wiersze z dysku”). Przytrzymanie kanału, serwera i wiersza listy otwiera menu (`nodeMenu`, `spaceMenu`,
   `rowMenu`); polecenia wtyczki miejsca `chat` dostają `jid` wskazanego kanału, także nieotwartego.
 - **Telefon (B):** nagłówek zastępuje pasek widoku okna listy (`#views[data-top=chat]`), z „‹” (Wstecz – najpierw
   warstwy rozmowy) i – przy kilku rozmowach albo w pokoju – „☰”; w nagłówku tylko Uczestnicy / Wizytówka i „⋯”
@@ -2537,6 +2537,19 @@ serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConfli
   i `libfreebl3` dopiero w trakcie działania – pakowacz ich nie widzi. Z modułami innej wersji z systemu użytkownika
   SRTP się nie uruchamia (`Could not initialize SRTP encoder`): licznik rozmowy biegnie, a dźwięku i obrazu nie ma.
   `tools/build-linux.sh` dokłada moduły z tej samej wersji co `libnss3` i przerywa budowę, gdy ich brakuje.
+
+## Okno rozmowy – wiersze z dysku (od 0.9.34, 2026-12-26 – ponad wzór)
+
+- Rozmowa prywatna od początku brała ostatnie wiersze z archiwum programu. Pokój i kanał czekały na serwer, dlatego przez chwilę
+  były puste. Teraz też zaczynają od archiwum: 50 wierszy albo więcej, jeśli tak ustawiono w Ustawieniach
+  („Przy otwarciu rozmowy pokazuj ostatnie…”; 0 wyłącza to także w pokojach).
+- W tle program prosi sieć o najnowszą stronę (`chat_history_latest`, raz na otwarcie karty i po ponownym wejściu). Brakujące
+  wiadomości trafiają na swoje miejsce w czasie, zmienione dostają nową treść i reakcje, a zmiana trafia też do archiwum.
+  Czytane miejsce się nie przesuwa. Brak odpowiedzi serwera nie zabiera wierszy z archiwum.
+- Strona, która nie styka się z archiwum, oznacza lukę: starsze wiersze znikają z karty (z dysku nie) i dochodzą przy przewijaniu.
+- Historia z serwera (strony i wiersze przysłane przez pokój przy wejściu) trafia do archiwum bez powtórzeń, więc pusta
+  jest tylko karta otwarta pierwszy raz. Przy wyłączonym archiwum wszystko działa jak dotąd.
+- Ograniczenie: wiadomość usunięta w sieci, gdy programu nie było, zostaje w archiwum, jeśli sieć nie podaje śladu po niej.
 
 ## Okno rozmowy – odświeżanie (2026-12-22)
 

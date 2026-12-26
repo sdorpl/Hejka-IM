@@ -149,6 +149,8 @@ pub struct ChatLine {
 pub struct OldLine {
     pub time: i64,
     pub incoming: bool,
+    /// Pseudonim nadawcy w pokoju; w rozmowie – pusty.
+    pub sender: String,
     pub body: String,
     /// Identyfikatory z archiwum – granica strony historii z sieci i zmiany wiadomości.
     pub ids: hejka_xmpp::MessageIds,
@@ -180,6 +182,7 @@ impl From<OldLine> for ChatLine {
             time: l.time,
             incoming: l.incoming,
             body: l.body,
+            resource: l.sender,
             ids: l.ids,
             encrypted: l.encrypted,
             styles: l.styles,
@@ -197,6 +200,49 @@ const SAME_LINE_WINDOW: i64 = 120;
 /// więc okno jest krótkie, żeby nie zgubić drugiego wysłanego zaraz po nim.
 const SAME_IMAGE_WINDOW: i64 = 10;
 
+/// Czy wiadomość z historii sieci albo pokoju to pokazany wiersz `s`.
+fn same_line(l: &hejka_xmpp::HistoryLine, s: &ChatLine) -> bool {
+    if (!l.ids.mid.is_empty() && l.ids.mid == s.ids.mid)
+        || (!l.ids.sid.is_empty() && l.ids.sid == s.ids.sid)
+    {
+        return true;
+    }
+    // Ślad po usuniętej wiadomości nie ma treści do porównania.
+    if l.retracted {
+        return false;
+    }
+    // Przychodząca z identyfikatorem sieci – tylko po nim; własna wysłana z programu ma
+    // identyfikator programu, a starsze wiersze archiwum nie mają żadnego.
+    let by_id = l.incoming && !l.ids.mid.is_empty() && !s.ids.mid.is_empty();
+    let (same_body, window) = if l.body.trim().is_empty() {
+        (picture_line(&s.body), SAME_IMAGE_WINDOW)
+    } else {
+        (l.body == s.body, SAME_LINE_WINDOW)
+    };
+    !by_id
+        && !s.system
+        && l.incoming == s.incoming
+        && same_body
+        && (s.resource.is_empty() || l.nick.is_empty() || l.nick == s.resource)
+        && (l.time - s.time).abs() <= window
+}
+
+/// Zmiana wiadomości zauważona w historii sieci (zrobiona, gdy programu nie było) – do archiwum.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PageChange {
+    pub incoming: bool,
+    pub mid: String,
+    /// Nowa treść; `None` – wycofana.
+    pub body: Option<String>,
+}
+
+/// Wynik dołączenia najnowszej strony historii ([`Model::merge_latest`]).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Merged {
+    pub added: usize,
+    pub changed: Vec<PageChange>,
+}
+
 /// Wiersz z samym obrazkiem albo nagraniem: znacznik pliku albo obrazki `{image:…}`.
 fn picture_line(body: &str) -> bool {
     let image = |part: &str| {
@@ -212,7 +258,7 @@ fn picture_line(body: &str) -> bool {
 }
 
 /// Wiersze pozycji strony historii: wiadomość i pod nią jej pliki.
-fn page_lines(l: hejka_xmpp::HistoryLine) -> Vec<ChatLine> {
+pub(crate) fn page_lines(l: hejka_xmpp::HistoryLine) -> Vec<ChatLine> {
     let mut media = l.media.into_iter();
     let line = ChatLine {
         reply: Quote::of_reply(&l.reply, &l.body),
@@ -234,6 +280,43 @@ fn page_lines(l: hejka_xmpp::HistoryLine) -> Vec<ChatLine> {
     };
     let files: Vec<ChatLine> = media.map(|m| media_line(&line, m)).collect();
     std::iter::once(line).chain(files).collect()
+}
+
+/// Pokazany wiersz historii `s` dostaje bieżący stan z sieci; wynik – zmiana treści dla archiwum.
+fn refresh_line(s: &mut ChatLine, l: hejka_xmpp::HistoryLine) -> Option<PageChange> {
+    // Bieżące wiersze zmieniają zdarzenia sieci, a własna pod identyfikatorem programu jest tylko podobna.
+    if !s.history || l.ids.mid.is_empty() || l.ids.mid != s.ids.mid {
+        return None;
+    }
+    let change = |body| {
+        Some(PageChange {
+            incoming: l.incoming,
+            mid: l.ids.mid.clone(),
+            body,
+        })
+    };
+    if l.retracted {
+        let gone = (!s.retracted).then(|| change(None)).flatten();
+        s.retracted = true;
+        s.moderated = l.moderated;
+        s.body.clear();
+        s.styles.clear();
+        return gone;
+    }
+    s.their_reactions = l.their_reactions;
+    s.my_reactions = l.my_reactions;
+    // Plik i obrazek w treści program zapisał już u siebie – znacznik z sieci byłby krokiem wstecz.
+    if l.body.trim().is_empty() || l.body.contains("{image:") || s.body.contains("{image:") {
+        return None;
+    }
+    let text = hejka_core::format::with_links(&l.body, &l.styles);
+    let edited = (text != s.body && l.body != s.body)
+        .then(|| change(Some(text.to_string())))
+        .flatten();
+    s.body = l.body;
+    s.styles = l.styles;
+    s.poll = l.poll;
+    edited
 }
 
 /// Treść wiersza wiadomości z plikami: bez treści – pierwszy plik.
@@ -473,6 +556,12 @@ pub enum Ui {
         account: u32,
         jid: String,
         line: ChatLine,
+    },
+    /// Wiersze historii wstawione między pokazane (starsze niż ostatni wiersz zakładki).
+    LinesMerged {
+        account: u32,
+        jid: String,
+        lines: Vec<ChatLine>,
     },
     /// Wiersze usunięte bez śladu: u siebie albo po terminie (sieć wtyczki, od 0.9.34).
     LinesRemoved {
@@ -1871,9 +1960,10 @@ impl Model {
         }
         self.find_quotes(account, jid);
         // Kreska „Nowe wiadomości” przed pierwszą nieprzeczytaną (ostatnie przychodzące z archiwum).
+        // Licznik pokoju to same wzmianki, więc nie wskazuje miejsca.
         let unread = self.recent.unread(account, jid) as usize;
         let chat = &mut self.chats[i];
-        if unread > 0 && chat.first_unread == 0 {
+        if unread > 0 && chat.first_unread == 0 && chat.room.is_none() {
             let mut left = unread;
             for l in chat.lines.iter().rev() {
                 if l.incoming {
@@ -1995,32 +2085,9 @@ impl Model {
             return 0;
         };
         let shown = &self.chats[i].lines;
-        let same = |l: &hejka_xmpp::HistoryLine, s: &ChatLine| {
-            if !l.ids.mid.is_empty() && l.ids.mid == s.ids.mid {
-                return true;
-            }
-            // Ślad po usuniętej wiadomości nie ma treści do porównania.
-            if l.retracted {
-                return false;
-            }
-            // Przychodząca z identyfikatorem sieci – tylko po nim; własna wysłana z programu ma
-            // identyfikator programu, a starsze wiersze archiwum nie mają żadnego.
-            let by_id = l.incoming && !l.ids.mid.is_empty() && !s.ids.mid.is_empty();
-            let (same_body, window) = if l.body.trim().is_empty() {
-                (picture_line(&s.body), SAME_IMAGE_WINDOW)
-            } else {
-                (l.body == s.body, SAME_LINE_WINDOW)
-            };
-            !by_id
-                && !s.system
-                && l.incoming == s.incoming
-                && same_body
-                && (s.resource.is_empty() || l.nick.is_empty() || l.nick == s.resource)
-                && (l.time - s.time).abs() <= window
-        };
         let fresh: Vec<ChatLine> = lines
             .into_iter()
-            .filter(|l| !shown.iter().any(|s| same(l, s)))
+            .filter(|l| !shown.iter().any(|s| same_line(l, s)))
             .flat_map(page_lines)
             .collect();
         let room = self.chats[i].max_lines.saturating_sub(shown.len());
@@ -2033,6 +2100,60 @@ impl Model {
         }
         self.find_quotes(account, jid);
         added
+    }
+
+    /// Najnowsza strona historii sieci (od najstarszej) do zakładki pokazującej już wiersze z archiwum programu:
+    /// brakujące wiadomości trafiają na swoje miejsce w czasie, znane dostają bieżącą treść i reakcje. `more` – sieć
+    /// ma jeszcze starsze: gdy strona nie styka się z wierszami z archiwum, te znikają z zakładki (w archiwum
+    /// zostają), bo między nimi a stroną jest luka, którą wczyta przewinięcie w górę.
+    pub fn merge_latest(
+        &mut self,
+        account: AccountId,
+        jid: &str,
+        lines: Vec<hejka_xmpp::HistoryLine>,
+        more: bool,
+    ) -> Merged {
+        let mut out = Merged::default();
+        let (Some(i), Some(oldest)) = (
+            self.chat_index(account, jid),
+            lines.iter().map(|l| l.time).min(),
+        ) else {
+            return out;
+        };
+        let shown = &mut self.chats[i].lines;
+        if more && !lines.iter().any(|l| shown.iter().any(|s| same_line(l, s))) {
+            shown.retain(|s| s.system || !s.history || s.time >= oldest);
+        }
+        for l in lines {
+            if let Some(s) = self.chats[i].lines.iter_mut().find(|s| same_line(&l, s)) {
+                out.changed.extend(refresh_line(s, l));
+                continue;
+            }
+            for line in page_lines(l) {
+                self.insert_by_time(i, line);
+                out.added += 1;
+            }
+        }
+        self.find_quotes(account, jid);
+        out
+    }
+
+    /// Wiersz historii na swoim miejscu w czasie; w pełnej zakładce wypada najstarszy.
+    fn insert_by_time(&mut self, i: usize, mut line: ChatLine) -> u64 {
+        self.next_line += 1;
+        line.id = self.next_line;
+        let id = line.id;
+        let chat = &mut self.chats[i];
+        let at = chat
+            .lines
+            .iter()
+            .rposition(|s| s.time <= line.time)
+            .map_or(0, |p| p + 1);
+        chat.lines.insert(at, line);
+        if chat.lines.len() > chat.max_lines {
+            chat.lines.pop_front();
+        }
+        id
     }
 
     /// Konto bez połączenia: pokoje bez uczestników (zakładki zostają).
@@ -2880,27 +3001,60 @@ impl Model {
                 let silent = extra.silent || old_file || self.muted(account, &room, now);
                 // Z czasu przerwy w połączeniu: nowa mimo czasu z serwera, ale bez serii dźwięków.
                 let fresh = time.is_none() || extra.missed;
-                let line = self.append(
-                    i,
-                    ChatLine {
-                        id: 0,
-                        time: time.unwrap_or(now),
+                // Historia przysłana przy wejściu: część wierszy jest już z archiwum programu.
+                if !fresh {
+                    let probe = hejka_xmpp::HistoryLine {
                         incoming: !own,
-                        body,
-                        resource: nick,
-                        history: !fresh,
-                        system: false,
-                        ids,
-                        silent: silent || extra.missed,
-                        encrypted: extra.encrypted,
-                        untrusted: extra.untrusted,
-                        styles: extra.styles,
-                        poll: extra.poll,
-                        expires: extra.expires,
-                        reply,
+                        nick: nick.clone(),
+                        body: body.clone(),
+                        time: time.unwrap_or(now),
+                        ids: ids.clone(),
                         ..Default::default()
-                    },
-                );
+                    };
+                    if self.chats[i].lines.iter().any(|s| same_line(&probe, s)) {
+                        return ui;
+                    }
+                }
+                let when = time.unwrap_or(now);
+                let late = !fresh
+                    && self.chats[i]
+                        .lines
+                        .iter()
+                        .rfind(|s| !s.system)
+                        .is_some_and(|s| s.time > when);
+                let line = ChatLine {
+                    id: 0,
+                    time: when,
+                    incoming: !own,
+                    body,
+                    resource: nick,
+                    history: !fresh,
+                    system: false,
+                    ids,
+                    silent: silent || extra.missed,
+                    encrypted: extra.encrypted,
+                    untrusted: extra.untrusted,
+                    styles: extra.styles,
+                    poll: extra.poll,
+                    expires: extra.expires,
+                    reply,
+                    ..Default::default()
+                };
+                if late {
+                    let mut lines: Vec<ChatLine> = std::iter::once(line.clone())
+                        .chain(media.map(|m| media_line(&line, m)))
+                        .collect();
+                    for l in &mut lines {
+                        l.id = self.insert_by_time(i, l.clone());
+                    }
+                    ui.push(Ui::LinesMerged {
+                        account: account.0,
+                        jid: room,
+                        lines,
+                    });
+                    return ui;
+                }
+                let line = self.append(i, line);
                 let room_nick = self.chats[i]
                     .room
                     .as_ref()
@@ -5206,6 +5360,142 @@ mod tests {
         );
     }
 
+    fn mid_only(mid: &str) -> hejka_xmpp::MessageIds {
+        hejka_xmpp::MessageIds {
+            mid: mid.into(),
+            ..Default::default()
+        }
+    }
+
+    /// Pokój pokazany z archiwum programu i najnowsza strona z serwera.
+    #[test]
+    fn latest_page_completes_lines_from_archive() {
+        use hejka_xmpp::HistoryLine;
+        let room = "k@rooms.siec";
+        let old = |mid: &str, body: &str, time| OldLine {
+            time,
+            incoming: true,
+            sender: "Ewa".into(),
+            body: body.into(),
+            ids: mid_only(mid),
+            ..OldLine::default()
+        };
+        let page = |mid: &str, body: &str, time| HistoryLine {
+            incoming: true,
+            nick: "Ewa".into(),
+            body: body.into(),
+            time,
+            ids: mid_only(mid),
+            ..Default::default()
+        };
+        let shown = |m: &Model| -> Vec<String> {
+            m.chats[0].lines.iter().map(|l| l.body.clone()).collect()
+        };
+        let start = || {
+            let mut m = Model::default();
+            let ui = m.apply(
+                A,
+                Event::RoomJoined {
+                    room: room.into(),
+                    nick: "ja".into(),
+                    created: false,
+                },
+                100,
+            );
+            assert!(matches!(ui[..], [Ui::RoomJoined { .. }]));
+            m.add_history(
+                A,
+                room,
+                vec![old("1", "a", 10), old("2", "b", 20), old("4", "d", 40)],
+            );
+            m
+        };
+        let mut m = start();
+        assert_eq!(m.chats[0].lines[0].resource, "Ewa");
+        let kept = m.chats[0].lines[1].id;
+        let gone = HistoryLine {
+            retracted: true,
+            ..page("4", "", 40)
+        };
+        let got = m.merge_latest(
+            A,
+            room,
+            vec![
+                page("2", "b!", 20),
+                page("3", "c", 30),
+                gone,
+                page("5", "e", 50),
+            ],
+            true,
+        );
+        assert_eq!(got.added, 2);
+        let change = |mid: &str, body: Option<&str>| PageChange {
+            incoming: true,
+            mid: mid.into(),
+            body: body.map(str::to_owned),
+        };
+        assert_eq!(got.changed, [change("2", Some("b!")), change("4", None)]);
+        assert_eq!(shown(&m), ["a", "b!", "c", "", "e"]);
+        assert_eq!(m.chats[0].lines[1].id, kept);
+        assert!(m.chats[0].lines[3].retracted);
+        // Ta sama strona drugi raz – bez zmian; pusta też.
+        let again = m.merge_latest(A, room, vec![page("2", "b!", 20), page("3", "c", 30)], true);
+        assert_eq!(again, Merged::default());
+        assert_eq!(m.merge_latest(A, room, vec![], false), Merged::default());
+        // Strona nie styka się z archiwum: przy starszych na serwerze jest luka, bez nich – nie ma.
+        let mut m = start();
+        m.merge_latest(A, room, vec![page("9", "x", 90)], true);
+        assert_eq!(shown(&m), ["x"]);
+        let mut m = start();
+        m.merge_latest(A, room, vec![page("9", "x", 90)], false);
+        assert_eq!(shown(&m), ["a", "b", "d", "x"]);
+    }
+
+    /// Historia przysłana przez pokój przy wejściu, gdy część wierszy jest już z archiwum.
+    #[test]
+    fn room_history_does_not_repeat_archive() {
+        let room = "k@rooms.siec";
+        let mut m = Model::default();
+        m.apply(
+            A,
+            Event::RoomJoined {
+                room: room.into(),
+                nick: "ja".into(),
+                created: false,
+            },
+            100,
+        );
+        let old = |mid: &str, time| OldLine {
+            time,
+            incoming: true,
+            sender: "Ewa".into(),
+            body: mid.into(),
+            ids: mid_only(mid),
+            ..OldLine::default()
+        };
+        m.add_history(A, room, vec![old("a", 10), old("c", 30)]);
+        let mut send = |mid: &str, time| {
+            m.apply(
+                A,
+                Event::RoomMessage {
+                    room: room.into(),
+                    nick: "Ewa".into(),
+                    body: mid.into(),
+                    time: Some(time),
+                    truncated: false,
+                    ids: mid_only(mid),
+                    extra: Default::default(),
+                },
+                100,
+            )
+        };
+        assert!(send("c", 30).is_empty());
+        assert!(matches!(&send("b", 20)[..], [Ui::LinesMerged { lines, .. }] if lines[0].id > 0));
+        assert!(matches!(&send("d", 40)[..], [Ui::ChatLine { .. }]));
+        let shown: Vec<_> = m.chats[0].lines.iter().map(|l| l.body.as_str()).collect();
+        assert_eq!(shown, ["a", "b", "c", "d"]);
+    }
+
     /// Własny obrazek z archiwum (identyfikator programu) i ten sam ze strony historii sieci.
     #[test]
     fn own_picture_from_history_is_not_repeated() {
@@ -5252,6 +5542,7 @@ mod tests {
             vec![
                 // Własna z programu: identyfikator programu, nie sieci.
                 OldLine {
+                    sender: String::new(),
                     time: 100,
                     incoming: false,
                     body: "ja".into(),
@@ -5262,6 +5553,7 @@ mod tests {
                     expires: None,
                 },
                 OldLine {
+                    sender: String::new(),
                     time: 101,
                     incoming: true,
                     body: "ok".into(),

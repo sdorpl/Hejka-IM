@@ -15,7 +15,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use hejka_core::archive::{Amend, Archive, Kind, KnownIds, Message};
 
-use crate::model::{ChatLine, ConnState, Conversation, Model, RoomState, STRANGERS, Ui};
+use crate::model::{
+    ChatLine, ConnState, Conversation, Model, RoomState, STRANGERS, Ui, page_lines,
+};
 use crate::state::{AppState, SettingsPatch};
 
 /// Odpowiedź sieci na prośbę o starsze wiadomości: strona i czy są jeszcze starsze.
@@ -490,7 +492,15 @@ pub fn connect(app: &AppHandle, account: AccountId) {
             // Po połączeniu sieć podaje stany setek rozmów naraz – okna odświeżają się raz.
             let flags = matches!(ev, hejka_xmpp::Event::ChatFlag { .. });
             let media_ready = matches!(ev, hejka_xmpp::Event::MediaReady { .. });
+            let joined = match &ev {
+                hejka_xmpp::Event::RoomJoined { room, .. } => Some(room.clone()),
+                _ => None,
+            };
             let ui = app.state::<Net>().model().apply(account, ev, now());
+            // Pokój od razu z wierszami z dysku; nowsze dołoży sieć.
+            if let Some(room) = joined {
+                load_history(&app, account, &room);
+            }
             // Zdarzenia wtyczek po zmianie modelu: wtyczka od razu widzi nową listę.
             if roster_loaded {
                 crate::plugins::contacts_ready(&app, account.0);
@@ -501,7 +511,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 }
             }
             for u in &ui {
-                // Komunikaty programu i historia przysłana przez pokój nie trafiają do archiwum.
+                // Komunikaty programu nie trafiają do archiwum, a historia przysłana przez pokój – tylko brakująca.
                 // Plik jeszcze niepobrany – dopiero, gdy przyjdzie (`MediaReady`).
                 let line = match u {
                     Ui::ChatLine { jid, line, .. } if !media_ready && !waiting_file(line) => {
@@ -521,6 +531,10 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                         Kind::Chat
                     };
                     archive_line(&app, account, jid, kind, line);
+                } else if let Some((jid, line)) = line {
+                    archive_history(&app, account, jid, vec![line.clone()]);
+                } else if let Ui::LinesMerged { jid, lines, .. } = u {
+                    archive_history(&app, account, jid, lines.clone());
                 }
             }
             let ui = filter_display(&app, account, ui).await;
@@ -678,11 +692,44 @@ pub(crate) fn archive_line(
     kind: Kind,
     line: &ChatLine,
 ) {
+    archive_one(app, account, jid, kind, line.clone(), None);
+}
+
+/// Wiersze historii (przysłane przez pokój przy wejściu albo strona z serwera sieci) – do archiwum te, których
+/// tam nie ma: przy następnym otwarciu rozmowa pokaże je od razu z dysku.
+fn archive_history(app: &AppHandle, account: AccountId, jid: &str, lines: Vec<ChatLine>) {
+    let kind = if app.state::<Net>().model().is_room(account, jid) {
+        Kind::Room
+    } else {
+        Kind::Chat
+    };
+    let network = app
+        .state::<AppState>()
+        .accounts()
+        .iter()
+        .any(|a| a.id == account.0 && a.protocol.is_some());
+    for line in lines {
+        // Plik jeszcze niepobrany – gdy przyjdzie (`MediaReady`); wycofana nie ma treści.
+        if line.system || line.retracted || waiting_file(&line) || line.body.trim().is_empty() {
+            continue;
+        }
+        archive_one(app, account, jid, kind, line, Some(network));
+    }
+}
+
+/// `history` – wiersz z historii: zapis tylko, gdy archiwum go nie ma (wartość: sieć wtyczki).
+fn archive_one(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    kind: Kind,
+    line: ChatLine,
+    history: Option<bool>,
+) {
     if !app.state::<AppState>().chat_settings().archive {
         return;
     }
     let peer = app.state::<Net>().model().archive_peer(account, jid);
-    let line = line.clone();
     // Archiwum trzyma sam tekst – adres odnośnika z napisem obok napisu.
     let body = hejka_core::format::with_links(&line.body, &line.styles);
     let rooms = hejka_core::format::room_links(&line.body, &line.styles);
@@ -705,6 +752,16 @@ pub(crate) fn archive_line(
             rooms: &rooms,
             expires: line.expires,
         };
+        if let Some(network) = history {
+            let stored = store_synced(ar, &mut lock(&net.synced), account, &peer, &msg, network);
+            if let Err(e) = stored {
+                archive_error(
+                    app,
+                    tr!("Nie zapisano wiadomości w archiwum: {error}", error = e),
+                );
+            }
+            return;
+        }
         match ar.append(account, &peer, msg) {
             Ok(_) => {
                 if let Some(k) = lock(&net.synced).get_mut(&(account, peer)) {
@@ -1106,6 +1163,7 @@ fn old_line(e: hejka_core::archive::Entry) -> crate::model::OldLine {
     crate::model::OldLine {
         time: e.time,
         incoming: e.incoming,
+        sender: String::new(),
         encrypted: e.encrypted && !e.retracted,
         styles: if e.retracted { Vec::new() } else { e.rooms },
         reply: if e.retracted {
@@ -1143,9 +1201,27 @@ fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
     let state = app.state::<AppState>();
     // Wszystkie nieprzeczytane (do limitu wierszy rozmowy), nie tylko „ostatnie N”.
     let unread = app.state::<Net>().model().recent.unread(account, jid) as usize;
-    let n = (state.chat_settings().recent_lines as usize)
-        .max(unread)
-        .min(crate::model::MAX_LINES);
+    let set = state.chat_settings().recent_lines as usize;
+    let room = {
+        let net = app.state::<Net>();
+        let m = net.model();
+        let shown = m
+            .chats
+            .iter()
+            .any(|c| c.account == account.0 && c.jid == jid && !c.lines.is_empty());
+        if shown {
+            return; // ponowne wejście do pokoju
+        }
+        m.is_room(account, jid)
+    };
+    // Pokój bez wierszy z archiwum czekałby na stronę z serwera – tyle samo wierszy co ona.
+    let n = if room && set > 0 {
+        set.max(ARCHIVE_PAGE)
+    } else {
+        set
+    }
+    .max(unread)
+    .min(crate::model::MAX_LINES);
     if n == 0 {
         return;
     }
@@ -1154,7 +1230,20 @@ fn load_history(app: &AppHandle, account: AccountId, jid: &str) {
         .state::<Net>()
         .archive(&state, |ar| ar.recent(account, &peer, n))
         .unwrap_or_default();
-    let lines = recent.into_iter().map(old_line).collect();
+    let lines = recent
+        .into_iter()
+        .map(|mut e| {
+            let sender = if room {
+                std::mem::take(&mut e.sender)
+            } else {
+                String::new()
+            };
+            crate::model::OldLine {
+                sender,
+                ..old_line(e)
+            }
+        })
+        .collect();
     app.state::<Net>().model().add_history(account, jid, lines);
 }
 
@@ -1513,6 +1602,12 @@ pub(crate) fn emit(app: &AppHandle, ui: Vec<Ui>) {
                 "chat",
                 "chat-line-changed",
                 LinePayload { account, jid, line },
+            ),
+            Ui::LinesMerged { account, jid, .. } => crate::platform::emit_to(
+                app,
+                "chat",
+                "chat-lines-merged",
+                AuthPayload { account, jid },
             ),
             Ui::LinesRemoved {
                 account,
@@ -3695,12 +3790,91 @@ pub async fn chat_history_older(
 ) -> Result<OlderLines, String> {
     let account = account_id(&app.state::<AppState>(), account)?;
     let jid = peer_jid(&jid)?;
-    let has = match crate::protocols::features_of(&app, account.0) {
+    let before = {
+        let net = app.state::<Net>();
+        let m = net.model();
+        let before = m
+            .oldest_line(account, &jid)
+            .ok_or_else(|| tr!("Nie ma takiej rozmowy."))?;
+        if m.history_room(account, &jid) == 0 {
+            return Ok(OlderLines {
+                added: 0,
+                more: false,
+                full: true,
+            });
+        }
+        before
+    };
+    let (lines, more) = request_history(&app, account, &jid, before).await?;
+    archive_history(
+        &app,
+        account,
+        &jid,
+        lines.iter().cloned().flat_map(page_lines).collect(),
+    );
+    let net = app.state::<Net>();
+    let mut model = net.model();
+    let added = model.prepend_page(account, &jid, lines);
+    Ok(OlderLines {
+        added,
+        more,
+        full: model.history_room(account, &jid) == 0,
+    })
+}
+
+/// Najnowsza strona historii z serwera do zakładki pokazanej z archiwum programu: brakujące wiadomości na swoje
+/// miejsce, zmienione – z nową treścią. `more: false` – strona sięga początku rozmowy.
+#[tauri::command]
+pub async fn chat_history_latest(
+    app: AppHandle,
+    account: u32,
+    jid: String,
+) -> Result<OlderLines, String> {
+    let account = account_id(&app.state::<AppState>(), account)?;
+    let jid = peer_jid(&jid)?;
+    if app
+        .state::<Net>()
+        .model()
+        .oldest_line(account, &jid)
+        .is_none()
+    {
+        return Err(tr!("Nie ma takiej rozmowy."));
+    }
+    let (lines, more) = request_history(&app, account, &jid, None).await?;
+    archive_history(
+        &app,
+        account,
+        &jid,
+        lines.iter().cloned().flat_map(page_lines).collect(),
+    );
+    let merged = app
+        .state::<Net>()
+        .model()
+        .merge_latest(account, &jid, lines, more);
+    for c in &merged.changed {
+        let amend = c.body.as_deref().map_or(Amend::Retract, Amend::Edit);
+        archive_amend(&app, account, &jid, c.incoming, &c.mid, amend);
+    }
+    Ok(OlderLines {
+        added: merged.added,
+        more,
+        full: false,
+    })
+}
+
+/// Strona historii z serwera sieci sprzed `before` (bez – najnowsza) i czy są jeszcze starsze wiadomości.
+async fn request_history(
+    app: &AppHandle,
+    account: AccountId,
+    jid: &str,
+    before: Option<hejka_xmpp::HistoryBefore>,
+) -> Result<(Vec<hejka_xmpp::HistoryLine>, bool), String> {
+    let has = match crate::protocols::features_of(app, account.0) {
         Some(f) => f.iter().any(|x| x == "history"),
         None => app
             .state::<Net>()
             .model()
-            .room_features(account, &jid)
+            .room_features(account, jid)
             .is_some_and(|(_, history, _)| history),
     };
     if !has {
@@ -3708,17 +3882,6 @@ pub async fn chat_history_older(
     }
     let (request, rx) = {
         let net = app.state::<Net>();
-        let before = net
-            .model()
-            .oldest_line(account, &jid)
-            .ok_or_else(|| tr!("Nie ma takiej rozmowy."))?;
-        if net.model().history_room(account, &jid) == 0 {
-            return Ok(OlderLines {
-                added: 0,
-                more: false,
-                full: true,
-            });
-        }
         let request = net
             .history_seq
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
@@ -3729,7 +3892,7 @@ pub async fn chat_history_older(
             account,
             Command::RequestHistory {
                 request,
-                jid: jid.clone(),
+                jid: jid.to_owned(),
                 before,
             },
         );
@@ -3742,22 +3905,13 @@ pub async fn chat_history_older(
     let answer = tokio::time::timeout(HISTORY_TIMEOUT, rx).await;
     let net = app.state::<Net>();
     lock(&net.history).remove(&(account, request));
-    let (lines, more) = match answer {
-        Ok(Ok(r)) => r?,
-        Ok(Err(_)) => return Err(tr!("Konto się rozłączyło.")),
-        Err(_) => {
-            return Err(tr!(
-                "Sieć nie odpowiedziała na prośbę o starsze wiadomości."
-            ));
-        }
-    };
-    let mut model = net.model();
-    let added = model.prepend_page(account, &jid, lines);
-    Ok(OlderLines {
-        added,
-        more,
-        full: model.history_room(account, &jid) == 0,
-    })
+    match answer {
+        Ok(Ok(r)) => r,
+        Ok(Err(_)) => Err(tr!("Konto się rozłączyło.")),
+        Err(_) => Err(tr!(
+            "Sieć nie odpowiedziała na prośbę o starsze wiadomości."
+        )),
+    }
 }
 
 /// Odpowiedź z powiadomienia o wiadomości (telefon, etap 12d M1.3): wysłana jak z okna rozmowy (te same
