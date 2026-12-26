@@ -1,6 +1,7 @@
-//! Ikony programu: zestaw wbudowany (`app/ui/icons/` – stany własne, akcje z Phosphor Duotone, MIT) i ikony
+//! Ikony programu: zestaw wbudowany (`app/ui/icons/` – stany własne, akcje Flat Color, MIT, i własne) i ikony
 //! skórek (`skin.icon_set`, `skin.icons` – PNG, SVG, GIF). Do okna trafia spis nazwa → adres `data:` i sposób rysowania:
-//! akcje wbudowane jako maska w kolorze tekstu (biorą barwę ze skórki), stany i ikony skórek jako obrazek.
+//! kolorowe jako obrazek, jednobarwne (`currentColor` – przyciski ramki) jako maska w kolorze tekstu. Kilka akcji
+//! ma też jednobarwny znak (`icons/glyph/`) na kolorowe tło: kółka rozmowy, przyciski akcentu, „Zamknij” ramki.
 //! Nazwy – kontrakt skórek (`app/ui/skin-contract.json`, część `icons`).
 
 use hejka_core::tr;
@@ -9,7 +10,7 @@ use std::sync::OnceLock;
 
 use serde::Serialize;
 
-use crate::contract::{self, IconKind};
+use crate::contract;
 
 /// Największy plik ikony wbudowanej (SVG).
 pub const MAX_BUILTIN_BYTES: usize = 4 * 1024;
@@ -34,8 +35,11 @@ pub struct Icon {
     pub name: String,
     /// Obrazek jako adres `data:`.
     pub url: String,
-    /// `true` – maska w kolorze tekstu (akcje wbudowane); `false` – obrazek w swoich kolorach.
+    /// `true` – maska w kolorze tekstu (ikony jednobarwne); `false` – obrazek w swoich kolorach.
     pub mask: bool,
+    /// Jednobarwny znak na kolorowe tło (`--hk-glyph-<nazwa>`, maska); brak – tam też ikona.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glyph: Option<String>,
 }
 
 /// Pliki zestawu wbudowanego (nazwa z kontraktu → SVG).
@@ -294,6 +298,72 @@ const BUILTIN: &[(&str, &str)] = &[
     ),
 ];
 
+/// Jednobarwne znaki akcji stojących na kolorowym tle (Phosphor Duotone, MIT; mikrofon własny).
+const GLYPHS: &[(&str, &str)] = &[
+    ("call", include_str!("../../../app/ui/icons/glyph/call.svg")),
+    (
+        "call-video",
+        include_str!("../../../app/ui/icons/glyph/call-video.svg"),
+    ),
+    (
+        "call-end",
+        include_str!("../../../app/ui/icons/glyph/call-end.svg"),
+    ),
+    (
+        "mic-off",
+        include_str!("../../../app/ui/icons/glyph/mic-off.svg"),
+    ),
+    (
+        "microphone",
+        include_str!("../../../app/ui/icons/glyph/microphone.svg"),
+    ),
+    (
+        "camera-off",
+        include_str!("../../../app/ui/icons/glyph/camera-off.svg"),
+    ),
+    (
+        "sound",
+        include_str!("../../../app/ui/icons/glyph/sound.svg"),
+    ),
+    (
+        "close",
+        include_str!("../../../app/ui/icons/glyph/close.svg"),
+    ),
+    (
+        "contact-add",
+        include_str!("../../../app/ui/icons/glyph/contact-add.svg"),
+    ),
+    (
+        "room-add",
+        include_str!("../../../app/ui/icons/glyph/room-add.svg"),
+    ),
+    (
+        "rooms",
+        include_str!("../../../app/ui/icons/glyph/rooms.svg"),
+    ),
+    ("save", include_str!("../../../app/ui/icons/glyph/save.svg")),
+    (
+        "search",
+        include_str!("../../../app/ui/icons/glyph/search.svg"),
+    ),
+    (
+        "avatar",
+        include_str!("../../../app/ui/icons/glyph/avatar.svg"),
+    ),
+    (
+        "block",
+        include_str!("../../../app/ui/icons/glyph/block.svg"),
+    ),
+    (
+        "group-add",
+        include_str!("../../../app/ui/icons/glyph/group-add.svg"),
+    ),
+    (
+        "notify",
+        include_str!("../../../app/ui/icons/glyph/notify.svg"),
+    ),
+];
+
 /// Elementy SVG, których plik ikony nie może mieć (skrypty, obce treści, odnośniki, animacje).
 const FORBIDDEN: &[&str] = &[
     "<script",
@@ -514,18 +584,45 @@ pub fn builtin() -> &'static Vec<Icon> {
             .iter()
             .filter(|(name, src)| check_svg(name, src).is_ok())
             .filter_map(|(name, src)| {
-                let spec = icons.get(*name)?;
+                icons.get(*name)?;
+                let glyph = GLYPHS
+                    .iter()
+                    .find(|(n, g)| n == name && check_svg(n, g).is_ok());
                 Some(Icon {
                     name: (*name).to_owned(),
                     url: crate::data_uri("image/svg+xml", src.as_bytes()),
-                    mask: spec.kind == IconKind::Action,
+                    mask: is_mono(src),
+                    glyph: glyph.map(|(_, g)| crate::data_uri("image/svg+xml", g.as_bytes())),
                 })
             })
             .collect()
     })
 }
 
-/// Ikony dla okna: zestaw wbudowany, a nazwy podane przez skórkę – z jej plików (obrazek, nie maska).
+/// Plik jednobarwny: każdy podany kolor to `currentColor` (albo `none`) – rysowany jako maska w kolorze tekstu.
+fn is_mono(src: &str) -> bool {
+    src.contains("currentColor")
+        && !src.contains("style=")
+        && ["fill=\"", "stroke=\"", "stop-color=\""]
+            .iter()
+            .all(|attr| {
+                src.split(attr)
+                    .skip(1)
+                    .all(|rest| rest.starts_with("currentColor\"") || rest.starts_with("none\""))
+            })
+}
+
+/// Ikona skórki (adres `data:`) to jednobarwny SVG.
+fn is_mono_uri(url: &str) -> bool {
+    use base64::Engine;
+    url.strip_prefix("data:image/svg+xml;base64,")
+        .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok())
+        .and_then(|b| String::from_utf8(b).ok())
+        .is_some_and(|s| is_mono(&s))
+}
+
+/// Ikony dla okna: zestaw wbudowany, a nazwy podane przez skórkę – z jej plików (obrazek, a jednobarwny SVG –
+/// od 0.9.34 – maska jak wbudowane).
 pub fn for_window(skin: &BTreeMap<String, String>) -> Vec<Icon> {
     builtin()
         .iter()
@@ -533,7 +630,8 @@ pub fn for_window(skin: &BTreeMap<String, String>) -> Vec<Icon> {
             Some(url) => Icon {
                 name: i.name.clone(),
                 url: url.clone(),
-                mask: false,
+                mask: is_mono_uri(url),
+                glyph: None,
             },
             None => i.clone(),
         })
@@ -556,10 +654,20 @@ mod tests {
             assert!(BUILTIN.iter().any(|(n, _)| n == name), "{name}: brak pliku");
         }
         assert_eq!(builtin().len(), icons.len());
-        // Stany – obrazek (kolorowe), akcje – maska.
+        for (name, src) in GLYPHS {
+            check_svg(name, src).unwrap();
+            assert!(
+                src.contains("currentColor"),
+                "{name}: znak nie jest jednobarwny"
+            );
+            assert!(icons.contains_key(*name), "{name} spoza kontraktu");
+        }
+        // Stany i akcje – obrazek (kolorowe), przyciski ramki – maska.
         let get = |n: &str| builtin().iter().find(|i| i.name == n).unwrap();
         assert!(!get("state-available").mask);
-        assert!(get("settings").mask);
+        assert!(!get("settings").mask && get("settings").glyph.is_none());
+        assert!(get("frame-minimize").mask);
+        assert!(!get("close").mask && get("close").glyph.is_some());
         assert!(
             get("settings")
                 .url
@@ -602,7 +710,25 @@ mod tests {
         let icons = for_window(&skin);
         let s = icons.iter().find(|i| i.name == "settings").unwrap();
         assert_eq!(s.url, "data:image/png;base64,AAAA");
+        assert!(s.glyph.is_none());
         assert!(!s.mask);
         assert_eq!(icons.len(), builtin().len());
+        // Jednobarwny SVG skórki – maska w kolorze tekstu; z innym kolorem – obrazek.
+        for (src, mask) in [
+            (
+                r#"<svg viewBox="0 0 8 8" fill="currentColor"><path/></svg>"#,
+                true,
+            ),
+            (
+                r##"<svg viewBox="0 0 8 8" fill="currentColor"><path fill="#f00"/></svg>"##,
+                false,
+            ),
+            (r#"<svg viewBox="0 0 8 8"><path/></svg>"#, false),
+        ] {
+            let url = crate::data_uri("image/svg+xml", src.as_bytes());
+            let icons = for_window(&BTreeMap::from([("settings".to_owned(), url)]));
+            let s = icons.iter().find(|i| i.name == "settings").unwrap();
+            assert_eq!(s.mask, mask, "{src}");
+        }
     }
 }

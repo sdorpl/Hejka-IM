@@ -57,7 +57,7 @@ pub struct TemplateSpec {
     pub any_marker: bool,
 }
 
-/// Rodzaj ikony: stan (kolorowy obrazek) albo akcja (maska w kolorze tekstu).
+/// Rodzaj ikony: stan albo akcja (podział spisu; sposób rysowania zależy od pliku – `icons::Icon::mask`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum IconKind {

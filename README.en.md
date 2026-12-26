@@ -164,4 +164,4 @@ Found a bug or have an idea? [Open an issue](https://github.com/sdorpl/Hejka-IM/
 ## License
 
 GPL-3.0-or-later ([`LICENSE`](LICENSE)). OMEMO encryption uses libsignal (AGPL-3.0-only), so the program as a whole is covered by the
-terms of AGPL-3.0 (GPL-3.0 §13 allows this combination). Feature icons: [Phosphor](https://phosphoricons.com) (MIT).
+terms of AGPL-3.0 (GPL-3.0 §13 allows this combination). Feature icons: [Flat Color Icons](https://github.com/icons8/flat-color-icons) (Icons8, MIT) and [Phosphor](https://phosphoricons.com) (MIT).

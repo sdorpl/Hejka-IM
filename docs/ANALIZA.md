@@ -6,7 +6,7 @@ decyzje własne, okno po oknie. Stan funkcji – `docs/PLAN.md`.
 ## Lista kontaktów (wzór: okno główne `frmMain`)
 
 - **Menu okna głównego (2026-12-12):** każda pozycja „Program”, „Kontakty” (z podmenu) ma ikonę w kolumnie ikon
-  (wzór: menu AQQ z ikonami; zestaw Phosphor – `app/ui/icons/README.md`), poza „Pokaż niedostępnych”, gdzie
+  (wzór: menu AQQ z ikonami; zestaw Flat Color – `app/ui/icons/README.md`), poza „Pokaż niedostępnych”, gdzie
   kolumnę zajmuje znacznik zaznaczenia; separatory zaczynają się przy tekście, nie pod kolumną ikon; wiersz –
   co najmniej 24 px. Te same pozycje (przeniesione, nie kopiowane) ma menu kompaktowe i arkusz telefonu.
 - **Stan łączny.** Ikona stanu w karcie „Ja” pokazuje wybrany stan, gdy choć jedno konto jest połączone; gdy żadne
@@ -897,6 +897,10 @@ Razem ok. 65 ikon 16 px i 10 w 32 px.
   ze skórki i działa z kolorystyką i `forced-colors`. Porównane i odrzucone: Papirus (GPL-3.0, ale kolory na
   stałe), Remix Icon (własna licencja od 2026, status niejasny), kolorowe Fluent (wycofywane), Tabler / Lucide
   (płaskie liniowe).
+- **Zmiana 2026-12-26 (od 0.9.34)**: akcje i pasek widoków z kolorowego zestawu **Flat Color Icons** (MIT) i rysunków
+  własnych w tym stylu – bliżej kolorowych ikon AQQ Standard. Porównane na planszy: Oxygen (LGPL), Tango (domena
+  publiczna), Papirus (GPL), Fluent Color (MIT); wybrał użytkownik. Koszt: ikony nie biorą już barwy ze skórki; Phosphor
+  został tylko jako jednobarwne znaki na kolorowym tle (`icons/glyph/`).
 - **Miejsce**: `app/ui/icons/<nazwa>.svg` (jedna ikona – jeden plik, nazwy z kontraktu skórek), wbudowane
   w program. Rdzeń ustawia z nich domyślne `--hk-icon-*`; skórka ma własny zestaw (`skin.icon_set` – katalog
   `<nazwa>.svg|png`, jak katalog `Icons/` kompozycji AQQ) i nadpisuje pojedyncze nazwy (`skin.icons`), a czego nie

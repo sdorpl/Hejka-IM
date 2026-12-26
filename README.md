@@ -161,4 +161,4 @@ Błąd albo pomysł? [Napisz zgłoszenie](https://github.com/sdorpl/Hejka-IM/iss
 ## Licencja
 
 GPL-3.0-or-later ([`LICENSE`](LICENSE)). Szyfrowanie OMEMO korzysta z libsignal (AGPL-3.0-only), więc program w całości podlega
-warunkom AGPL-3.0 (GPL-3.0 §13 pozwala na takie połączenie). Ikony funkcji: [Phosphor](https://phosphoricons.com) (MIT).
+warunkom AGPL-3.0 (GPL-3.0 §13 pozwala na takie połączenie). Ikony funkcji: [Flat Color Icons](https://github.com/icons8/flat-color-icons) (Icons8, MIT) i [Phosphor](https://phosphoricons.com) (MIT).

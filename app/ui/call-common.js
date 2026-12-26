@@ -5,13 +5,13 @@
 window.HejkaCall = (() => {
   const { invoke, notice } = Hejka;
 
-  /** Okrągły przycisk z ikoną (maska ze zmiennej `--hk-icon-<nazwa>`, jak okienko dzwonienia – CSP bez `style`). */
+  /** Okrągły przycisk z ikoną (maska ze zmiennej `--hk-glyph-<nazwa>`, jak okienko dzwonienia – CSP bez `style`). */
   function button({ cls = "", icon, label, title, pressed, disabled, onClick }) {
     const { html, ref, nothing } = Lit;
     return html`<button type="button" class=${`call-button ${cls}`} title=${title || label} aria-label=${title || label}
       aria-pressed=${pressed === undefined ? nothing : String(pressed)} ?disabled=${disabled} @click=${onClick}>
       <span class="call-circle" aria-hidden="true"
-        ${ref((el) => { if (el) el.style.setProperty("--call-icon", `var(--hk-icon-${icon})`); })}></span>
+        ${ref((el) => { if (el) el.style.setProperty("--call-icon", `var(--hk-glyph-${icon})`); })}></span>
       <span class="call-label">${label}</span>
     </button>`;
   }

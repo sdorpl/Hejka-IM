@@ -3,7 +3,7 @@
   "kind": "skin",
   "id": "rozana",
   "name": "Różana",
-  "version": "2.2",
+  "version": "2.3",
   "author": "Hejka IM (na wzór kompozycji Sweet Dreams)",
   "description": "Różowo-fioletowa kompozycja na wzór kompozycji Sweet Dreams („dla niej”): fioletowa ramka i menu jako zakładki, różowy pasek z okrągłymi przyciskami, lista na jasnym różu w białej ramce, śliwkowe pogrubione nazwy i pochylone opisy, malinowe zaznaczenie, wiadomości na jasnych pasach z pogrubionym czasem i fioletowy pasek narzędzi.",
   "license": "MIT",
@@ -44,6 +44,7 @@
       "--hk-font": "12px/1.3 Verdana, \"DejaVu Sans\", sans-serif"
     },
     "stylesheet": "skin.css",
+    "icon_set": "ikony",
     "preview": {
       "list": "podglad/lista.png",
       "chat": "podglad/rozmowa.png"

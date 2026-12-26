@@ -25,6 +25,8 @@ Spis etapów: [PLAN.md](../PLAN.md)
   i źródłem); stany – **własne**, rysowane na wzór ikon stanów kompozycji Standard AQQ 3.0 (kształt i kolor jako
   wzór, bez kopiowania grafik AQQ). Odrzucone: Remix Icon (licencja niejasna od 2026), kolorowe Fluent
   (wycofywane), Papirus (kolory wpisane na stałe – bez skórki i kolorystyki).
+  **Zmiana 2026-12-26 (od 0.9.34):** akcje na kolorowe **Flat Color Icons** (MIT), brakujące – własne w tym stylu;
+  Phosphor tylko jako jednobarwne znaki na kolorowym tle ([05c](05c-ikony-skorek.md), punkt G).
 - ✅ Szablony HTML w skórkach (2026-12-07; zmienia decyzję 2026-12-06): skórka może podać szablony części okien
   jak kompozycje AQQ – własne znaczniki `{{…}}`, zdarzenia jako `data-hk-action`, bez skryptów, z walidacją
   w `hejka-theme` (etap 5b, „Szablony HTML”). Format skórek nadal własny, bez zgodności z kompozycjami AQQ.

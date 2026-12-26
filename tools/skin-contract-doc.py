@@ -86,12 +86,12 @@ def render(c):
         out += wrap(" ".join(parts), "  ")
     out.append("")
     out += wrap("**Ikony** (zmienna `--hk-icon-<nazwa>` z obrazkiem, atrybut `data-icon=\"<nazwa>\"` – ikona "
-                "w `::before`; zestaw wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):")
+                "w `::before`; zestaw wbudowany – `app/ui/icons/`, podmiana – `skin.icons`; na kolorowym tle – kółka rozmowy, przyciski akcentu, „Zamknij” ramki – jednobarwny znak `--hk-glyph-<nazwa>`, a przy ikonie skórki ona sama):")
     out.append("")
     states = {k: v["description"] for k, v in c["icons"].items() if v["kind"] == "state"}
     actions = {k: v["description"] for k, v in c["icons"].items() if v["kind"] == "action"}
-    out += wrap(f"- Stany (kolorowe, obrazek): {listing(states)}.", "  ")
-    out += wrap(f"- Akcje (maska w kolorze tekstu; ikona skórki – obrazek): {listing(actions)}.", "  ")
+    out += wrap(f"- Stany: {listing(states)}.", "  ")
+    out += wrap(f"- Akcje: {listing(actions)}.", "  ")
     return "\n".join(out) + "\n"
 
 

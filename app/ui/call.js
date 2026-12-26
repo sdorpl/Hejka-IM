@@ -53,7 +53,7 @@ function draw() {
         <p class="call-state" aria-live="polite">${state}</p>
       </section>`}
     ${ended ? nothing : html`<label class="call-volume" title=${tr("Głośność rozmówcy")}><span class="call-volume-icon" aria-hidden="true"
-        ${Lit.ref((el) => { if (el) el.style.setProperty("--call-icon", "var(--hk-icon-sound)"); })}></span>
+        ${Lit.ref((el) => { if (el) el.style.setProperty("--call-icon", "var(--hk-glyph-sound)"); })}></span>
       <input type="range" min="0" max="100" .value=${String(ui.volume)} aria-label=${tr("Głośność rozmówcy")} @input=${setVolume}></label>`}
     ${ended && view.retry ? html`<p class="call-retry">${tr("Ponawiam połączenie przez zapasowy serwer TURN")}
       <b>${view.fallback}</b>${view.retryIn ? ` ${tr("za {seconds} s", { seconds: view.retryIn })}` : "…"}. ${tr("Dźwięk i obraz (zaszyfrowane) przejdą przez ten serwer.")}</p>` : nothing}

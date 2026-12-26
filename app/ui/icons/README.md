@@ -4,99 +4,128 @@ Domyślny zestaw ikon programu (zmienne `--hk-icon-<nazwa>`, nazwy z kontraktu s
 opis dla autorów – `docs/DODATKI.md`). Skórka może mieć własny zestaw (`skin.icon_set` – katalog) i podmieniać pojedyncze ikony (`skin.icons`);
 brakujące biorą się stąd.
 
-## Stany – grafika własna (GPL-3.0)
+Od 0.9.34 zestaw jest kolorowy (decyzja użytkownika 2026-12-26). Plik z samym `currentColor` program rysuje jako
+maskę w kolorze tekstu (przyciski ramki), każdy inny – jako obrazek w swoich kolorach.
 
-`frame-minimize.svg`, `frame-maximize.svg`, `frame-restore.svg` – przyciski własnej ramki okna, rysunek własny
-Hejka IM (GPL-3.0), maska jak ikony akcji; „Zamknij” ramki to `close` (Phosphor).
+## Stany i ramka – grafika własna (GPL-3.0)
 
-`view-contacts.svg`, `view-rooms.svg` – ikony paska widoków („Kontakty”: osoba, „Czaty”: grupa osób), rysunek
-własny Hejka IM (GPL-3.0), w swoich kolorach (32 px; wcześniej `app/ui/img/`).
+`frame-minimize.svg`, `frame-maximize.svg`, `frame-restore.svg` – przyciski własnej ramki okna, jednobarwne.
 
 `state-*.svg` – rysunek własny Hejka IM na wzór koloru i znaczka ikon stanów kompozycji Standard AQQ 3.0
 (kula w kolorze stanu, znaczek: dymek, chmurka, zegar, minus, znak zapytania); bez kopiowania rysunku wzoru.
+`state-unread.svg` – koperta: nieprzeczytana wiadomość zamiast ikony stanu kontaktu.
 
-`state-unread.svg` (koperta – nieprzeczytana wiadomość zamiast ikony stanu kontaktu) i `view-notifications.svg`
-(dzwonek z dymkiem – widok „Powiadomienia”) – rysunek własny Hejka IM (GPL-3.0). `microphone.svg` (mikrofon – nagranie wiadomości głosowej w oknie rozmowy) – też rysunek własny, w stylu ikon akcji (dwie warstwy, tło 20%).
+## Akcje i pasek widoków – Flat Color Icons (MIT)
 
-## Akcje – Phosphor Icons, odmiana Duotone (MIT)
+Źródło: <https://github.com/icons8/flat-color-icons> (Icons8), pakiet npm `@iconify-json/flat-color-icons` 1.2.3,
+licencja MIT – `LICENSE-flat-color-icons`. Pliki pod nazwami Hejki; w kilku ciemne kolory są rozjaśnione, żeby były
+widoczne na ciemnym tle (`settings`, `advanced`, `call`, `camera`, `vcard`, `block`, `rooms`, `account`, `refresh`, `up`, `down`, pałąki kłódek),
+kilka jest złożonych z dwóch ikon. „Własna” – rysunek Hejka IM (GPL-3.0) w tym samym stylu: pole 48×48, płaskie plamy
+koloru, bez obrysu.
 
-Źródło: <https://phosphoricons.com>, pakiet npm `@phosphor-icons/core` 2.1.1 (`assets/duotone/`), licencja MIT –
-`LICENSE-phosphor`. Pliki bez zmian, tylko pod nazwami Hejki. Wstawiane jako maska (`mask-image`) w kolorze tekstu,
-więc biorą barwę ze skórki; warstwa tła Duotone (krycie 20%) daje jaśniejszy odcień tego samego koloru.
+Pasek widoków: `view-contacts` – `businessman`, `view-rooms` – `conference-call`, `view-notifications` – własna (dzwonek).
 
-| Hejka | Phosphor | Znaczenie |
+| Hejka | Flat Color | Znaczenie |
 |---|---|---|
-| `emoticons` | `smiley` | Emotki (pasek rozmowy) |
+| `emoticons` | własna | Emotki (pasek rozmowy) |
 | `call` | `phone` | Rozmowa głosowa |
-| `call-video` | `video-camera` | Rozmowa wideo |
-| `call-end` | `phone-disconnect` | Zakończ albo odrzuć rozmowę |
-| `mic-off` | `microphone-slash` | Wycisz mikrofon w rozmowie |
+| `call-video` | `video-call` | Rozmowa wideo |
+| `call-end` | `end-call` | Zakończ albo odrzuć rozmowę |
+| `mic-off` | własna | Wycisz mikrofon w rozmowie |
 | `camera` | `camera` | Zrób zdjęcie i wyślij do rozmówcy |
-| `camera-off` | `video-camera-slash` | Wyłącz kamerę w rozmowie |
-| `eraser` | `eraser` | Gumka – wyczyść okno rozmowy |
-| `history` | `clock-counter-clockwise` | Historia rozmów |
-| `attention` | `bell-ringing` | Poproś kontakt o uwagę (XEP-0224) |
-| `contact-add` | `user-plus` | Dodaj do listy kontaktów |
-| `rooms` | `users-three` | Pokoje rozmów, widok „Czaty” |
-| `tab-list` | `tabs` | Lista zakładek okna rozmów |
-| `typing-active` | `chat-circle` | Rozmówca aktywny w rozmowie |
-| `typing-composing` | `chat-circle-dots` | Rozmówca pisze |
-| `typing-paused` | `pause-circle` | Rozmówca przestał pisać |
-| `typing-inactive` | `moon` | Rozmówca nieaktywny |
-| `typing-gone` | `door-open` | Rozmówca zamknął rozmowę |
-| `vcard` | `identification-card` | Wizytówka |
-| `settings` | `gear` | Ustawienia |
-| `console` | `terminal-window` | Konsola XML |
-| `services` | `compass` | Przeglądarka usług |
-| `transport` | `arrows-left-right` | Transporty (bramki do innych sieci) |
-| `disconnect` | `plugs` | Rozłącz |
-| `quit` | `power` | Zakończ program |
-| `close` | `x` | Zamknij |
-| `message` | `chat-text` | Wiadomość, rozmowa |
-| `favorite` | `star` | Ulubione |
-| `search` | `magnifying-glass` | Szukaj |
-| `block` | `prohibit` | Zablokuj |
-| `refresh` | `arrows-clockwise` | Odśwież |
-| `edit` | `pencil-simple` | Zmień, edytuj |
-| `copy` | `copy` | Kopiuj |
-| `delete` | `trash` | Usuń |
-| `up` | `arrow-up` | W górę |
-| `down` | `arrow-down` | W dół |
-| `open` | `folder-open` | Otwórz |
-| `save` | `floppy-disk` | Zapisz |
-| `help` | `question` | Pomoc |
-| `about` | `info` | O programie |
-| `addons` | `puzzle-piece` | Dodatki i wtyczki |
-| `privacy` | `shield-check` | Prywatność, lista zablokowanych |
+| `camera-off` | `video-call` + własne przekreślenie | Wyłącz kamerę w rozmowie |
+| `eraser` | własna | Gumka – wyczyść okno rozmowy |
+| `history` | `clock` | Historia rozmów |
+| `attention` | `advertising` | Poproś kontakt o uwagę (XEP-0224) |
+| `contact-add` | `businessman` + `plus` | Dodaj do listy kontaktów |
+| `rooms` | `conference-call` | Pokoje rozmów, widok „Czaty” |
+| `tab-list` | własna | Lista zakładek okna rozmów |
+| `typing-active` | `comments` | Rozmówca aktywny w rozmowie |
+| `typing-composing` | `sms` | Rozmówca pisze |
+| `typing-paused` | własna | Rozmówca przestał pisać |
+| `typing-inactive` | własna | Rozmówca nieaktywny |
+| `typing-gone` | własna | Rozmówca zamknął rozmowę |
+| `vcard` | `business-contact` | Wizytówka |
+| `settings` | `settings` | Ustawienia |
+| `console` | `command-line` | Konsola XML |
+| `services` | `globe` | Przeglądarka usług |
+| `transport` | własna | Transporty (bramki do innych sieci) |
+| `disconnect` | własna | Rozłącz |
+| `quit` | własna | Zakończ program |
+| `close` | własna | Zamknij |
+| `message` | `comments` | Wiadomość, rozmowa |
+| `favorite` | własna | Ulubione |
+| `search` | `search` | Szukaj |
+| `block` | `cancel` | Zablokuj |
+| `refresh` | `refresh` | Odśwież |
+| `edit` | własna | Zmień, edytuj |
+| `copy` | własna | Kopiuj |
+| `delete` | `full-trash` | Usuń |
+| `up` | `up` | W górę |
+| `down` | `down` | W dół |
+| `open` | `opened-folder` | Otwórz |
+| `save` | własna | Zapisz |
+| `help` | `faq` | Pomoc |
+| `about` | `about` | O programie |
+| `addons` | `puzzle` | Dodatki i wtyczki |
+| `privacy` | `privacy` | Prywatność, lista zablokowanych |
 | `notice-info` | `info` | Komunikat: informacja |
-| `notice-warning` | `warning` | Komunikat: ostrzeżenie |
-| `notice-error` | `warning-circle` | Komunikat: błąd |
-| `notice-wait` | `hourglass` | Komunikat: trwa działanie |
-| `notice-secure` | `lock-simple` | Komunikat: połączenie szyfrowane, certyfikat |
-| `notice-ok` | `check-circle` | Komunikat: gotowe |
-| `account-add` | `user-circle-plus` | Dodaj konto |
-| `advanced` | `wrench` | Zaawansowane |
-| `command` | `lightning` | Komendy (Ad-Hoc) |
-| `transfers` | `arrows-down-up` | Transfery plików |
-| `avatar` | `user-circle` | Awatar |
-| `system-look` | `app-window` | Wygląd systemowy |
-| `room-add` | `plus-circle` | Utwórz (nowy pokój) |
-| `room-list` | `list-bullets` | Lista (pokoi) |
-| `sort` | `sort-ascending` | Sortowanie |
-| `group-add` | `folder-simple-plus` | Dodaj grupę |
-| `collapse` | `arrows-in-line-vertical` | Zwiń i rozwiń grupy |
-| `import-export` | `swap` | Import i eksport |
-| `mark-read` | `checks` | Oznacz jako przeczytane |
-| `reopen` | `arrow-counter-clockwise` | Przywróć zamknięte |
-| `timer` | `timer` | Ustawienia: automatyka |
-| `language` | `translate` | Ustawienia: język |
-| `notify` | `bell` | Powiadomienia |
-| `keyboard` | `keyboard` | Skróty klawiaturowe |
+| `notice-warning` | własna | Komunikat: ostrzeżenie |
+| `notice-error` | `high-priority` | Komunikat: błąd |
+| `notice-wait` | własna | Komunikat: trwa działanie |
+| `notice-secure` | `lock` | Komunikat: połączenie szyfrowane, certyfikat |
+| `notice-ok` | `ok` | Komunikat: gotowe |
+| `account-add` | `manager` + `plus` | Dodaj konto |
+| `advanced` | `support` | Zaawansowane |
+| `command` | `flash-on` | Komendy (Ad-Hoc) |
+| `transfers` | `up` + `down` | Transfery plików |
+| `avatar` | `portrait-mode` | Awatar |
+| `system-look` | `template` | Wygląd systemowy |
+| `room-add` | `conference-call` + `plus` | Utwórz (nowy pokój) |
+| `room-list` | `list` | Lista (pokoi) |
+| `sort` | `alphabetical-sorting-az` | Sortowanie |
+| `group-add` | `folder` + `plus` | Dodaj grupę |
+| `collapse` | własna | Zwiń i rozwiń grupy |
+| `import-export` | `import` + `export` | Import i eksport |
+| `mark-read` | `checkmark` ×2 | Oznacz jako przeczytane |
+| `reopen` | `undo` | Przywróć zamknięte |
+| `timer` | `alarm-clock` | Ustawienia: automatyka |
+| `language` | własna | Ustawienia: język |
+| `notify` | własna | Powiadomienia |
+| `keyboard` | własna | Skróty klawiaturowe |
 | `link` | `link` | Powiązania, odnośniki |
-| `account` | `user` | Konto |
-| `proxy` | `globe-hemisphere-west` | Proxy, sieć |
-| `skin` | `paint-brush` | Skórki |
-| `sound` | `speaker-high` | Dźwięki |
-| `settings-basic` | `sliders-horizontal` | Ustawienia: podstawowe (32 px) |
-| `settings-accounts` | `users` | Ustawienia: obsługa kont (32 px) |
-| `settings-look` | `palette` | Ustawienia: wygląd (32 px) |
+| `account` | `businessman` | Konto |
+| `proxy` | `org-unit` | Proxy, sieć |
+| `skin` | własna | Skórki |
+| `sound` | `speaker` | Dźwięki |
+| `settings-basic` | własna | Ustawienia: podstawowe (32 px) |
+| `settings-accounts` | `collaboration` | Ustawienia: obsługa kont (32 px) |
+| `settings-look` | własna | Ustawienia: wygląd (32 px) |
+| `microphone` | własna | Nagranie wiadomości głosowej, mikrofon w rozmowie |
+
+## Znaki jednobarwne (`glyph/`) – Phosphor Icons, odmiana Duotone (MIT)
+
+Na kolorowym tle (kółka dzwonienia i rozmowy, przyciski akcentu na telefonie, „Zamknij” ramki) kolorowa ikona
+ginie, dlatego te akcje mają też znak rysowany jako maska: zmienna `--hk-glyph-<nazwa>`, atrybut `data-glyph` obok
+`data-icon`. Gdy skórka podmienia ikonę, znaku nie ma i używana jest jej ikona.
+Źródło: <https://phosphoricons.com>, npm `@phosphor-icons/core` 2.1.1, `glyph/LICENSE-phosphor`; `microphone` własny.
+
+| Znak | Phosphor |
+|---|---|
+| `call` | `phone` |
+| `call-video` | `video-camera` |
+| `call-end` | `phone-disconnect` |
+| `mic-off` | `microphone-slash` |
+| `microphone` | własny |
+| `camera-off` | `video-camera-slash` |
+| `sound` | `speaker-high` |
+| `close` | `x` |
+| `contact-add` | `user-plus` |
+| `room-add` | `plus-circle` |
+| `rooms` | `users-three` |
+| `save` | `floppy-disk` |
+| `search` | `magnifying-glass` |
+| `avatar` | `user-circle` |
+| `block` | `prohibit` |
+| `group-add` | `folder-simple-plus` |
+| `notify` | `bell` |

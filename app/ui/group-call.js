@@ -76,7 +76,7 @@ function draw() {
     </div>
     ${peers.length ? nothing : html`<p class="gcall-wait" aria-live="polite">${tr("Czekam na inne osoby z tego pokoju…")}</p>`}
     <label class="call-volume" title=${tr("Głośność rozmówców")}><span class="call-volume-icon" aria-hidden="true"
-      ${Lit.ref((el) => { if (el) el.style.setProperty("--call-icon", "var(--hk-icon-sound)"); })}></span>
+      ${Lit.ref((el) => { if (el) el.style.setProperty("--call-icon", "var(--hk-glyph-sound)"); })}></span>
       <input type="range" min="0" max="100" .value=${String(view.volume)} aria-label=${tr("Głośność rozmówców")} @input=${setVolume}></label>
     <footer class="call-controls">
       ${button({ icon: view.muted ? "mic-off" : "microphone", label: view.muted ? tr("Wyciszony") : tr("Mikrofon"),

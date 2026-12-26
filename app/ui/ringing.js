@@ -9,12 +9,12 @@
   const { avatarNode } = Hejka;
 
   /**
-   * Kółko przycisku z białą ikoną: kształt ikony (wbudowanej albo ze skórki, `--hk-icon-<nazwa>` z common.js)
+   * Kółko przycisku z białą ikoną: kształt ikony (wbudowanej albo ze skórki, `--hk-glyph-<nazwa>` z common.js)
    * jako maska – także kolorowa ikona skórki jest biała na zielonym i czerwonym. Zmienna CSS przez CSSOM
    * (`ref`), bo CSP nie dopuszcza atrybutu `style`.
    */
   const circle = (icon) => Lit.html`<span class="ring-circle" aria-hidden="true"
-    ${Lit.ref((el) => { if (el) el.style.setProperty("--ring-icon", `var(--hk-icon-${icon})`); })}></span>`;
+    ${Lit.ref((el) => { if (el) el.style.setProperty("--ring-icon", `var(--hk-glyph-${icon})`); })}></span>`;
 
   /** Pierwsza litera nazwy – zamiast pustego awatara. */
   const initial = (s) => (String(s || "?").trim().match(/\p{L}|\p{N}/u) || ["?"])[0].toUpperCase();

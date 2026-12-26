@@ -49,3 +49,10 @@ programu bez osobnego pliku.
 - ✅ **F. Decyzje użytkownika:** ✅ układ – podkatalog nazwany identyfikatorem dodatku wprost w katalogu ikon
   (`icons/gg/`; identyfikator, nie nazwa wyświetlana – bez spacji i polskich znaków; 2026-12-19); GIF z animacją, do 64 KiB,
   64×64 px i 100 klatek; skórka podmienia też ikonę zasobnika i okna (2026-12-22).
+- ✅ **G. Kolorowe ikony domyślne** (zlecenie użytkownika 2026-12-26, od 0.9.34)**.** Zestaw wbudowany zamiast
+  jednobarwnych ikon Phosphor ma kolorowe **Flat Color Icons** (Icons8, MIT; wybór użytkownika), a czego w paczce brakuje –
+  rysunki własne w tym samym stylu; ikony stanów bez zmian. Kolorowe pliki rysowane są jako obrazek, jednobarwne (`currentColor`)
+  jako maska. Na kolorowym tle (kółka rozmowy, przyciski akcentu, „Zamknij” ramki) zostają jednobarwne znaki
+  `icons/glyph/` (`--hk-glyph-<nazwa>`, `data-glyph`). Ikona wyłączonego przycisku jest szara i przygaszona. Skórki
+  z własnymi ikonami bez zmian. Skórka „Różana” (2.3) ma na życzenie użytkownika (2026-12-27) poprzedni zestaw programu – Phosphor Duotone
+  w `icon_set`; jednobarwny SVG skórki jest od tej wersji maską w kolorze tekstu. Spis źródeł: `app/ui/icons/README.md`.

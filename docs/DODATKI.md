@@ -121,7 +121,8 @@ pokazuje zamiast programu (`add`, `register`, `edit`, `password`, `remove`). Opi
   z paczki, rozpoznawany po zawartości; ruchomy GIF przy wyłączonych animacjach stoi na pierwszej klatce; wspólny limit obrazków skórki. SVG: korzeń `<svg>`
   z kwadratowym `viewBox`, bez `<script>`, `<style>`, `<foreignObject>`, `<image>`, `<use>`, odnośników (`href`)
   i atrybutów `on…`. Ikona skórki zastępuje wbudowaną i jest rysowana
-  w swoich kolorach (wbudowane ikony akcji to maska w kolorze tekstu); kolorystyka jej nie zmienia. Wygodny
+  w swoich kolorach (tak jak kolorowe ikony wbudowane; do 0.9.33 wbudowane akcje były maską w kolorze tekstu); kolorystyka jej nie zmienia. Od 0.9.34 SVG,
+  w którym każdy kolor to `currentColor`, jest rysowany jako maska w kolorze tekstu (wzór: skórka „Różana”); starszy program pokaże go na czarno. Wygodny
   rozmiar PNG: 16×16 albo 32×32 (wyraźna przy powiększeniu 2×). Nieznana nazwa, plik spoza paczki, inny
   rodzaj albo SVG z zabronionymi częściami – odmowa instalacji. Wszystkie ikony wbudowane na jednej stronie
   (do porównania) – `python3 -I tools/icon-sheet.py`. W arkuszu ikonę dostaniesz też przez `var(--hk-icon-<nazwa>)`, a element z atrybutem
@@ -759,40 +760,41 @@ telefonu – nagłówek sekcji listy (domyślnie --hk-accent)).
   `close`.
 
 **Ikony** (zmienna `--hk-icon-<nazwa>` z obrazkiem, atrybut `data-icon="<nazwa>"` – ikona w `::before`; zestaw
-wbudowany – `app/ui/icons/`, podmiana – `skin.icons`):
+wbudowany – `app/ui/icons/`, podmiana – `skin.icons`; na kolorowym tle – kółka rozmowy, przyciski akcentu, „Zamknij”
+ramki – jednobarwny znak `--hk-glyph-<nazwa>`, a przy ikonie skórki ona sama):
 
-- Stany (kolorowe, obrazek): `state-available` (stan „Połączony”), `state-chatty` (stan „Wolny”), `state-away` (stan
-  „Oddalony”), `state-extended-away` (stan „Nieobecny”), `state-busy` (stan „Nie przeszkadzać”), `state-unavailable`
-  (stan „Rozłączony”), `state-unknown` (stan nieznany (np. kontakt bez autoryzacji)), `state-connecting` (łączenie),
+- Stany: `state-available` (stan „Połączony”), `state-chatty` (stan „Wolny”), `state-away` (stan „Oddalony”),
+  `state-extended-away` (stan „Nieobecny”), `state-busy` (stan „Nie przeszkadzać”), `state-unavailable` (stan
+  „Rozłączony”), `state-unknown` (stan nieznany (np. kontakt bez autoryzacji)), `state-connecting` (łączenie),
   `state-unread` (znak nieprzeczytanej wiadomości w miejscu ikony stanu kontaktu (etap 11)), `view-contacts` (pasek
   widoków: „Kontakty” (32 px, w swoich kolorach)), `view-rooms` (pasek widoków: „Czaty” – pokoje rozmów (32 px, w
   swoich kolorach)), `view-notifications` (pasek widoków: „Powiadomienia” – ostatnie rozmowy i zdarzenia (32 px, w
   swoich kolorach)).
-- Akcje (maska w kolorze tekstu; ikona skórki – obrazek): `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka –
-  wyczyść okno rozmowy), `microphone` (Nagraj wiadomość głosową (pasek rozmowy)), `call` (Rozmowa głosowa (pasek
-  rozmowy, menu kontaktu)), `call-video` (Rozmowa wideo (pasek rozmowy, menu kontaktu)), `call-end` (Zakończ albo
-  odrzuć rozmowę (okno rozmowy audio/video)), `mic-off` (Wycisz mikrofon (okno rozmowy audio/video)), `camera` (Zrób
-  zdjęcie i wyślij (okno rozmowy)), `camera-off` (Wyłącz kamerę (okno rozmowy audio/video)), `history` (Archiwum
-  rozmów), `attention` (Poproś kontakt o uwagę (pasek rozmowy)), `contact-add` (Dodaj do listy kontaktów), `rooms`
-  (Pokoje rozmów, widok „Czaty”), `frame-minimize` (Ramka okna: minimalizuj), `frame-maximize` (Ramka okna:
-  maksymalizuj), `frame-restore` (Ramka okna: przywróć (okno zmaksymalizowane)), `tab-list` (Lista zakładek okna
-  rozmów), `typing-active` (Rozmówca aktywny w rozmowie), `typing-composing` (Rozmówca pisze), `typing-paused`
-  (Rozmówca przestał pisać), `typing-inactive` (Rozmówca nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę),
-  `vcard` (Wizytówka), `settings` (Ustawienia), `console` (Konsola XML), `services` (Przeglądarka usług), `transport`
-  (Transporty (bramki do innych sieci)), `disconnect` (Rozłącz), `quit` (Zakończ program), `close` (Zamknij),
-  `message` (Wiadomość, rozmowa), `favorite` (Ulubione), `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież),
-  `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete` (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save`
-  (Zapisz), `help` (Pomoc), `about` (O programie), `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista
-  zablokowanych), `notice-info` (Komunikat: informacja), `notice-warning` (Komunikat: ostrzeżenie), `notice-error`
-  (Komunikat: błąd), `notice-wait` (Komunikat: trwa działanie), `notice-secure` (Komunikat: połączenie szyfrowane,
-  certyfikat), `notice-ok` (Komunikat: gotowe), `account-add` (Dodaj konto), `advanced` (Zaawansowane), `command`
-  (Komendy (Ad-Hoc)), `transfers` (Transfery plików), `avatar` (Awatar), `system-look` (Wygląd systemowy), `room-add`
-  (Utwórz (nowy pokój)), `room-list` (Lista (pokoi)), `sort` (Sortowanie), `group-add` (Dodaj grupę), `collapse` (Zwiń
-  i rozwiń grupy), `import-export` (Import i eksport), `mark-read` (Oznacz jako przeczytane), `reopen` (Przywróć
-  zamknięte), `timer` (Ustawienia: automatyka), `language` (Ustawienia: język), `notify` (Powiadomienia), `keyboard`
-  (Skróty klawiaturowe), `link` (Powiązania, odnośniki), `account` (Konto), `proxy` (Proxy, sieć), `skin` (Skórki),
-  `sound` (Dźwięki), `settings-basic` (Ustawienia: podstawowe (32 px)), `settings-accounts` (Ustawienia: obsługa kont
-  (32 px)), `settings-look` (Ustawienia: wygląd (32 px)).
+- Akcje: `emoticons` (Emotki (pasek rozmowy)), `eraser` (Gumka – wyczyść okno rozmowy), `microphone` (Nagraj wiadomość
+  głosową (pasek rozmowy)), `call` (Rozmowa głosowa (pasek rozmowy, menu kontaktu)), `call-video` (Rozmowa wideo
+  (pasek rozmowy, menu kontaktu)), `call-end` (Zakończ albo odrzuć rozmowę (okno rozmowy audio/video)), `mic-off`
+  (Wycisz mikrofon (okno rozmowy audio/video)), `camera` (Zrób zdjęcie i wyślij (okno rozmowy)), `camera-off` (Wyłącz
+  kamerę (okno rozmowy audio/video)), `history` (Archiwum rozmów), `attention` (Poproś kontakt o uwagę (pasek
+  rozmowy)), `contact-add` (Dodaj do listy kontaktów), `rooms` (Pokoje rozmów, widok „Czaty”), `frame-minimize` (Ramka
+  okna: minimalizuj), `frame-maximize` (Ramka okna: maksymalizuj), `frame-restore` (Ramka okna: przywróć (okno
+  zmaksymalizowane)), `tab-list` (Lista zakładek okna rozmów), `typing-active` (Rozmówca aktywny w rozmowie),
+  `typing-composing` (Rozmówca pisze), `typing-paused` (Rozmówca przestał pisać), `typing-inactive` (Rozmówca
+  nieaktywny), `typing-gone` (Rozmówca zamknął rozmowę), `vcard` (Wizytówka), `settings` (Ustawienia), `console`
+  (Konsola XML), `services` (Przeglądarka usług), `transport` (Transporty (bramki do innych sieci)), `disconnect`
+  (Rozłącz), `quit` (Zakończ program), `close` (Zamknij), `message` (Wiadomość, rozmowa), `favorite` (Ulubione),
+  `search` (Szukaj), `block` (Zablokuj), `refresh` (Odśwież), `edit` (Zmień, edytuj), `copy` (Kopiuj), `delete`
+  (Usuń), `up` (W górę), `down` (W dół), `open` (Otwórz), `save` (Zapisz), `help` (Pomoc), `about` (O programie),
+  `addons` (Dodatki i wtyczki), `privacy` (Prywatność, lista zablokowanych), `notice-info` (Komunikat: informacja),
+  `notice-warning` (Komunikat: ostrzeżenie), `notice-error` (Komunikat: błąd), `notice-wait` (Komunikat: trwa
+  działanie), `notice-secure` (Komunikat: połączenie szyfrowane, certyfikat), `notice-ok` (Komunikat: gotowe),
+  `account-add` (Dodaj konto), `advanced` (Zaawansowane), `command` (Komendy (Ad-Hoc)), `transfers` (Transfery
+  plików), `avatar` (Awatar), `system-look` (Wygląd systemowy), `room-add` (Utwórz (nowy pokój)), `room-list` (Lista
+  (pokoi)), `sort` (Sortowanie), `group-add` (Dodaj grupę), `collapse` (Zwiń i rozwiń grupy), `import-export` (Import
+  i eksport), `mark-read` (Oznacz jako przeczytane), `reopen` (Przywróć zamknięte), `timer` (Ustawienia: automatyka),
+  `language` (Ustawienia: język), `notify` (Powiadomienia), `keyboard` (Skróty klawiaturowe), `link` (Powiązania,
+  odnośniki), `account` (Konto), `proxy` (Proxy, sieć), `skin` (Skórki), `sound` (Dźwięki), `settings-basic`
+  (Ustawienia: podstawowe (32 px)), `settings-accounts` (Ustawienia: obsługa kont (32 px)), `settings-look`
+  (Ustawienia: wygląd (32 px)).
 <!-- kontrakt:koniec -->
 
 ## Zestaw emotikon (`"kind": "emoticons"`)

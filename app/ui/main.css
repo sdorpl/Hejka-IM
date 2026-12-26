@@ -229,6 +229,8 @@ html[data-hk-avatar="circle"] { --hk-avatar-radius: 50%; }
   -webkit-mask: center / contain no-repeat;
   mask: center / contain no-repeat;
 }
+/* Kolorowa ikona nie szarzeje razem z napisem. */
+:disabled[data-icon]::before { opacity: 0.45; filter: grayscale(1); }
 
 /* Stan: ikona stanu (reguły z common.js); bez ikon – kropka w kolorze stanu */
 .status-dot {
@@ -1150,8 +1152,8 @@ html.touch-modern .ev-list .event-row.unread .ev-time { color: var(--hk-accent);
 .ev-lead .ev-avatar.empty::after { content: attr(data-initial); }
 .ev-lead .ev-dot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--hk-bg); }
 .ev-lead .ev-kind { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%;
-  background: var(--hk-accent); color: var(--hk-bg-deep); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--hk-bg); }
-.ev-lead .ev-kind[data-icon]::before { width: 12px; height: 12px; margin: 0; }
+  background: var(--hk-card); color: var(--hk-fg); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--hk-bg); }
+.ev-lead .ev-kind[data-icon]::before { width: 14px; height: 14px; margin: 0; }
 .ev-tile { width: 44px; height: 44px; border-radius: 12px; background: var(--hk-card); border: 1px solid var(--hk-card-border);
   box-sizing: border-box; display: grid; place-items: center; }
 .ev-tile.warn { border-color: var(--hk-error, #d92d20); }

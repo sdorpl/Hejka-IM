@@ -1023,7 +1023,7 @@ mod tests {
         // Brakujące – z zestawu domyślnego (wbudowanego).
         let all = crate::icons::for_window(&s.icons);
         assert_eq!(all.len(), crate::icons::builtin().len());
-        assert!(all.iter().find(|i| i.name == "history").unwrap().mask);
+        assert!(all.iter().any(|i| i.name == "history" && !i.url.is_empty()));
         for bad in [
             r#"{"icon_set":"../ikony"}"#,
             r#"{"icon_set":"/ikony"}"#,

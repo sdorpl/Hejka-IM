@@ -737,8 +737,9 @@ const Hejka = (() => {
   }
 
   // Ikony (wbudowane albo ze skórki; rdzeń sprawdził pliki): zmienne --hk-icon-<nazwa> i reguły –
-  // element z atrybutem data-icon dostaje ikonę w ::before (akcje – maska w kolorze tekstu,
-  // stany i ikony skórki – obrazek), kropka stanu – ikonę stanu. Nazwa i adres jeszcze raz
+  // element z atrybutem data-icon dostaje ikonę w ::before (kolorowe – obrazek, jednobarwne – maska w kolorze
+  // tekstu), kropka stanu – ikonę stanu. Z atrybutem data-glyph (kolorowe tło) i w kółkach rozmowy: jednobarwny
+  // znak `--hk-glyph-<nazwa>` jako maska, a gdy go nie ma (ikona skórki) – ikona. Nazwa i adres jeszcze raz
   // sprawdzane, bo trafiają do tekstu arkusza.
   function applyIcons(icons) {
     const root = document.documentElement.style;
@@ -756,6 +757,13 @@ const Hejka = (() => {
       rules.push(i.mask
         ? `${sel} { background-color: currentColor; -webkit-mask-image: var(${v}); mask-image: var(${v}); }`
         : `${sel} { background-image: var(${v}); }`);
+      const glyph = ICON_URL.test(i.glyph || "") ? i.glyph : null;
+      const g = `--hk-glyph-${i.name}`;
+      root.setProperty(g, `url("${glyph || i.url}")`);
+      iconVars.push(g);
+      if (glyph) {
+        rules.push(`[data-glyph]${sel} { background: currentColor; -webkit-mask-image: var(${g}); mask-image: var(${g}); }`);
+      }
     }
     for (const [status, name] of Object.entries(STATE_ICONS)) {
       if (!have.has(name)) continue;
@@ -948,7 +956,7 @@ const Hejka = (() => {
     if (frame.icon) el.dataset.status = frame.icon;
   }
 
-  const frameButton = (id, label, icon, run) => view`<button type="button" id=${id} title=${label} aria-label=${label} data-icon=${icon}
+  const frameButton = (id, label, icon, run) => view`<button type="button" id=${id} title=${label} aria-label=${label} data-icon=${icon} data-glyph
     @mousedown=${(ev) => ev.stopPropagation()} @click=${(ev) => { ev.stopPropagation(); run(); }}></button>`;
 
   async function frameMaximized(win) {

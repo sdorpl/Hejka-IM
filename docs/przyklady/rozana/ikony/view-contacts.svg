@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Hejka IM (GPL-3.0): ikona widoku „Kontakty” – jedna osoba. Grafika własna. -->
+  <defs>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe2c4"/><stop offset="1" stop-color="#e9b98f"/>
+    </linearGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6fb2ff"/><stop offset="1" stop-color="#2a6cc8"/>
+    </linearGradient>
+  </defs>
+  <path d="M5 30c0-7 4.9-11 11-11s11 4 11 11z" fill="url(#shirt)" stroke="#173f78" stroke-width="1"/>
+  <circle cx="16" cy="11" r="6.5" fill="url(#skin)" stroke="#8a5a36" stroke-width="1"/>
+  <path d="M9.6 10.2c.4-4.2 3.2-6.4 6.6-6.4 3.5 0 6 2.2 6.2 6.1-1.6-1.6-3.6-2.3-6.4-2.3-2.6 0-4.6.8-6.4 2.6z" fill="#6b4a2b"/>
+</svg>

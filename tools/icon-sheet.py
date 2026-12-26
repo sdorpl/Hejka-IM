@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Arkusz wszystkich ikon wbudowanych (app/ui/icons/) do oceny na zrzucie: 1× i 2×, na jasnym i ciemnym tle,
-akcje jako maska w kolorze tekstu (jak w oknach), stany jako obrazek. Nazwy i rodzaje – kontrakt skórek.
+jednobarwne (`currentColor`) jako maska w kolorze tekstu, kolorowe jako obrazek (jak w oknach). Nazwy i rodzaje – kontrakt skórek.
 Pod nimi ikony dodatków z sąsiednich repozytoriów (../Hejka-*/addon) pod nazwami `<dodatek>/<klucz>`, których
 szuka zestaw ikon kompozycji (`icon_set`).
 
@@ -36,7 +36,7 @@ def main():
     for name, spec in contract["icons"].items():
         url = (ICONS / f"{name}.svg").resolve().as_uri()
         style = (f"-webkit-mask-image:url('{url}');mask-image:url('{url}');background-color:currentColor"
-                 if spec["kind"] == "action" else f"background-image:url('{url}')")
+                 if "currentColor" in (ICONS / f"{name}.svg").read_text(encoding="utf-8") else f"background-image:url('{url}')")
         cells.append(f'<div class="c" title="{html.escape(spec["description"])}"><i style="{style}"></i>'
                      f'<i class="x2" style="{style}"></i><span>{html.escape(name)}</span></div>')
     for name, file in addon_icons():
