@@ -704,6 +704,13 @@ program w HTML/CSS, skórka ją tylko stylizuje (`skin.frame: true`, części `#
   `<html>`. Dotyczy każdej skórki z `frame_transparent`. Na Linuksie WebKitGTK tej ścieżki nie ma (kod tylko dla
   Windows); na Windows sprawdzone kompilacją, nie w oknie.
   Przepuszczanie kliknięć przez cień – ✖ (Tauri nie ma kształtu okna).
+  **Zaokrąglenia ramki nieprzezroczystej (2026-12-26):** skórka z ramką bez `frame_transparent` ma zaokrąglone rogi
+  wszędzie, gdzie okna mogą być przezroczyste (dotąd tylko w Windows 11, który robi to sam). `common.js` `frameRound`
+  ustawia `data-hk-rounded`, a `main.css` przycina `<html>` przez `clip-path` i rysuje obramowanie na `::after`, bo pasek
+  tytułu i treść zakrywają łuk. Chromium bierze jednolity kolor tła `<html>` na całe okno i go nie przycina (obrazki tak),
+  więc kolor przechodzi do `--hk-frame-fill` na `::before`. Promień: `--hk-frame-radius` (8 px; `0px` w skórce – proste
+  rogi). Po zmaksymalizowaniu, przyklejeniu i bez kompozytora rogi są proste. Windows 8 i 10: bez cienia systemu, bo
+  jest prostokątny (`platform::set_frame`); na tych systemach niesprawdzone na maszynie.
 
 ### Kontrakt skórek (projekt)
 

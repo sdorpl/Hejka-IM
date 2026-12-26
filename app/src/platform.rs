@@ -326,13 +326,15 @@ pub fn frame_failed(window: WebviewWindow) {
     let _ = window;
 }
 
-/// Ramka systemu albo własna (bez dekoracji; na Windows – cień i zaokrąglenia systemu 11, chyba że
-/// skórka rysuje własny cień – wtedy cień systemu objąłby też przezroczysty margines).
+/// Ramka systemu albo własna (bez dekoracji; na Windows 11 – cień i zaokrąglenia systemu, chyba że
+/// skórka rysuje własny cień – wtedy cień systemu objąłby też przezroczysty margines). Windows 8 i 10 rysują
+/// cień prostokątny, z linią na krawędzi, która zostałaby w rogach zaokrąglonych przez okno (`frameRound`
+/// w `common.js`) – tam bez cienia systemu.
 #[cfg(desktop)]
 fn set_frame(w: &WebviewWindow, custom: bool, shadow: u32) {
     let _ = w.set_decorations(!custom);
     #[cfg(target_os = "windows")]
-    let _ = w.set_shadow(custom && shadow == 0);
+    let _ = w.set_shadow(custom && shadow == 0 && fluent_support().mica);
     #[cfg(not(target_os = "windows"))]
     let _ = shadow;
 }

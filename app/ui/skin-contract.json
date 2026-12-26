@@ -524,6 +524,7 @@
     "[data-hk-active]": "okno aktywne: true, false (na <html>, przy własnej ramce)",
     "[data-hk-maximized]": "okno zmaksymalizowane albo przyklejone do krawędzi ekranu (na <html>, przy własnej ramce)",
     "[data-hk-transparent]": "ramka przezroczysta: tło <html> przezroczyste (na <html>, skin.frame_transparent przy własnej ramce)",
+    "[data-hk-rounded]": "program zaokrągla rogi ramki (na <html>): flat, image; bez skin.frame_transparent, gdy okna mogą być przezroczyste",
     "[data-hk-shadow]": "okno z cieniem ramki (na <html>, skin.frame_shadow); --hk-sh – margines cienia w px (0 po maksymalizacji)",
     "[data-hk-avatar]": "kształt awatarów (na <html>): square, circle (wybór użytkownika albo skin.avatar); przy circle program ustawia oknom wtyczek --hk-avatar-radius: 50%",
     ".nick-N": "kolor pseudonimu w pokoju: .nick-1 … .nick-24",
@@ -570,6 +571,8 @@
   "variables": {
     "--hk-sh": "margines cienia ramki w px (ustawia program, skórka tylko czyta; 0 bez cienia i po maksymalizacji)",
     "--hk-frame-shadow": "cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)",
+    "--hk-frame-radius": "promień rogów nieprzezroczystej ramki okna (8px; 0px – proste rogi)",
+    "--hk-frame-fill": "kolor tła ramki pod zaokrąglonymi rogami (ustawia program, skórka tylko czyta)",
     "--hk-avatar-radius": "zaokrąglenie elementów w kształcie awatara (ustawia program przy awatarach okrągłych: 50%, skórka tylko czyta)",
     "--hk-bg": "tło okien",
     "--hk-bg-deep": "tło pól i pasków",

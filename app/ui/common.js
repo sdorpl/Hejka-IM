@@ -900,6 +900,19 @@ const Hejka = (() => {
       delete html.dataset.hkShadow;
       html.style.removeProperty("--hk-frame-shadow");
     }
+    frame.round = html.dataset.hkFrame !== undefined && html.dataset.hkTransparent === undefined && style.transparent_ok !== false;
+    frameRound();
+  }
+
+  /** Zaokrąglone rogi nieprzezroczystej ramki (main.css, `data-hk-rounded`): kolor tła <html> według skórki przechodzi
+   * do `--hk-frame-fill`. Liczony od nowa po zmianie skórki i aktywności okna (skórka może mieć inne tło nieaktywnego). */
+  function frameRound() {
+    delete html.dataset.hkRounded;
+    if (!frame.round) return html.style.removeProperty("--hk-frame-fill");
+    const css = getComputedStyle(html);
+    const [color, image] = [css.backgroundColor, css.backgroundImage];
+    html.style.setProperty("--hk-frame-fill", color);
+    html.dataset.hkRounded = image === "none" ? "flat" : "image";
   }
 
   // ---------------------------------------------------------------- własna ramka okna
@@ -907,7 +920,7 @@ const Hejka = (() => {
   // tytułu – ikona, tytuł, przyciski według wzoru okna (rdzeń: `platform::frame_of`), strefy zmiany rozmiaru.
   // Wzór: ramka kompozycji AQQ 3.0; kod na podstawie AQQ-RS (app/ui/skin.js – pasek, przeciąganie, strefy), MIT.
   // Przeciąganie i dwuklik (maksymalizacja) – `data-tauri-drag-region`; uprawnienia – app/capabilities/frame.json.
-  const frame = { key: null, unlisten: [], icon: null, tabsMark: null };
+  const frame = { key: null, unlisten: [], icon: null, tabsMark: null, round: false };
   // Tytuł paska idzie za tytułem okna: setTitle() okien zmienia też <title>.
   try {
     const W = window.__TAURI__.window.Window;
@@ -974,7 +987,7 @@ const Hejka = (() => {
       // Pasek się nie zbudował – bez niego okna nie dałoby się przesunąć: ramka systemu.
       document.getElementById("titlebar")?.remove();
       document.getElementById("frame-bg")?.remove();
-      for (const a of ["hkFrame", "hkActive", "hkMaximized", "hkTiled", "hkTransparent", "hkShadow"]) delete html.dataset[a];
+      for (const a of ["hkFrame", "hkActive", "hkMaximized", "hkTiled", "hkTransparent", "hkShadow", "hkRounded"]) delete html.dataset[a];
       invoke("frame_failed").catch(() => {});
       notice(tr("Ramka skórki: {error}", { error: e }));
     }
@@ -1030,7 +1043,7 @@ const Hejka = (() => {
     win.listen("frame-tiled", (ev) => { frame.tiled = ev.payload === true; frameMaximized(win); })
       .then((u) => frame.unlisten.push(u)).catch(() => {});
     win.onResized(() => frameMaximized(win)).then((u) => frame.unlisten.push(u)).catch(() => {});
-    win.onFocusChanged((ev) => { html.dataset.hkActive = String(ev.payload === true); })
+    win.onFocusChanged((ev) => { html.dataset.hkActive = String(ev.payload === true); frameRound(); })
       .then((u) => frame.unlisten.push(u)).catch(() => {});
   }
 

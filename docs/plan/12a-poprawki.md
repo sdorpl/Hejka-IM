@@ -150,3 +150,6 @@ okna) i na Androidzie (emulator albo telefon, kopia `pl.hejka.im.test`).
   kompozytora w czasie pracy zostawiało czarne rogi. ✅ X11 pod KWin (od 0.9.29): KWin nie podaje tam stanu
   przyklejenia, więc program rozpoznaje je z położenia okna (połowa albo ćwiartka obszaru roboczego,
   `platform.rs` `snapped`, test jednostkowy); ☐ na żywo w KDE X11 niesprawdzone. ☐ Windows 10 – tylko przegląd kodu, bez zrzutów (brak maszyny).
+  Zgłoszenie 2026-12-26 (KDE i Windows 8: ramki skórek mają proste rogi): ✅ program sam zaokrągla każdą ramkę
+  nieprzezroczystą (`data-hk-rounded`, promień `--hk-frame-radius`, 8 px), bez zmian w skórkach; Windows 8 i 10 bez
+  prostokątnego cienia systemu. Sprawdzone w programie na WebKitGTK i na arkuszach w Chromium 159; ☐ Windows 8 i 10 na maszynie.
