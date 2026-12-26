@@ -221,8 +221,8 @@ html[data-hk-active="false"] #titlebar { color: var(--hk-dim); }
   padding: 3px 6px;
   margin: 1px 0;
   border-radius: 0;
-  transition: background-color 0.1s ease;
 }
+/* Bez płynnego przejścia tła: przy ruchu myszy nad listą rysowało kilka razy więcej klatek (85% kosztu ruchu). */
 .contact:hover { background: var(--std-hover); }
 .contact.selected {
   margin-inline: -4px;

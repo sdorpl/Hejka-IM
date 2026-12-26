@@ -2183,6 +2183,7 @@
     "Nie można zareagować na tę wiadomość": "You cannot react to this message",
     "Wiadomości nie ma już w rozmowie": "The message is no longer in the chat",
     "Ta wiadomość nie jest ankietą": "This message is not a poll",
+    "Polecenie tylko dla okna rozmów": "This command is for the chat window only",
     "Plik źródeł powiadomień jest uszkodzony: {error}": "The notification sources file is corrupted: {error}",
     "Plik źródeł powiadomień jest uszkodzony – zmiany nie zostaną zapisane.": "The notification sources file is corrupted – changes will not be saved.",
     "Nieprawidłowy identyfikator źródła": "Invalid source ID",

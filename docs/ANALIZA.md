@@ -2504,6 +2504,13 @@ serwer, login, hasło dwukrotnie) i komunikaty z `Const.lng` – `UserNameConfli
 - **Dźwięk** (`tone`): `AudioContext` jest usypiany po sygnale; działający budził procesor ok. 1000 razy na sekundę.
 - **AppImage**: tylko wtyczki GStreamera z `packaging/linux/gstreamer-plugins.txt` (`tools/gstreamer-set.sh`). Paczka
   montuje się za każdym razem pod inną ścieżką, więc GStreamer sprawdza je przy każdym starcie, a okno na to czeka.
+- **Zbędne klatki** (2026-12-26): każda klatka okna obciąża też wątek główny programu. Płynna zmiana tła wiersza
+  (`transition` w `.contact`) dawała 85% kosztu ruchu myszy nad listą – skórka Standard 1.5 zmienia tło od razu. Animacja
+  `opacity` składa okno 60 razy na sekundę nawet przy `steps()`, dlatego kropka „łączy się” (`hk-blink`) miga przez
+  `visibility`. W skórkach nie dawać `transition` wierszom list ani stałych animacji `opacity`.
+- **Zamykanie okna rozmów** (2026-12-26): po ostatniej karcie okno pyta rdzeń (`chat_window_leave`). Gdy w tej chwili
+  otworzyła się nowa rozmowa, okno zostaje i wczytuje karty; gdy już znika – `chat_window_closed` otwiera nowe i nie
+  zamyka tej rozmowy. Zamknięcie przyciskiem okna dalej zamyka wszystkie karty.
 - **AppImage a rozmowy**: `libsrtp2` z Debiana i Ubuntu szyfruje przez NSS, a `libnss3` ładuje `libsoftokn3`
   i `libfreebl3` dopiero w trakcie działania – pakowacz ich nie widzi. Z modułami innej wersji z systemu użytkownika
   SRTP się nie uruchamia (`Could not initialize SRTP encoder`): licznik rozmowy biegnie, a dźwięku i obrazu nie ma.

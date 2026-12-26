@@ -366,7 +366,11 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 
   - ✅ limit modułu WASM i pliku w paczce 8 → 16 MiB (moduł Discorda miał 8,26 z 8,39 MB); starszy program odrzuci
     dodatek z modułem ponad 8 MiB, a paczka nie ma pola z wymaganą wersją programu – trzeba to napisać w opisie wydania;
-  - ✅ emulator Androida; ☐ Windows, prawdziwy telefon i prawdziwe konta; ☐ wątek główny rdzenia (29 z 47 s pracy w sesji użytkownika) – przyczyna nieznana.
+  - ✅ emulator Androida; ☐ Windows, prawdziwy telefon i prawdziwe konta; ◐ wątek główny rdzenia (29 z 47 s
+    pracy w sesji użytkownika; 2026-12-26): w próbach obciążało go rysowanie klatek i ruch myszy, a nie
+    zdarzenia sieci (7000 zmian obecności – 0,05 s). Zbędne klatki usunięte: płynne tło wiersza przy ruchu myszy
+    (skórka Standard) i migająca kropka „łączy się”; opis – `docs/ANALIZA.md`, „Awatary, ustawienia i dźwięk”. ☐ pomiar
+    w prawdziwej sesji.
 - ✅ Wydajność dużej listy (pomiar 2026-12-10, 3675 kontaktów, Linux i emulator; raport poza repo
   w `target/perf/`, serwer testowy `--roster N` i polecenia `online/burst/offline N`). Przed: przewijanie
   60 fps i szukajka < 0,2 s, ale wszystko, co dotyka całego DOM listy, trwało 0,3–0,5 s (powrót do Kontaktów,
@@ -409,7 +413,10 @@ Oba interfejsy telefonu (klasa `mobile`), komputer bez zmian; opis – `docs/ANA
 - ✅ Zwykłe menu: nagłówek obiektu, podmenu rozwijane dotknięciem, wysokość do ekranu (zrzut t02e).
 - ✅ Panel uczestników pokoju z przycisku „Uczestnicy” (sprawdzony zrzutem 2026-12-12; krok wejścia do pokoju
   w scenariuszu `telefon` usunięty – w tym przebiegu okno rozmowy pokoju bywało puste także w scenariuszu
-  `pokoje` na komputerze, przyczyna niezbadana, ☐).
+  `pokoje` na komputerze). Zbadane 2026-12-26: ani dzisiejszy program, ani wersja z 2026-12-13 już tego nie pokazują
+  (6 przebiegów każdej, do tego 60 wejść do pokoju), przyczyna tamtego objawu zostaje nieustalona. ✅ Przy okazji
+  znaleziony i naprawiony błąd: rozmowa otwarta w chwili zamykania okna rozmów znikała razem z nim
+  (`chat_window_leave`, `chat_window_closed`).
 - ✅ Kadrowanie awatara – szczypanie (`Hejka.touch.pinch` z `phone: true`); ☐ sprawdzenie dwoma palcami na
   emulatorze/telefonie (XTest ma jeden wskaźnik).
 - ◐ (2026-12-15: `share.rs`, `ConnectionPlugin.setShareHandler`, `packaging/android/manifest-share.xml.in`; test

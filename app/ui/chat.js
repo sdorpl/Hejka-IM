@@ -2908,6 +2908,12 @@ function activate(k) {
 const leavesView = (c) => !view.chats.length || (key(c) === view.active && HejkaView.inFrame
   && document.documentElement.classList.contains("touch-modern"));
 
+/** Zamyka okno bez kart. Rozmowa otwarta w tej samej chwili zostaje: okno się nie zamyka, tylko wczytuje karty. */
+async function leaveWindow() {
+  if (HejkaView.inFrame) return appWindow.close();
+  if (!(await invoke("chat_window_leave").catch(() => true))) await load();
+}
+
 async function closeTab(c) {
   const active = key(c) === view.active;
   if (active) stopTyping();
@@ -2921,7 +2927,7 @@ async function closeTab(c) {
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
   forgetOlder(c);
-  if (leavesView(c)) return appWindow.close();
+  if (leavesView(c)) return leaveWindow();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();
 }
@@ -3425,7 +3431,7 @@ listen("chat-tab-closed", ({ account, jid }) => {
   const i = view.chats.indexOf(c);
   view.chats.splice(i, 1);
   forgetOlder(c);
-  if (leavesView(c)) return appWindow.close();
+  if (leavesView(c)) return leaveWindow();
   if (key(c) === view.active) view.active = key(view.chats[Math.min(i, view.chats.length - 1)]);
   render();
 });

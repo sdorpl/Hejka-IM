@@ -4055,6 +4055,59 @@ pub fn close_all_chats(app: &AppHandle) {
     crate::tray::refresh_closed(app);
 }
 
+/// Okno rozmów zamyka się, bo zniknęła jego ostatnia karta (a nie z przycisku okna).
+#[cfg(desktop)]
+static CHAT_LEFT_EMPTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ostatnia karta zamknięta – okno rozmów się zamyka. Zwraca `false`, gdy w tej chwili otworzyła się nowa rozmowa:
+/// okno zostaje i ma wczytać karty od nowa.
+#[tauri::command]
+pub fn chat_window_leave(
+    window: tauri::WebviewWindow,
+    net: State<'_, Net>,
+) -> Result<bool, String> {
+    if window.label() != "chat" {
+        return Err(tr!("Polecenie tylko dla okna rozmów"));
+    }
+    if !net.model().chats.is_empty() {
+        return Ok(false);
+    }
+    #[cfg(desktop)]
+    {
+        use std::sync::atomic::Ordering;
+        CHAT_LEFT_EMPTY.store(true, Ordering::SeqCst);
+        if let Err(e) = window.close() {
+            CHAT_LEFT_EMPTY.store(false, Ordering::SeqCst);
+            return Err(e.to_string());
+        }
+    }
+    Ok(true)
+}
+
+/// Okno rozmów zniknęło. Zamknięte przez użytkownika zamyka wszystkie karty. Zamknięte po ostatniej karcie – nie:
+/// rozmowa otwarta, zanim okno zdążyło zniknąć (wejście do pokoju, nowa wiadomość), dostaje nowe okno.
+pub fn chat_window_closed(app: &AppHandle) {
+    #[cfg(desktop)]
+    if CHAT_LEFT_EMPTY.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        if app.state::<Net>().model().chats.is_empty() {
+            return;
+        }
+        let app = app.clone();
+        // Poza wątkiem okien: budowa okna na niego czeka, a stare okno jest jeszcze chwilę na liście.
+        tauri::async_runtime::spawn(async move {
+            for _ in 0..100 {
+                if !crate::platform::is_open(&app, "chat") {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            open_chat_window(&app, true);
+        });
+        return;
+    }
+    close_all_chats(app);
+}
+
 /// Okno ustawień (791×490 jak we wzorze).
 #[tauri::command]
 pub async fn open_settings(app: AppHandle, page: Option<String>) -> Result<(), String> {
