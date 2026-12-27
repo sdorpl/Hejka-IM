@@ -1,6 +1,6 @@
 # Plan aktualizacji zrzutów na witrynie
 
-Dotyczy https://hejka-im.github.io/ (`site/index.html`, część „Zrzuty ekranu”). Stan planu: ◐ Linux, Windows, skórki i Android z 0.9.20
+Dotyczy https://hejka-im.github.io/ (`site/index.html`, część „Zrzuty ekranu”). Stan planu: ◐ Linux i skórki z 0.9.34 (2026-12-27); Windows i Android z 0.9.20
 gotowe (2026-12-22); zostały zrzuty dodatkowe („nowy” w tabeli) i publikacja.
 Termin (decyzja użytkownika 2026-12-21): po wydaniu następnej wersji po 0.9.19, z paczek tego wydania.
 
