@@ -66,7 +66,7 @@ Photo previews, a gallery and voice messages. GPS location and other metadata ar
 <img src="docs/readme/ikony/privacy.svg" width="40" height="40" alt="">
 
 **OMEMO encryption**<br>
-End to end, in one-to-one chats. You confirm device fingerprints in a separate window.
+End to end: one-to-one chats, members-only rooms and files. You confirm device fingerprints in a separate window.
 
 </td>
 <td width="50%" valign="top">
@@ -99,8 +99,9 @@ Unread chats, RSS and Atom feeds and new IMAP mail in one view.
 </table>
 
 > [!NOTE]
-> The interface is only in Polish for now. OMEMO, reactions, corrections and replies work only in one-to-one chats, not in
-> rooms, and files you send are not encrypted with OMEMO. Current progress: [`docs/PLAN.md`](docs/PLAN.md) (in Polish).
+> In rooms, OMEMO works only where entry is limited to members and their addresses are visible. Reactions, retractions and
+> read receipts are not encrypted. The newer OMEMO 2 is not supported. The interface is in Polish and English
+> (Ustawienia → Język). Current progress: [`docs/PLAN.md`](docs/PLAN.md) (in Polish).
 
 ## Skins
 

@@ -65,7 +65,7 @@ Podgląd zdjęć, galeria i wiadomości głosowe. Przed wysłaniem ze zdjęć zn
 <img src="docs/readme/ikony/privacy.svg" width="40" height="40" alt="">
 
 **Szyfrowanie OMEMO**<br>
-Od końca do końca, w rozmowach jeden na jeden. Odciski urządzeń potwierdzasz w osobnym oknie.
+Od końca do końca: rozmowy jeden na jeden, pokoje dla członków i pliki. Odciski urządzeń potwierdzasz w osobnym oknie.
 
 </td>
 <td width="50%" valign="top">
@@ -98,8 +98,8 @@ Nieprzeczytane rozmowy, kanały RSS i Atom oraz nowa poczta IMAP w jednym widoku
 </table>
 
 > [!NOTE]
-> OMEMO, reakcje, poprawki i odpowiedzi działają na razie tylko w rozmowach jeden na jeden, nie w pokojach. Wysyłane pliki
-> nie są szyfrowane przez OMEMO. Interfejs jest po polsku i po angielsku (Ustawienia → Język). Bieżący stan prac: [`docs/PLAN.md`](docs/PLAN.md).
+> OMEMO w pokojach działa tylko tam, gdzie wchodzą sami członkowie i widać ich adresy. Reakcje, wycofania i potwierdzenia
+> przeczytania nie są szyfrowane. Nowszej wersji OMEMO 2 program nie obsługuje. Interfejs jest po polsku i po angielsku (Ustawienia → Język). Bieżący stan prac: [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Skórki
 
