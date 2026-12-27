@@ -674,7 +674,7 @@ const Hejka = (() => {
   systemLink.rel = "stylesheet";
   systemLink.href = "system.css";
   document.head.append(systemLink);
-  const FLUENT = ["mica", "acrylic", "mica-alt"];
+  const FLUENT = ["mica", "acrylic", "mica-alt", "blur"]; // blur – rozmycie tła na Linuksie
   function setAppearance(system, fluent) {
     if (system) html.dataset.hkAppearance = "system"; else delete html.dataset.hkAppearance;
     if (system && FLUENT.includes(fluent)) html.dataset.hkFluent = fluent; else delete html.dataset.hkFluent;
@@ -685,6 +685,18 @@ const Hejka = (() => {
   const darkQuery = matchMedia("(prefers-color-scheme: dark)");
   const forcedQuery = matchMedia("(forced-colors: active)");
   let sysColors = null;
+  let sysStyle = "";
+  const SYS_STYLES = ["breeze", "adwaita", "fluent", "material"];
+  /** Rozmiar czcionki systemu względem 12 px programu (`--hk-fs`); `font: menu` podaje silnik okna. */
+  function systemFontScale() {
+    const probe = document.createElement("span");
+    probe.hidden = true;
+    probe.style.font = "menu";
+    html.append(probe);
+    const px = parseFloat(getComputedStyle(probe).fontSize);
+    probe.remove();
+    return px > 0 ? Math.min(1.4, Math.max(0.9, px / 12)) : 1;
+  }
   function applySystemColors() {
     const c = sysColors || {};
     // Duży kontrast – tylko kolory systemowe CSS.
@@ -697,6 +709,12 @@ const Hejka = (() => {
     const system = html.dataset.hkAppearance === "system";
     html.toggleAttribute("data-hk-syspalette", system && !!p.bg);
     html.toggleAttribute("data-hk-sysaccent", system && !!p.accent);
+    // Styl kontrolek systemu; przy dużym kontraście zostają natywne.
+    if (system && !forcedQuery.matches && SYS_STYLES.includes(sysStyle)) html.dataset.hkStyle = sysStyle;
+    else delete html.dataset.hkStyle;
+    // Telefon powiększa tekst sam (textZoom WebView).
+    if (system && !html.classList.contains("mobile")) html.style.setProperty("--hk-fs", String(systemFontScale()));
+    else html.style.removeProperty("--hk-fs");
     html.style.colorScheme = system && p.bg && ["light", "dark"].includes(c.scheme) ? c.scheme : "";
   }
   for (const q of [darkQuery, forcedQuery]) q.addEventListener("change", applySystemColors);
@@ -870,8 +888,10 @@ const Hejka = (() => {
     tpl.skin = style.templates || {};
     tpl.builtin = style.builtin_templates || {};
     const system = style.system === true;
-    setAppearance(system, style.fluent);
+    const effect = style.blur ? "blur" : style.fluent;
+    setAppearance(system, effect);
     sysColors = style.system_colors;
+    sysStyle = style.system_style;
     applySystemColors();
     // Styl okna głównego i układ menu kompaktowego (okno listy; arkusze i main.js czytają atrybuty).
     html.dataset.hkMainStyle = style.main_style === "compact" ? "compact" : "normal";
@@ -905,14 +925,14 @@ const Hejka = (() => {
     });
     applyTouch(style.touch);
     try {
-      localStorage.setItem("hk-appearance", JSON.stringify({ system, fluent: style.fluent,
+      localStorage.setItem("hk-appearance", JSON.stringify({ system, fluent: effect,
         main_style: style.main_style, touch: style.touch }));
     } catch { /* bez zapamiętania */ }
     const root = document.documentElement.style;
     for (const name of skinVars) root.removeProperty(name);
     skinVars = style.variables.map(([name]) => name);
     // Margines cienia ustawia program (rozmiar okna liczy rdzeń) – skórka go nie nadpisze.
-    for (const [name, value] of style.variables) if (name !== "--hk-sh" && name !== "--hk-frame-shadow") root.setProperty(name, value);
+    for (const [name, value] of style.variables) if (!["--hk-sh", "--hk-frame-shadow", "--hk-fs"].includes(name)) root.setProperty(name, value);
     if (!skinSheet) {
       // Ikony przed arkuszem skórki – skórka może nadpisać ich reguły.
       iconSheet = new CSSStyleSheet();

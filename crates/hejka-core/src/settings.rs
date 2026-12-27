@@ -349,6 +349,9 @@ pub struct AppearanceSettings {
     pub system: bool,
     /// Działa tylko na Windows i tylko przy wyglądzie systemowym.
     pub fluent: Fluent,
+    /// Rozmycie tła za oknami – tylko Linux z kompozytorem, który to umie, i tylko przy wyglądzie systemowym.
+    #[serde(deserialize_with = "bool_or_default")]
+    pub blur: bool,
     /// Styl okna głównego (okno „Dostosuj wygląd”).
     pub main_style: MainStyle,
     /// Kolorystyka skórki (okno „Dostosuj wygląd”); nie działa przy wyglądzie systemowym
@@ -2041,6 +2044,7 @@ mod tests {
         let ap = AppearanceSettings {
             system: true,
             fluent: Fluent::Acrylic,
+            blur: true,
             main_style: MainStyle::Compact,
             colors: SkinColors::new(200, -30, 10),
             options: WindowOptions {
@@ -2052,7 +2056,7 @@ mod tests {
         let back = serde_json::to_string(&ap).unwrap();
         assert!(
             back.starts_with(
-                r#"{"system":true,"fluent":"acrylic","main_style":"compact","colors":{"hue":200,"saturation":-30,"brightness":10},"options":{"#
+                r#"{"system":true,"fluent":"acrylic","blur":true,"main_style":"compact","colors":{"hue":200,"saturation":-30,"brightness":10},"options":{"#
             ),
             "{back}"
         );

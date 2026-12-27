@@ -442,10 +442,17 @@ window.addEventListener("beforeunload", stopMediaTest);
 // ------------------------------------------------------------------ dodatki: skórki, emotikony, dźwięki
 
 /** Przezroczystość Fluent – tylko Windows (co daje system – z `skin_style`), czynna przy wyglądzie systemowym. */
+let blurSupport = false;
 let fluentSupport = { acrylic: false, mica: false, mica_alt: false };
-invoke("skin_style").then((s) => { fluentSupport = s.fluent_support || fluentSupport; renderFluent(); }).catch(() => {});
+invoke("skin_style").then((s) => { fluentSupport = s.fluent_support || fluentSupport; blurSupport = s.blur_support === true; renderFluent(); }).catch(() => {});
 
 function renderFluent() {
+  $("#blur-box").hidden = !blurSupport;
+  if (blurSupport && view.draft) {
+    $("#blur").checked = view.draft.appearance.blur === true;
+    $("#blur").disabled = !view.draft.appearance.system;
+    $("#blur-help").textContent = view.draft.appearance.system ? "" : tr("Tylko przy wyglądzie systemowym.");
+  }
   const box = $("#fluent-box");
   box.hidden = !fluentSupport.acrylic;
   if (box.hidden || !view.draft) return;
@@ -457,6 +464,9 @@ function renderFluent() {
   $("#fluent-help").textContent = !view.draft.appearance.system ? tr("Tylko przy wyglądzie systemowym.")
     : !fluentSupport.mica ? tr("Mica i Mica Alt wymagają Windows 11 – zapisana wartość działa jak Acrylic.") : "";
 }
+$("#blur").addEventListener("change", (ev) => {
+  if (view.draft) view.draft.appearance.blur = ev.target.checked;
+});
 $("#fluent").addEventListener("change", (ev) => {
   if (view.draft) view.draft.appearance.fluent = ev.target.value;
 });

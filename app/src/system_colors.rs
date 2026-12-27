@@ -196,8 +196,8 @@ mod source {
             .ok()?;
         // Odpowiedź `(v)`; starsze portale pakują wartość dwa razy.
         let mut v: glib::Variant = reply.try_child_value(0)?;
-        while let Some(inner) = v.as_variant() {
-            v = inner;
+        while v.is_type(glib::VariantTy::VARIANT) {
+            v = v.try_child_value(0)?;
         }
         portal_accent(v.get::<(f64, f64, f64)>()?)
     }

@@ -635,22 +635,23 @@ okna rozmowy)).
 maksymalizacji)), `--hk-frame-shadow` (cień ramki ze skin.frame_shadow (ustawia program, skórka tylko czyta)),
 `--hk-frame-radius` (promień rogów nieprzezroczystej ramki okna (8px; 0px – proste rogi)), `--hk-frame-fill` (kolor
 tła ramki pod zaokrąglonymi rogami (ustawia program, skórka tylko czyta)), `--hk-avatar-radius` (zaokrąglenie
-elementów w kształcie awatara (ustawia program przy awatarach okrągłych: 50%, skórka tylko czyta)), `--hk-bg` (tło
-okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra gradientu), `--hk-menubar-bot` (pasek
-menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki), `--hk-group-top` (nagłówek grupy – góra
-gradientu), `--hk-group-bot` (nagłówek grupy – dół gradientu), `--hk-accent` (wyróżnienie), `--hk-accent-muted`
-(wyróżnienie przygaszone), `--hk-unread` (znak i licznik nieprzeczytanych (tło; napis biały)), `--hk-fg` (tekst),
-`--hk-muted` (tekst drugorzędny), `--hk-dim` (tekst przygaszony), `--hk-error` (błąd), `--hk-online` (stan dostępny),
-`--hk-offline` (stan niedostępny), `--hk-font` (czcionka), `--hk-line` (linie oddzielające paski), `--hk-hover`
-(wskazanie w menu), `--hk-row-hover` (wskazanie na liście), `--hk-pick` (pozycja wybrana), `--hk-shadow` (cień),
-`--hk-backdrop` (tło pod oknem dialogowym), `--hk-link` (odnośnik), `--hk-notice-bg` (tło komunikatu),
-`--hk-avatar-fg` (awatar zastępczy – znak), `--hk-avatar-bg` (awatar zastępczy – tło), `--hk-chatty` (stan chętny do
-rozmowy), `--hk-away` (stan zaraz wracam), `--hk-xa` (stan nieosiągalny), `--hk-busy` (stan nie przeszkadzać),
-`--hk-scroll-thumb` (pasek przewijania – suwak), `--hk-scroll-track` (pasek przewijania – tło), `--hk-console-bg` (tło
-konsoli XML), `--hk-xml-in` (konsola – strofa przychodząca), `--hk-xml-out` (konsola – strofa wychodząca),
-`--hk-m-bar-bg` (układ telefonu – tło paska widoku (domyślnie gradient paska menu)), `--hk-m-row-height` (układ
-telefonu – najmniejsza wysokość wiersza listy (domyślnie 56px)), `--hk-m-touch` (układ telefonu – najmniejszy cel
-dotyku (domyślnie 48px)), `--hk-m-primary-bg` (układ telefonu – tło akcji głównej (domyślnie --hk-accent)),
+elementów w kształcie awatara (ustawia program przy awatarach okrągłych: 50%, skórka tylko czyta)), `--hk-fs` (mnożnik
+rozmiarów czcionek (ustawia program w wyglądzie systemowym według czcionki systemu, skórka tylko czyta; przy skórce
+brak – 1)), `--hk-bg` (tło okien), `--hk-bg-deep` (tło pól i pasków), `--hk-menubar-top` (pasek menu – góra
+gradientu), `--hk-menubar-bot` (pasek menu – dół gradientu), `--hk-card` (tło kart), `--hk-card-border` (ramki),
+`--hk-group-top` (nagłówek grupy – góra gradientu), `--hk-group-bot` (nagłówek grupy – dół gradientu), `--hk-accent`
+(wyróżnienie), `--hk-accent-muted` (wyróżnienie przygaszone), `--hk-unread` (znak i licznik nieprzeczytanych (tło;
+napis biały)), `--hk-fg` (tekst), `--hk-muted` (tekst drugorzędny), `--hk-dim` (tekst przygaszony), `--hk-error`
+(błąd), `--hk-online` (stan dostępny), `--hk-offline` (stan niedostępny), `--hk-font` (czcionka), `--hk-line` (linie
+oddzielające paski), `--hk-hover` (wskazanie w menu), `--hk-row-hover` (wskazanie na liście), `--hk-pick` (pozycja
+wybrana), `--hk-shadow` (cień), `--hk-backdrop` (tło pod oknem dialogowym), `--hk-link` (odnośnik), `--hk-notice-bg`
+(tło komunikatu), `--hk-avatar-fg` (awatar zastępczy – znak), `--hk-avatar-bg` (awatar zastępczy – tło), `--hk-chatty`
+(stan chętny do rozmowy), `--hk-away` (stan zaraz wracam), `--hk-xa` (stan nieosiągalny), `--hk-busy` (stan nie
+przeszkadzać), `--hk-scroll-thumb` (pasek przewijania – suwak), `--hk-scroll-track` (pasek przewijania – tło),
+`--hk-console-bg` (tło konsoli XML), `--hk-xml-in` (konsola – strofa przychodząca), `--hk-xml-out` (konsola – strofa
+wychodząca), `--hk-m-bar-bg` (układ telefonu – tło paska widoku (domyślnie gradient paska menu)), `--hk-m-row-height`
+(układ telefonu – najmniejsza wysokość wiersza listy (domyślnie 56px)), `--hk-m-touch` (układ telefonu – najmniejszy
+cel dotyku (domyślnie 48px)), `--hk-m-primary-bg` (układ telefonu – tło akcji głównej (domyślnie --hk-accent)),
 `--hk-m-primary-fg` (układ telefonu – napis akcji głównej (domyślnie --hk-bg-deep)), `--hk-m-section-fg` (układ
 telefonu – nagłówek sekcji listy (domyślnie --hk-accent)).
 

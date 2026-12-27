@@ -3639,7 +3639,7 @@ shot 81-systemowy-jasny
 click 30 12
 click 60 65                      # „Ustawienia” – okno otwarte już w wyglądzie systemowym
 wait_window "Ustawienia"
-click 465 182                    # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
+click 465 195                    # „Skórki” – pierwsza pozycja „Wygląd systemowy (bez skórki)”
 shot 82-systemowy-ustawienia-skorki
 $X key Escape
 sleep 1
@@ -3649,7 +3649,7 @@ printf '[Settings]\ngtk-application-prefer-dark-theme=true\n' >"$XDG_CONFIG_HOME
 start_app
 shot 83-systemowy-ciemny
 click 30 12
-click 60 203                     # wyłączenie – wraca poprzednia skórka
+click 60 212                     # wyłączenie (menu wyższe – czcionka systemu) – wraca poprzednia skórka
 sleep 1
 appearance 0 || fail "wygląd systemowy nie wyłączony"
 shot 84-skorka-po-wylaczeniu

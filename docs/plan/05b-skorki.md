@@ -350,8 +350,11 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
   - ✅ Etap 1: akcent z systemu (Linux, Windows, Android 12+), tła i ramki z motywu na Linuksie i Androidzie,
     ikony jednobarwne, podgląd w Ustawieniach. Sprawdzone: Breeze ciemny, Adwaita jasna i ciemna, zmiana akcentu
     w trakcie pracy, emulator Androida 16. ☐ Windows w prawdziwym systemie, telefon użytkownika.
-  - ☐ Etap 2: styl kontrolek i rozmiar czcionki według systemu – najpierw makiety do zatwierdzenia.
-  - ☐ Etap 3: rozmycie tła w KDE jako opcja domyślnie wyłączona.
+  - ✅ Etap 2: styl kontrolek według systemu (Breeze, Adwaita, Fluent, Material) i rozmiar czcionki systemu na
+    komputerze; makiety – zrzuty z programu, użytkownik polecił robić etapy do końca bez przerwy na akceptację.
+    Fluent obejrzany tylko na Linuksie (`HEJKA_TEST_SYSTEM_STYLE`). ☐ Windows 11 w prawdziwym systemie.
+  - ✅ Etap 3: rozmycie tła w KDE (Ustawienia → Skórki, domyślnie wyłączone). Sprawdzone przy starcie programu na
+    osobnym KWin 6.7. ☐ Przełączenie w działającym programie na prawdziwym pulpicie.
 - ✅ **Poprawki po teście na Windows 11** (2026-12-08; zrzuty użytkownika 2026-12-07, wydanie 0.2.1, wygląd systemowy; usterki
   widoczne niezależnie od wyglądu – etap w nawiasie):
   - ✅ Fluent, jasny Acrylic: licznik grupy „(0/1)” w nagłówku „Kontakty” nieczytelny (`.group-count` w kolorze

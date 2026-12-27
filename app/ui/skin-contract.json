@@ -589,6 +589,7 @@
     "--hk-frame-radius": "promień rogów nieprzezroczystej ramki okna (8px; 0px – proste rogi)",
     "--hk-frame-fill": "kolor tła ramki pod zaokrąglonymi rogami (ustawia program, skórka tylko czyta)",
     "--hk-avatar-radius": "zaokrąglenie elementów w kształcie awatara (ustawia program przy awatarach okrągłych: 50%, skórka tylko czyta)",
+    "--hk-fs": "mnożnik rozmiarów czcionek (ustawia program w wyglądzie systemowym według czcionki systemu, skórka tylko czyta; przy skórce brak – 1)",
     "--hk-bg": "tło okien",
     "--hk-bg-deep": "tło pól i pasków",
     "--hk-menubar-top": "pasek menu – góra gradientu",

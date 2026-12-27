@@ -11,6 +11,8 @@ mod archive;
 mod archive_writer;
 mod auto;
 mod batch;
+#[cfg(target_os = "linux")]
+mod blur;
 mod bookmarks;
 mod calls;
 mod chat_state;

@@ -637,6 +637,17 @@ położenie dymka). Na Waylandzie dymek ma 340×200 zamiast 130 px wysokości �
   Tekst w kolorze akcentu jest przesuwany ku bieli lub czerni do kontrastu 4,5; motyw z nieczytelnym tekstem daje
   sam akcent. Gdy tła są znane (`data-hk-syspalette`), pola i przyciski rysuje arkusz – natywne WebKitGTK mają stałą
   szarość. Duży kontrast (`forced-colors`) pomija `--sys-*`.
+- **Styl kontrolek** (2026-12-27): `platform::system_style` → `<html data-hk-style>`: `breeze` (KDE według
+  `XDG_CURRENT_DESKTOP`), `adwaita` (inne pulpity Linuksa), `fluent` (Windows), `material` (Android). Wspólne reguły
+  w `system.css`, style różnią się zmiennymi `--st-*` (zaokrąglenia, wysokość, wypełnienie, zaznaczenie). Duży
+  kontrast i macOS – kontrolki natywne. W teście okna styl podaje `HEJKA_TEST_SYSTEM_STYLE`.
+- **Rozmiar czcionki**: `--hk-fs` = rozmiar `font: menu` z silnika okna / 12 px (0,9–1,4); rozmiary w arkuszach okien
+  to `calc(N px * var(--hk-fs, 1))`, więc skórki się nie zmieniają. DPI czcionek (`gtk-xft-dpi`) WebKitGTK dolicza sam.
+  Telefon powiększa tekst przez WebView – tam mnożnika nie ma.
+- **Rozmycie tła na Linuksie** (`app/src/blur.rs`, `appearance.blur`): protokół `ext-background-effect-v1` na połączeniu
+  Waylanda z GTK (KDE Plasma); obszar – całe okno, nakładany przy każdym pokazaniu okna, bo GTK tworzy wtedy nową
+  powierzchnię. Arkusz używa reguł Fluent (`data-hk-fluent="blur"`) z mocniej kryjącym tłem, bo kompozytor nie
+  zabarwia. Bez protokołu (GNOME, X11) opcji nie widać.
 - **Ikony**: zestaw jednobarwny w kolorze tekstu (`icons::mono()`, pliki skórki Różana); stany zostają kolorowe.
   Ikona jednobarwna w `<img data-hk-icon>` (pasek widoków) jest rysowana z maski – jako obrazek byłaby czarna.
 - **Podgląd** w Ustawienia → Skórki: mała lista albo rozmowa rysowana w barwach systemu, także przy włączonej skórce.

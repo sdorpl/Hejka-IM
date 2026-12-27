@@ -637,6 +637,7 @@ pub fn watch_window(app: &AppHandle, w: &WebviewWindow) {
         else {
             return;
         };
+        crate::blur::watch(&top, wants_blur(window.app_handle()));
         let tiled = WindowState::TILED
             | WindowState::TOP_TILED
             | WindowState::RIGHT_TILED
@@ -2191,6 +2192,36 @@ pub fn effective_fluent(a: &AppearanceSettings, sup: FluentSupport) -> Fluent {
     want
 }
 
+/// Styl kontrolek wyglądu systemowego (`data-hk-style`, `system.css`).
+fn style_for(os: &str, desktop: &str) -> &'static str {
+    let kde = desktop.split(':').any(|d| d.eq_ignore_ascii_case("KDE"));
+    match os {
+        "windows" => "fluent",
+        "android" => "material",
+        "linux" if kde => "breeze",
+        "linux" => "adwaita",
+        _ => "",
+    }
+}
+
+/// Styl bieżącego systemu; w teście okna (osobny katalog danych) `HEJKA_TEST_SYSTEM_STYLE` podaje inny.
+pub fn system_style() -> &'static str {
+    static STYLE: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    STYLE.get_or_init(|| {
+        let env = |k: &str| std::env::var(k).unwrap_or_default();
+        if !env("HEJKA_DATA_DIR").is_empty() {
+            let test = env("HEJKA_TEST_SYSTEM_STYLE");
+            if let Some(s) = ["breeze", "adwaita", "fluent", "material"]
+                .into_iter()
+                .find(|s| *s == test)
+            {
+                return s;
+            }
+        }
+        style_for(std::env::consts::OS, &env("XDG_CURRENT_DESKTOP"))
+    })
+}
+
 /// Efekt według bieżących ustawień.
 pub fn current_fluent<R: Runtime>(app: &AppHandle<R>) -> Fluent {
     let appearance = app.state::<crate::state::AppState>().settings().appearance;
@@ -2235,8 +2266,32 @@ pub fn apply_fluent<R: Runtime>(w: &WebviewWindow<R>, mode: Fluent) {
     let _ = (w, mode);
 }
 
+/// Rozmycie tła włączone w ustawieniach i potrzebne (tylko wygląd systemowy).
+#[cfg(target_os = "linux")]
+fn wants_blur<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let a = app.state::<crate::state::AppState>().settings().appearance;
+    a.system && a.blur
+}
+
+/// Czy system rozmywa tło okien na życzenie programu (Linux, `blur.rs`).
+pub fn blur_support() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::blur::supported()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 /// Po zmianie ustawień wyglądu – we wszystkich otwartych oknach.
 pub fn apply_appearance<R: Runtime>(app: &AppHandle<R>) {
+    #[cfg(target_os = "linux")]
+    {
+        let on = wants_blur(app);
+        let _ = app.run_on_main_thread(move || crate::blur::set(on));
+    }
     let mode = current_fluent(app);
     for w in app.webview_windows().values() {
         apply_fluent(w, mode);
@@ -2675,6 +2730,16 @@ mod tests {
             "x".repeat(MAX_ACTION_JSON)
         );
         assert_eq!(parse_notify_action(&long), None);
+    }
+
+    #[test]
+    fn system_style_follows_the_desktop() {
+        assert_eq!(style_for("linux", "KDE"), "breeze");
+        assert_eq!(style_for("linux", "ubuntu:GNOME"), "adwaita");
+        assert_eq!(style_for("linux", ""), "adwaita");
+        assert_eq!(style_for("windows", ""), "fluent");
+        assert_eq!(style_for("android", "KDE"), "material");
+        assert_eq!(style_for("macos", ""), "");
     }
 
     #[test]

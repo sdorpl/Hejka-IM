@@ -616,6 +616,11 @@ pub struct WindowStyle {
     /// Barwy systemu (akcent, tła) – okno ustawia z nich `--sys-*`; zawsze, bo Ustawienia pokazują podgląd
     /// wyglądu systemowego także przy skórce.
     system_colors: crate::system_colors::SystemColors,
+    /// Rozmycie tła za oknem (Linux, KDE): czy działa i czy system je ma.
+    blur: bool,
+    blur_support: bool,
+    /// Styl kontrolek systemu (`data-hk-style`): `breeze`, `adwaita`, `fluent`, `material` albo pusty.
+    system_style: &'static str,
     /// Co daje system – strona Skórki wyłącza pozycje, których nie ma.
     fluent_support: crate::platform::FluentSupport,
     /// Szablony wbudowane – rezerwa dla szablonów skórki (`Style::templates`).
@@ -734,6 +739,9 @@ pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
     WindowStyle {
         system,
         system_colors: crate::system_colors::current(&app),
+        system_style: crate::platform::system_style(),
+        blur: system && settings.appearance.blur && crate::platform::blur_support(),
+        blur_support: crate::platform::blur_support(),
         fluent,
         fluent_support,
         builtin_templates: hejka_theme::template::builtin(),

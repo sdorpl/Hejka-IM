@@ -3,7 +3,7 @@
 body.settings-window { display: flex; flex-direction: column; user-select: none; }
 
 #pages { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px; }
-.page h1 { display: flex; align-items: center; gap: 8px; margin: 0 0 5px; padding-bottom: 6px; font-size: 16px;
+.page h1 { display: flex; align-items: center; gap: 8px; margin: 0 0 5px; padding-bottom: 6px; font-size: calc(16px * var(--hk-fs, 1));
   color: var(--hk-accent); border-bottom: 1px solid var(--hk-card-border); }
 .page h1[data-icon]::before { width: 20px; height: 20px; margin: 0; }
 
@@ -22,7 +22,7 @@ html:not(.mobile) .dashboard .category:first-child { grid-row: span 2; }
   border-radius: 4px;
 }
 .category { min-width: 0; }
-.category h2 { max-width: 100%; margin: 0 0 4px; font-size: 13px; color: var(--hk-accent); overflow-wrap: anywhere; }
+.category h2 { max-width: 100%; margin: 0 0 4px; font-size: calc(13px * var(--hk-fs, 1)); color: var(--hk-accent); overflow-wrap: anywhere; }
 /* Duża ikona kategorii pulpitu w kolumnie z lewej (wzór: pulpit Ustawień AQQ 3.0; ten sam plik co 16 px). */
 .category:has(h2[data-icon]) { position: relative; padding-left: 52px; }
 .category h2[data-icon]::before { position: absolute; left: 10px; top: 10px; width: 32px; height: 32px; margin: 0; }
@@ -75,7 +75,7 @@ table.keys { border-collapse: collapse; margin: 4px 0; }
 table.keys th { text-align: left; color: var(--hk-muted); font-weight: normal; padding: 8px 4px 2px; }
 table.keys td { padding: 1px 12px 1px 4px; }
 table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
-.mono { font-family: monospace; font-size: 10px; overflow-wrap: anywhere; }
+.mono { font-family: monospace; font-size: calc(10px * var(--hk-fs, 1)); overflow-wrap: anywhere; }
 
 /* Skórki: lista i podgląd (zrzut ekranu skórki) obok siebie, tej samej wysokości; na wąskim ekranie – pod
    sobą. Pozycja listy: nazwa, pod nią opis w dwóch wierszach (bez ucinania w pół słowa w jednym wierszu). */
@@ -86,7 +86,7 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
 #skin-list li > input { grid-row: span 2; margin: 0; }
 #skin-list .addon-name { font-weight: bold; overflow: hidden; text-overflow: ellipsis; }
 #skin-list .addon-meta { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
-  line-clamp: 2; font-size: 11px; line-height: 1.3; }
+  line-clamp: 2; font-size: calc(11px * var(--hk-fs, 1)); line-height: 1.3; }
 #skin-list li:not(:last-child) { border-bottom: 1px solid var(--hk-line, var(--hk-card-border)); }
 .skin-side { flex: none; width: 250px; display: flex; flex-direction: column; gap: 6px; }
 .skin-side .row { margin: 0; display: flex; gap: 6px; }
@@ -149,7 +149,7 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
 #addon-all .addon-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; font: inherit; text-align: left;
   color: inherit; background: none; border: 0; cursor: pointer; }
 #addon-all .addon-name { max-width: 100%; font-weight: bold; overflow: hidden; text-overflow: ellipsis; }
-#addon-all .addon-meta { max-width: 100%; font-size: 11px; }
+#addon-all .addon-meta { max-width: 100%; font-size: calc(11px * var(--hk-fs, 1)); }
 #addon-all li.broken .addon-name, #addon-all li.broken .addon-meta { color: var(--hk-error); }
 #addon-all .addon-chevron { flex: none; color: var(--hk-dim); }
 #addons-home :is(button, input):focus-visible, #addon-page :is(button, input, summary):focus-visible { outline: 1px solid var(--hk-accent); outline-offset: -1px; }
@@ -165,17 +165,17 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
 #addon-page .facts dd { margin: 0; color: var(--hk-fg); word-break: break-all; }
 #addon-page .desc { margin: 0; white-space: pre-wrap; }
 #addon-page .plugin-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#addon-page .plugin-head .title { font-size: 14px; }
+#addon-page .plugin-head .title { font-size: calc(14px * var(--hk-fs, 1)); }
 #addon-page .plugin-head .ver { color: var(--hk-dim); font-weight: normal; }
 #addon-page .card { margin: 0; background: var(--hk-card); border: 1px solid var(--hk-card-border); border-radius: 6px; padding: 8px 10px;
   display: flex; flex-direction: column; gap: 6px; }
-#addon-page .card h2 { margin: 0; font-size: 12px; color: var(--hk-accent); text-transform: uppercase; letter-spacing: .04em; }
+#addon-page .card h2 { margin: 0; font-size: calc(12px * var(--hk-fs, 1)); color: var(--hk-accent); text-transform: uppercase; letter-spacing: .04em; }
 #addon-page .group { margin-top: 2px; color: var(--hk-accent-muted); font-weight: bold; }
 #addon-page .rows { display: flex; flex-direction: column; gap: 2px; }
 #addon-page .row { display: flex; flex-wrap: nowrap; margin: 0; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; color: var(--hk-fg); }
 #addon-page .row + .row { border-top: 1px solid var(--hk-card-border); }
 #addon-page .row .label { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
-#addon-page .row .help { color: var(--hk-dim); font-size: 11px; }
+#addon-page .row .help { color: var(--hk-dim); font-size: calc(11px * var(--hk-fs, 1)); }
 #addon-page .row.field input { width: 45%; min-width: 120px; padding: 3px 6px; font: inherit; color: var(--hk-fg);
   background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); border-radius: 2px; }
 #addon-page .account .facts { margin-left: 4px; }
@@ -185,7 +185,7 @@ table.keys td:first-child { white-space: nowrap; color: var(--hk-accent); }
 #addon-page .error { color: var(--hk-error); white-space: pre-wrap; }
 #addon-page .meta { color: var(--hk-muted); }
 #addon-page .log { margin: 0; padding: 4px 6px; list-style: none; max-height: 220px; overflow: auto; overscroll-behavior: contain;
-  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); color: var(--hk-fg); font-size: 11px;
+  background: var(--hk-bg-deep); border: 1px solid var(--hk-card-border); color: var(--hk-fg); font-size: calc(11px * var(--hk-fs, 1));
   overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 #addon-page .log li + li { margin-top: 2px; }
 #addon-page #plugin-log .buttons { margin-top: 6px; justify-content: flex-start; }
