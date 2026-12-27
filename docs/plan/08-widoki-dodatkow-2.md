@@ -199,8 +199,8 @@ te same zasady bezpieczeństwa: bez skryptów, ścisły podzbiór HTML i CSS spr
   kontrakt i to, że widok używa tylko zadeklarowanych części, stanów, hooków i zmiennych; `hejka-ui` (D3) daje typy
   z nazwami z kontraktu. Przewodnik: co wystawiać (kolory i odstępy – zawsze; hooki – dla powtarzalnych wierszy
   i nagłówków), jak zmieniać wersję kontraktu bez psucia skórek.
-- ◐ **E9 – własny układ nagłówka okna** (program i SDK ✅ od 0.9.29: `views.rs`, `plugin-view.js`, także obraz tła
-  `banner`; ☐ dodatek Discord – hook `server-header`) (wpis na polecenie użytkownika 2026-12-21, na później; żadna obecna skórka
+- ✅ **E9 – własny układ nagłówka okna** (program i SDK od 0.9.29: `views.rs`, `plugin-view.js`, także obraz tła
+  `banner`; dodatek Discord od 1.37.0, 2026-12-27 – hook `server-header`, część `server-card`) (wpis na polecenie użytkownika 2026-12-21, na później; żadna obecna skórka
   tego nie potrzebuje): `header` widoku przyjmuje opcjonalne `hook`, `markers`, `part`, `state` i `vars` z kontraktu,
   jak element listy. Skórka może wtedy ułożyć górę okna po swojemu, np. w oknie serwera Discorda baner w tle, na nim
   ikona, pod spodem nazwa i liczba osób online. Znaczniki `title` i `subtitle` oraz miejsce `image` wypełnia program;

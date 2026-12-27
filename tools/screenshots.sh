@@ -539,7 +539,7 @@ shot 21-nowy-pokoj
 $X key Return
 wait_window "Konfiguracja pokoju"
 shot 22-konfiguracja
-click 140 19                     # zakładka „Powiązania”
+click 140 19                     # zakładka „Osoby i role”
 sleep 0.5
 shot 23-powiazania
 click 326 515                    # „OK” – zapis konfiguracji zamyka okno
@@ -2809,12 +2809,21 @@ class H(http.server.BaseHTTPRequestHandler):
         uuid = "00000000-0000-4000-8000-00000000000"
         data = {"id": uuid + "1", "rootFolder": uuid + "2", "tier": "guest", "token": "token-testowy"} if self.path == "/accounts" \
             else {"id": uuid + "3", "parentFolder": uuid + "4", "downloadPage": "https://gofile.io/d/Test123", "code": "Test123"}
+        self.reply(data)
+    def reply(self, data):
         out = json.dumps({"status": "ok", "data": data}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(out)))
         self.end_headers()
         self.wfile.write(out)
+    def do_GET(self):
+        self.reply({"id": "00000000-0000-4000-8000-000000000001", "tier": "guest", "statsCurrent": {"storage": 1234567, "fileCount": 1, "folderCount": 2}})
+    def do_PUT(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        with open(log, "a") as f:
+            f.write(f"{self.command} {self.path} {body.decode('utf-8', 'replace')}\n")
+        self.reply({})
     def log_message(self, *a):
         pass
 http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
@@ -2864,6 +2873,38 @@ logged 'wtyczka gofile: wysłano a.png' || fail "wtyczka nie dostała odpowiedzi
 locate "ola@hejka.test"
 shot 84c-gofile-odnosnik-wyslany
 grep -rq 'https://gofile.io/d/Test123' "$HEJKA_DATA_DIR/archive" 2>/dev/null || fail "wiadomość z odnośnikiem nie zapisana w archiwum"
+# Trzy okna wtyczki: lista plików, folder (hasło) i konto gościa.
+kill "$pid"                      # lista i konto gościa zostają po uruchomieniu od nowa
+wait "$pid" 2>/dev/null || true
+start_app
+sleep 1
+click 30 12
+sleep 0.5
+click 100 177                    # „Pliki na Gofile…” – polecenie wtyczki w menu Program
+wait_window "Pliki na Gofile"
+sleep 1
+shot 84d-gofile-lista
+click 60 150                     # plik na liście – szczegóły obok
+sleep 1
+shot 84e-gofile-szczegoly
+click 172 197                    # „Konto Gofile…”
+wait_window "Konto Gofile"
+sleep 1
+shot 84f-gofile-konto
+$X key Escape
+sleep 0.5
+wait_window "Pliki na Gofile"
+click 625 226                    # „Hasło i wygaśnięcie…”
+wait_window "Folder na Gofile"
+sleep 0.5
+shot 84g-gofile-folder
+click 240 "${FOLDER_Y:-190}"     # „Nowe hasło”
+$X type "sekret123"
+$X key Tab
+$X key Tab
+$X key Return                    # „Zastosuj”
+sleep 1.5
+shot 84h-gofile-folder-zapisany
 kill "$up_pid" 2>/dev/null || true
 unset HEJKA_TEST_PLUGIN_HTTP
 kill "$pid"
@@ -4685,7 +4726,7 @@ click 180 640                    # „Utwórz”
 wait_window "Konfiguracja pokoju"
 sleep 1
 shot x37-pokoj-konfiguracja
-click 150 90                     # „Powiązania”
+click 150 90                     # „Osoby i role”
 sleep 1
 shot x37a-pokoj-powiazania
 click 26 28                      # „‹” – klawisze ma tu okno pokoju (Xvfb bez menedżera okien)
