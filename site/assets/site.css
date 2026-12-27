@@ -96,8 +96,7 @@ p.titlebar { padding-inline: 1.75rem; }
 /* Pulpit ustawień: dwie kolumny kategorii z podkreślonym nagłówkiem */
 .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 1.75rem 2.25rem; }
 .category h3 { display: flex; align-items: center; gap: .55rem; margin: 0 0 .65rem; padding-bottom: .4rem; border-bottom: 1px solid #4a5370; }
-.category h3::before { content: ""; flex: none; width: 20px; height: 20px; background: var(--accent);
-  -webkit-mask: var(--ikona) center / contain no-repeat; mask: var(--ikona) center / contain no-repeat; }
+.category h3::before { content: ""; flex: none; width: 22px; height: 22px; background: var(--ikona) center / contain no-repeat; }
 [data-ikona="message"] { --ikona: url(ikony/message.svg); }
 [data-ikona="rooms"] { --ikona: url(ikony/rooms.svg); }
 [data-ikona="call-video"] { --ikona: url(ikony/call-video.svg); }

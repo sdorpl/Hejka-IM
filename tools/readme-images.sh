@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Grafiki do README.md i README.en.md: docs/readme/grafiki.html → docs/readme/*.webp (Chrome bez okna, ImageMagick).
-# Uruchom po podmianie zrzutów w site/assets/img. Ikony (docs/readme/ikony) to Phosphor z site/assets/ikony na kafelku.
+# Uruchom po podmianie zrzutów w site/assets/img. Ikony (docs/readme/ikony) to ikony programu (app/ui/icons) na kafelku.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CHROME="${CHROME:-google-chrome}"
