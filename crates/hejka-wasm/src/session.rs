@@ -2538,6 +2538,8 @@ impl Session {
             // Od 0.9.29: kłódka rozmowy albo konferencji.
             "chat-encryption" if self.v3() => self.chat_encryption(args)?,
             "poll-update" if self.v3() => self.poll_update(args)?,
+            // Od 0.9.34: termin zniknięcia wiadomości, która już jest w rozmowie.
+            "message-expires" if self.v3() => self.message_expires(args)?,
             "message-hide" | "chat-mute" | "chat-pin" | "chat-archive" => {
                 self.chat_state_action(name, args)?
             }
@@ -2850,7 +2852,7 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             // Od 0.9.34: stany rozmów (sekcja `chat_state` opisu), akcje z polem `expires`, `room` w `file-offer`
             // i `role` w `room-participant`.
             "chat_state": hejka_core::chat_state::NAMES,
-            "expires": ["message", "room-message", "history-message", "history-page"],
+            "expires": ["message", "room-message", "history-message", "history-page", "message-expires"],
             "file_rooms": true,
             "roles": hejka_core::room::NET_ROLES,
         },

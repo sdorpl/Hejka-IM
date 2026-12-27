@@ -381,5 +381,6 @@ commit w programie, potem w `Hejka-GG`):
     - ✅ **`expires`** w `message`, `room-message`, `history-message` i `history-page`.
     - ✅ **`file-offer` z `room` i `nick`**.
     - ✅ **`role`** w `room-participant` i sekcja `command_roles` – sprawdzana w oknie i w komendzie programu.
-    - ☐ Termin znikania własnych wiadomości wysłanych z programu – osobna zmiana API, do decyzji użytkownika.
+    - ✅ **`message-expires`** (`to` albo `room`, `id`, `sent`, `expires`; zgoda użytkownika 2026-12-27) – termin wiadomości,
+      która już jest w rozmowie, więc także własnej wysłanej z programu; w oknie i archiwum razem z wierszami plików.
     - ☐ Prawdziwa sieć, Windows i telefon.

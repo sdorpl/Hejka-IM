@@ -386,6 +386,12 @@ pub fn connect(app: &AppHandle, account: AccountId) {
                 hejka_xmpp::Event::MessageHidden { peer, incoming, id } => {
                     archive_amend(&app, account, peer, *incoming, id, Amend::Hide)
                 }
+                hejka_xmpp::Event::MessageExpires {
+                    peer,
+                    incoming,
+                    id,
+                    at,
+                } => archive_amend(&app, account, peer, *incoming, id, Amend::Expire(*at)),
                 hejka_xmpp::Event::ChatFlag {
                     peer,
                     flag: hejka_xmpp::ChatFlag::Pinned(on),
@@ -784,6 +790,7 @@ enum OwnedAmend {
     Fill(Vec<(String, Option<String>)>),
     Media(String),
     Hide,
+    Expire(i64),
 }
 
 /// Poprawka albo wycofanie wiadomości w archiwum (gdy włączone).
@@ -795,8 +802,10 @@ pub(crate) fn archive_amend(
     mid: &str,
     change: Amend<'_>,
 ) {
-    // Usunięcie u siebie dotyczy też tego, co zapisano przed wyłączeniem archiwum.
-    if !app.state::<AppState>().chat_settings().archive && !matches!(change, Amend::Hide) {
+    // Usunięcie u siebie i termin dotyczą też tego, co zapisano przed wyłączeniem archiwum.
+    if !app.state::<AppState>().chat_settings().archive
+        && !matches!(change, Amend::Hide | Amend::Expire(_))
+    {
         return;
     }
     let peer = app.state::<Net>().model().archive_peer(account, jid);
@@ -808,6 +817,7 @@ pub(crate) fn archive_amend(
         Amend::Fill(images) => OwnedAmend::Fill(images.to_vec()),
         Amend::Media(mark) => OwnedAmend::Media(mark.to_owned()),
         Amend::Hide => OwnedAmend::Hide,
+        Amend::Expire(at) => OwnedAmend::Expire(at),
     };
     let jid = jid.to_owned();
     archive_write(app, move |app, net, ar| {
@@ -818,6 +828,7 @@ pub(crate) fn archive_amend(
             OwnedAmend::Fill(images) => Amend::Fill(images),
             OwnedAmend::Media(mark) => Amend::Media(mark),
             OwnedAmend::Hide => Amend::Hide,
+            OwnedAmend::Expire(at) => Amend::Expire(*at),
         };
         // Rozmowa bez zakładki: początek ukrytej wiadomości na liście ostatnich zna tylko archiwum.
         let hidden = matches!(change, Amend::Hide)

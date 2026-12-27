@@ -79,6 +79,24 @@ impl Session {
         }
     }
 
+    /// `message-expires` (`to` albo `room`, `id`, `sent`, `expires`): termin wiadomości, która już jest w rozmowie –
+    /// przede wszystkim własnej, wysłanej z programu. Miniony – wiadomość znika od razu.
+    pub(super) fn message_expires(&self, args: &Value) -> Result<(), String> {
+        let (peer, id) = self.own_message(args)?;
+        let incoming = args.get("sent").and_then(Value::as_bool) == Some(false);
+        self.emit(match expires_arg(args)? {
+            Expires::At(at) => Event::MessageExpires {
+                peer,
+                incoming,
+                id,
+                at,
+            },
+            Expires::Past => Event::MessageHidden { peer, incoming, id },
+            Expires::Never => return Err("brak „expires”".into()),
+        });
+        Ok(())
+    }
+
     pub(super) fn chat_state_action(&mut self, name: &str, args: &Value) -> Result<(), String> {
         let state = match name {
             "message-hide" => "hide",

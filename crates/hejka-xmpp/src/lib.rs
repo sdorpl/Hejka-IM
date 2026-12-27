@@ -1076,6 +1076,14 @@ pub enum Event {
         incoming: bool,
         id: String,
     },
+    /// Termin zniknięcia wiadomości podany po jej pokazaniu (wtyczka, `message-expires`, od 0.9.34).
+    MessageExpires {
+        peer: String,
+        incoming: bool,
+        id: String,
+        /// Sekundy od 1970.
+        at: i64,
+    },
     /// Stan rozmowy zmieniony w innym kliencie sieci (wtyczka, od 0.9.34).
     ChatFlag { peer: String, flag: ChatFlag },
     /// Nowy stan ankiety w wiadomości `id` (sieć wtyczki, `poll-update`, od 0.9.26).

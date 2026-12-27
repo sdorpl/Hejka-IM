@@ -3118,6 +3118,7 @@ fn start_gives_host_utc_offset() {
         json!(["message", "room-message", "history-page"])
     );
     assert_eq!(m["host"]["message_media"], json!(["empty", "sent"]));
+    assert_eq!(m["host"]["expires"][4], "message-expires");
     assert_eq!(m["host"]["api"], API);
     // Tłumaczenia dodatku (od 0.9.29) – tylko, gdy ma katalog w języku programu.
     assert_eq!(m["host"]["language"], "pl");
@@ -6228,6 +6229,54 @@ async fn api3_expires() {
     assert_eq!(
         (lines[0].ids.mid.as_str(), lines[0].expires),
         ("p2", Some(at))
+    );
+}
+
+/// `message-expires` (od 0.9.34): termin wiadomości, która już jest w rozmowie; bez `sent` – własnej.
+#[tokio::test(flavor = "multi_thread")]
+async fn api3_message_expires() {
+    let mut cfg = config(3, None);
+    cfg.features = vec!["rooms".into()];
+    let (_handle, mut rx, peer) = online(cfg).await;
+    peer.act(
+        "room-joined",
+        json!({ "room": "k1", "participants": ["bob"] }),
+    );
+    let now = chrono::Utc::now().timestamp();
+    let at = now + 3600;
+    for args in [
+        json!({ "to": "ala", "id": "m1" }),
+        json!({ "to": "ala", "id": "m1", "expires": "jutro" }),
+        json!({ "to": "ala", "expires": at }),
+        json!({ "room": "obca", "id": "m1", "expires": at }),
+        json!({ "to": "ala", "id": "m1", "expires": at }),
+        json!({ "room": "k1", "id": "m2", "sent": false, "expires": at }),
+        json!({ "to": "ala", "id": "m3", "expires": now - 5 }),
+    ] {
+        peer.act("message-expires", args);
+    }
+    let ours = |e: &Event| {
+        matches!(
+            e,
+            Event::MessageExpires { .. } | Event::MessageHidden { .. }
+        )
+    };
+    let expires = |peer: &str, incoming, id: &str| Event::MessageExpires {
+        peer: peer.into(),
+        incoming,
+        id: id.into(),
+        at,
+    };
+    assert_eq!(until(&mut rx, ours).await, expires("ala@demo", false, "m1"));
+    let room = until(&mut rx, ours).await;
+    assert!(
+        matches!(&room, Event::MessageExpires { incoming: true, id, .. } if id == "m2"),
+        "{room:?}"
+    );
+    let gone = until(&mut rx, ours).await;
+    assert!(
+        matches!(&gone, Event::MessageHidden { incoming: false, id, .. } if id == "m3"),
+        "{gone:?}"
     );
 }
 

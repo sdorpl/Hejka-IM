@@ -108,6 +108,8 @@ pub enum Amend<'a> {
     Media(&'a str),
     /// Usunięcie tylko u siebie: wpis i wiersze jego plików znikają bez śladu.
     Hide,
+    /// Termin zniknięcia wpisu i wierszy jego plików (sekundy od 1970).
+    Expire(i64),
 }
 
 /// Wiadomość do zapisania.
@@ -784,6 +786,9 @@ impl Archive {
             return Ok(false);
         }
         let _writing = lock(&self.write);
+        if let Amend::Expire(at) = change {
+            self.note_expiring(account, &file_key(jid), at)?;
+        }
         // Identyfikator tak, jak stoi w pliku (JSON).
         let quoted = serde_json::to_string(mid).unwrap_or_default();
         let finder = memchr::memmem::Finder::new(quoted.as_bytes());
@@ -809,8 +814,12 @@ impl Archive {
                         if matches!(change, Amend::Hide) {
                             continue;
                         }
-                        e.body.clear();
-                        e.retracted = true;
+                        if let Amend::Expire(at) = change {
+                            e.expires = Some(at);
+                        } else {
+                            e.body.clear();
+                            e.retracted = true;
+                        }
                         out.extend(to_line(path, &e)?);
                         continue;
                     }
@@ -824,7 +833,7 @@ impl Archive {
                     && e.mid != mid
                     && e.reply_to == mid
                     && !e.reply_text.is_empty()
-                    && !matches!(change, Amend::Fill(_) | Amend::Media(_))
+                    && !matches!(change, Amend::Fill(_) | Amend::Media(_) | Amend::Expire(_))
                 {
                     found = true;
                     e.reply_text.clear();
@@ -835,7 +844,9 @@ impl Archive {
                     e.mid == mid
                         && match change {
                             Amend::Remove(_) => true,
-                            Amend::Retract | Amend::Hide => e.incoming == incoming,
+                            Amend::Retract | Amend::Hide | Amend::Expire(_) => {
+                                e.incoming == incoming
+                            }
                             // Późniejsza poprawka nie przywraca usuniętej treści.
                             _ => e.incoming == incoming && !e.retracted,
                         }
@@ -850,6 +861,10 @@ impl Archive {
                     Amend::Hide => {
                         files_of = Some((e.time, e.incoming, e.sender.clone()));
                         continue;
+                    }
+                    Amend::Expire(at) => {
+                        e.expires = Some(at);
+                        files_of = Some((e.time, e.incoming, e.sender.clone()));
                     }
                     Amend::Edit(body) => {
                         let (body, _) = contact::clean_message(body);
@@ -1835,6 +1850,26 @@ mod tests {
         assert_eq!(ar.expire(a, 500).unwrap().len(), 2);
         assert!(mids("jan@s").is_empty() && mids("ola@s") == ["zostaje"]);
         assert!(!ar.expire_due(a, i64::MAX));
+
+        // Termin podany po zapisie (własna wiadomość): wpis i wiersz jego pliku, cytat bez zmian.
+        let own = |mid: &str, body: &str| {
+            let m = msg(Kind::Chat, false, "", body, 700);
+            ar.append(a, "ewa@s", Message { mid, ..m }).unwrap();
+        };
+        own("w1", "tekst");
+        own("", "{media:0123456789abcdef0123456789abcdef01234567.png}");
+        own("w2", "druga");
+        assert!(
+            !ar.amend(a, "ewa@s", true, "w1", Amend::Expire(800))
+                .unwrap()
+        );
+        assert!(
+            ar.amend(a, "ewa@s", false, "w1", Amend::Expire(800))
+                .unwrap()
+        );
+        assert_eq!(ar.expire(a, 799).unwrap().len(), 0);
+        assert_eq!(ar.expire(a, 800).unwrap().len(), 2);
+        assert_eq!(mids("ewa@s"), ["w2"]);
 
         // Uszkodzona lista terminów – sprawdzane są wszystkie rozmowy.
         put(&ar, "ola@s", "znika-4", "", Some(600));

@@ -325,6 +325,7 @@ mod tests {
             "roster",
             "message",
             "message-hide",
+            "message-expires",
             "chat-mute",
             "chat-pin",
             "chat-archive",

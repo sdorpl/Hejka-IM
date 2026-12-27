@@ -1636,7 +1636,8 @@ i telefon niesprawdzone.
 - **Usunięta u mnie:** znika z okna i archiwum bez śladu, w odróżnieniu od wycofania u wszystkich.
 - Bez połączenia te trzy zmiany kończą się błędem, bo sieć by się o nich nie dowiedziała. Przypięcie działa, ale zostaje lokalne.
 - **Znikające:** program usuwa wiadomość z okna i archiwum po terminie podanym przez sieć (sprawdza co 3 s, po błędzie
-  ponawia po minucie). Zapisane obrazki zostają na dysku; własne wiadomości wysłane z programu terminu nie mają.
+  ponawia po minucie). Zapisane obrazki zostają na dysku. Sieć może podać termin
+  także później – własnej wiadomości wysłanej z programu albo wierszowi już zapisanemu (akcja `message-expires`).
 - **Role:** polecenia z `command_roles` widać tylko przy pasującej własnej roli w konferencji; program sprawdza to także
   przy wykonaniu. Plik wysłany w konferencji ma jej nazwę i nadawcę, a obrazek trafia do niej, nie do rozmowy z osobą.
 

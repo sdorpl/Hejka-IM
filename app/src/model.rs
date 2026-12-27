@@ -1242,18 +1242,37 @@ impl Model {
         let Some(i) = self.chat_index(account, peer).filter(|_| !id.is_empty()) else {
             return Vec::new();
         };
+        match self.with_files(i, incoming, id) {
+            Some(ids) => self.drop_lines(i, &ids),
+            None => Vec::new(),
+        }
+    }
+
+    /// Wiadomość `id` i wiersze jej plików.
+    fn with_files(&self, i: usize, incoming: bool, id: &str) -> Option<BTreeSet<u64>> {
         let lines = &self.chats[i].lines;
         let found = lines.iter().rev().find(|l| {
             !l.system
                 && l.incoming == incoming
                 && (l.ids.mid == id || l.stanza.as_deref() == Some(id))
         });
-        let Some(of) = found else {
-            return Vec::new();
-        };
+        let of = found?;
         let mut ids: BTreeSet<u64> = files_under(lines.iter(), of).map(|l| l.id).collect();
         ids.insert(of.id);
-        self.drop_lines(i, &ids)
+        Some(ids)
+    }
+
+    /// Termin zniknięcia wiadomości, która już jest w rozmowie, i wierszy jej plików.
+    fn set_expires(&mut self, account: AccountId, peer: &str, incoming: bool, id: &str, at: i64) {
+        let Some(i) = self.chat_index(account, peer).filter(|_| !id.is_empty()) else {
+            return;
+        };
+        let ids = self.with_files(i, incoming, id).unwrap_or_default();
+        for l in &mut self.chats[i].lines {
+            if ids.contains(&l.id) {
+                l.expires = Some(at);
+            }
+        }
     }
 
     /// Wiadomości, których termin minął, znikają z otwartych rozmów; kończą się też wyciszenia na czas.
@@ -2620,6 +2639,12 @@ impl Model {
             Event::MessageHidden { peer, incoming, id } => {
                 ui.extend(self.hide_message(account, &peer, incoming, &id));
             }
+            Event::MessageExpires {
+                peer,
+                incoming,
+                id,
+                at,
+            } => self.set_expires(account, &peer, incoming, &id, at),
             Event::ChatFlag { peer, flag } => match flag {
                 hejka_xmpp::ChatFlag::Muted(until) => {
                     self.set_muted(account, &peer, until, now);
@@ -4819,6 +4844,17 @@ mod tests {
         assert_eq!(m.expire(60).len(), 1);
         let left: Vec<&str> = m.chats[0].lines.iter().map(|l| l.body.as_str()).collect();
         assert_eq!(left, ["zwykła"]);
+        // Termin podany po pokazaniu wiadomości.
+        let late = |id: &str, incoming| Event::MessageExpires {
+            peer: "ola@siec".into(),
+            incoming,
+            id: id.into(),
+            at: 70,
+        };
+        m.apply(A, late("m2", false), 61);
+        assert!(m.expire(80).is_empty(), "inny kierunek");
+        m.apply(A, late("m2", true), 61);
+        assert!(m.expire(69).is_empty() && m.expire(70).len() == 1);
     }
 
     #[test]
