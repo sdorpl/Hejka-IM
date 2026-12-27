@@ -19,7 +19,7 @@ maskę w kolorze tekstu (przyciski ramki), każdy inny – jako obrazek w swoich
 
 Źródło: <https://github.com/icons8/flat-color-icons> (Icons8), pakiet npm `@iconify-json/flat-color-icons` 1.2.3,
 licencja MIT – `LICENSE-flat-color-icons`. Pliki pod nazwami Hejki; w kilku ciemne kolory są rozjaśnione, żeby były
-widoczne na ciemnym tle (`settings`, `advanced`, `call`, `camera`, `vcard`, `block`, `rooms`, `account`, `refresh`, `up`, `down`, pałąki kłódek),
+widoczne na ciemnym tle (`settings`, `advanced`, `call`, `camera`, `vcard`, `block`, `rooms`, `account`, `refresh`, `search`, `sort`, `timer`, `up`, `down`, pałąki kłódek),
 kilka jest złożonych z dwóch ikon. „Własna” – rysunek Hejka IM (GPL-3.0) w tym samym stylu: pole 48×48, płaskie plamy
 koloru, bez obrysu.
 

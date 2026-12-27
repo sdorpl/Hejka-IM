@@ -122,8 +122,10 @@ pokazuje zamiast programu (`add`, `register`, `edit`, `password`, `remove`). Opi
   z kwadratowym `viewBox`, bez `<script>`, `<style>`, `<foreignObject>`, `<image>`, `<use>`, odnośników (`href`)
   i atrybutów `on…`. Ikona skórki zastępuje wbudowaną i jest rysowana
   w swoich kolorach (tak jak kolorowe ikony wbudowane; do 0.9.33 wbudowane akcje były maską w kolorze tekstu); kolorystyka jej nie zmienia. Od 0.9.34 SVG,
-  w którym każdy kolor to `currentColor`, jest rysowany jako maska w kolorze tekstu (wzór: skórka „Różana”); starszy program pokaże go na czarno. Wygodny
-  rozmiar PNG: 16×16 albo 32×32 (wyraźna przy powiększeniu 2×). Nieznana nazwa, plik spoza paczki, inny
+  w którym każdy kolor to `currentColor`, jest rysowany jako maska w kolorze tekstu (wzór: skórka „Różana”); starszy program pokaże go na czarno. Najlepiej
+  SVG; PNG w 96×96 – telefon rysuje ikony na ok. 80–100 pikseli ekranu, więc plik 16×16 albo 32×32 jest tam rozmyty
+  (paleta 256 barw z przezroczystością trzyma rozmiar w kilku KiB). Na ekranach do 150% skali program sam
+  zmniejsza PNG większe niż 48 px do 32 px (po wydaniu 0.9.34). Nieznana nazwa, plik spoza paczki, inny
   rodzaj albo SVG z zabronionymi częściami – odmowa instalacji. Wszystkie ikony wbudowane na jednej stronie
   (do porównania) – `python3 -I tools/icon-sheet.py`. W arkuszu ikonę dostaniesz też przez `var(--hk-icon-<nazwa>)`, a element z atrybutem
   `data-icon` ma ją w `::before` (np. `[data-icon="settings"]::before { width: 20px; height: 20px }`).

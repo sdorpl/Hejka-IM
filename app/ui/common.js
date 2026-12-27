@@ -741,13 +741,19 @@ const Hejka = (() => {
   // tekstu), kropka stanu – ikonę stanu. Z atrybutem data-glyph (kolorowe tło) i w kółkach rozmowy: jednobarwny
   // znak `--hk-glyph-<nazwa>` jako maska, a gdy go nie ma (ikona skórki) – ikona. Nazwa i adres jeszcze raz
   // sprawdzane, bo trafiają do tekstu arkusza.
+  // Duży PNG skórki ma też wersję `small` – do 150% skali; po zmianie skali ekranu ikony wybierane są ponownie.
+  let iconList = [];
+  const denseScreen = typeof matchMedia === "function" ? matchMedia("(min-resolution: 1.6dppx)") : null;
+  denseScreen?.addEventListener?.("change", () => { if (iconList.some((i) => i.small)) applyIcons(iconList); });
   function applyIcons(icons) {
+    iconList = icons;
+    const small = (i) => (i.small && denseScreen && !denseScreen.matches ? i.small : i.url);
     const root = document.documentElement.style;
     for (const name of iconVars) root.removeProperty(name);
     iconVars = [];
     const rules = [];
     const have = new Set();
-    icons = icons.map((i) => ({ ...i, url: iconUrl(i.url) })).filter((i) => ICON_NAME.test(i.name) && ICON_URL.test(i.url));
+    icons = icons.map((i) => ({ ...i, url: iconUrl(small(i)) })).filter((i) => ICON_NAME.test(i.name) && ICON_URL.test(i.url));
     for (const i of icons) {
       const v = `--hk-icon-${i.name}`;
       root.setProperty(v, `url("${i.url}")`);

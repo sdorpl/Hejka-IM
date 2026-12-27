@@ -3,10 +3,10 @@
   "kind": "skin",
   "id": "srebrna-7",
   "name": "Srebrna 7",
-  "version": "3.1",
-  "author": "Hejka IM (na wzór Windows 7 i AQQ 7); ikony: Fugue Icons – Yusuke Kamiyamane",
-  "description": "Jasna, srebrzysto-błękitna kompozycja na wzór okien Windows 7 (Aero): szklana ramka z połyskiem i przyciskami okna jak w Windows 7, pasek widoków i zakładki rozmów na szkle, menu, panel konta i pasek stanu jak w Eksploratorze, grupy z linią, zaznaczenie w błękitnej ramce, pasek poleceń z kolorowymi ikonami. Ikony: Fugue Icons (Yusuke Kamiyamane, CC BY 3.0 – LICENSE-ikony.txt).",
-  "license": "MIT AND CC-BY-3.0",
+  "version": "3.2",
+  "author": "Hejka IM (na wzór Windows 7 i AQQ 7); ikony: Oxygen Icons – KDE",
+  "description": "Jasna, srebrzysto-błękitna kompozycja na wzór okien Windows 7 (Aero): szklana ramka z połyskiem i przyciskami okna jak w Windows 7, pasek widoków i zakładki rozmów na szkle, menu, panel konta i pasek stanu jak w Eksploratorze, grupy z linią, zaznaczenie w błękitnej ramce, pasek poleceń z kolorowymi ikonami. Ikony: Oxygen Icons (KDE, LGPL-3.0-or-later – LICENSE-ikony.txt).",
+  "license": "MIT AND LGPL-3.0-or-later",
   "skin": {
     "contract": 1,
     "variables": {

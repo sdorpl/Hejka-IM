@@ -359,7 +359,7 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   `Standard/`, `ProStandard/`), a dla Black Magic i Sweet Dreams (bez zrzutów okien) – podglądy `Preview/CL.png`,
   `CW.png` i pliki kompozycji (`Contacts/Body.htm`, `Message/body.htm`, gradienty z obrazków pasków). Wszystkie
   mają własną ramkę (`frame`) i szablony; bez grafik AQQ (tła z żarówką, serca, logo, ikony stanów z logo) –
-  sam CSS, a w „Srebrnej 7” (od 3.0) ikony z wolnej paczki Fugue Icons w stylu Windows 7.
+  sam CSS, a w „Srebrnej 7” (od 3.0) ikony z wolnej paczki w stylu Windows 7 (od 3.2 Oxygen Icons, wcześniej Fugue Icons).
   - „Srebrna 7” (AQQ 7): szklana, przezroczysta ramka Windows 7 z zaokrąglonymi górnymi rogami i cieniem
     (`frame_transparent`, `frame_shadow` 12 px, tafla na `#frame-bg`; własne dźwięki `dzwieki/` – szklane
     dzwonki syntezowane od zera, WAV 22 kHz; tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
@@ -375,9 +375,9 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
     obszar w cienkiej ciemnej linii); `<body>` okien ze szkieletem jest wtedy przezroczyste. Okno główne:
     pod szkłem menu, karta konta jak panel szczegółów, lista, pole „Znajdź” i pasek stanu jak w Eksploratorze;
     trójkąty grup jak w drzewie Windows 7 (rozwinięta – pełny ciemny, zwinięta – pusty szary). Rozmowa: pasek
-    poleceń z ikonami nad polem wpisywania. Ikony: gotowa paczka **Fugue Icons** (Yusuke Kamiyamane,
-    CC BY 3.0; wersja 32×32 z fugue-2x-icons, `LICENSE-ikony.txt`, skrypt `tools/srebrna7-icons.py`) zamiast
-    własnych kwadracików – kule stanów, dymki, folder, lupa, zegar historii itd. Oryginalnych ikon Windows
+    poleceń z ikonami nad polem wpisywania. Ikony: od 3.2 gotowa paczka **Oxygen Icons** (KDE,
+    LGPL-3.0-or-later; z SVG w 96×96, `LICENSE-ikony.txt`, skrypt `tools/srebrna7-icons.py`) i własne kule
+    stanów w SVG; wcześniejsza Fugue Icons miała tylko 32×32 i na telefonie była rozmyta. Oryginalnych ikon Windows
     (Microsoft) nie wolno dołączyć. Rozmycie szkła jak w Aero niemożliwe – okno WebView nie widzi tła pulpitu.
   - „Standard 0.3” (Standard AQQ 3.0): wąska prawie czarna ramka z jasną linią, belka z przyciskami
     w kwadratach, karta profilu i grupy jako zaokrąglone paski w czarnej ramce (gradient `#272c3b`→czerń,

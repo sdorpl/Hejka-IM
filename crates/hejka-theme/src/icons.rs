@@ -6,7 +6,7 @@
 
 use hejka_core::tr;
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 
@@ -40,7 +40,16 @@ pub struct Icon {
     /// Jednobarwny znak na kolorowe tło (`--hk-glyph-<nazwa>`, maska); brak – tam też ikona.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub glyph: Option<String>,
+    /// Duży PNG skórki pomniejszony do [`SMALL_SIDE`] px – dla ekranów o zwykłej gęstości (WebKit przy dużym
+    /// pomniejszeniu gubi piksele i ikona jest poszarpana). Brak – wszędzie `url`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub small: Option<String>,
 }
+
+/// Bok pomniejszonej ikony; pomniejszane są pliki większe niż półtora takiego boku.
+const SMALL_SIDE: u32 = 32;
+/// Największy bok PNG, który warto rozkodować (plik do 64 KiB może udawać ogromny obraz).
+const MAX_SMALL_SOURCE: u32 = 1024;
 
 /// Pliki zestawu wbudowanego (nazwa z kontraktu → SVG).
 const BUILTIN: &[(&str, &str)] = &[
@@ -593,6 +602,7 @@ pub fn builtin() -> &'static Vec<Icon> {
                     url: crate::data_uri("image/svg+xml", src.as_bytes()),
                     mask: is_mono(src),
                     glyph: glyph.map(|(_, g)| crate::data_uri("image/svg+xml", g.as_bytes())),
+                    small: None,
                 })
             })
             .collect()
@@ -621,9 +631,66 @@ fn is_mono_uri(url: &str) -> bool {
         .is_some_and(|s| is_mono(&s))
 }
 
+/// Ikona PNG (adres `data:`) pomniejszona do [`SMALL_SIDE`]; `None` – nie PNG, mała albo nie do odczytania.
+fn small(url: &str) -> Option<String> {
+    use base64::Engine;
+    use image::{ImageFormat, ImageReader, Limits, Rgba32FImage, imageops};
+    let data = base64::engine::general_purpose::STANDARD
+        .decode(url.strip_prefix("data:image/png;base64,")?)
+        .ok()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_SMALL_SOURCE);
+    limits.max_image_height = Some(MAX_SMALL_SOURCE);
+    let mut reader = ImageReader::with_format(std::io::Cursor::new(data), ImageFormat::Png);
+    reader.limits(limits);
+    let mut src: Rgba32FImage = reader.decode().ok()?.into_rgba32f();
+    let (w, h) = src.dimensions();
+    let side = w.max(h);
+    if side <= SMALL_SIDE * 3 / 2 {
+        return None;
+    }
+    // Barwy pomnożone przez krycie – inaczej przezroczyste piksele przyciemniają brzegi.
+    for p in src.pixels_mut() {
+        let a = p[3];
+        p.0 = [p[0] * a, p[1] * a, p[2] * a, a];
+    }
+    let scaled = |v: u32| (v * SMALL_SIDE / side).max(1);
+    let (sw, sh) = (scaled(w), scaled(h));
+    let out = imageops::resize(&src, sw, sh, imageops::FilterType::CatmullRom);
+    let rgba: Vec<u8> = out
+        .pixels()
+        .flat_map(|p| {
+            let a = p[3].clamp(0.0, 1.0);
+            let c = |v: f32| if a > 0.0 { v / a } else { 0.0 };
+            [c(p[0]), c(p[1]), c(p[2]), a].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+        })
+        .collect();
+    let png = encode_png(&rgba, sw, sh).ok()?;
+    Some(crate::data_uri("image/png", &png))
+}
+
+/// Pomniejszone ikony ostatnio użytej skórki (adres → wynik), żeby nie liczyć ich przy każdym oknie.
+fn small_cached(skin: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    type Cache = (BTreeMap<String, String>, BTreeMap<String, String>);
+    static LAST: Mutex<Option<Cache>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((icons, done)) = &*last
+        && icons == skin
+    {
+        return done.clone();
+    }
+    let done: BTreeMap<_, _> = skin
+        .iter()
+        .filter_map(|(name, url)| Some((name.clone(), small(url)?)))
+        .collect();
+    *last = Some((skin.clone(), done.clone()));
+    done
+}
+
 /// Ikony dla okna: zestaw wbudowany, a nazwy podane przez skórkę – z jej plików (obrazek, a jednobarwny SVG –
 /// od 0.9.34 – maska jak wbudowane).
 pub fn for_window(skin: &BTreeMap<String, String>) -> Vec<Icon> {
+    let mut small = small_cached(skin);
     builtin()
         .iter()
         .map(|i| match skin.get(&i.name) {
@@ -632,6 +699,7 @@ pub fn for_window(skin: &BTreeMap<String, String>) -> Vec<Icon> {
                 url: url.clone(),
                 mask: is_mono_uri(url),
                 glyph: None,
+                small: small.remove(&i.name),
             },
             None => i.clone(),
         })
@@ -698,6 +766,42 @@ mod tests {
             "<path d=\"M0 0\"/>".repeat(400)
         );
         assert!(check_svg("duży", &big).is_err());
+    }
+
+    #[test]
+    fn big_png_icons_get_a_small_version() {
+        let icon = |side: u32, px: [u8; 4]| {
+            let mut data = px.repeat((side * side) as usize);
+            // Lewa połowa przezroczysta, z czarnym kolorem pod spodem.
+            for (i, p) in data.chunks_exact_mut(4).enumerate() {
+                if (i as u32 % side) < side / 2 {
+                    p.copy_from_slice(&[0, 0, 0, 0]);
+                }
+            }
+            crate::data_uri("image/png", &encode_png(&data, side, side).unwrap())
+        };
+        let mut skin = BTreeMap::new();
+        skin.insert("settings".to_owned(), icon(96, [200, 40, 40, 255]));
+        skin.insert("history".to_owned(), icon(32, [200, 40, 40, 255]));
+        skin.insert("search".to_owned(), icon(1500, [200, 40, 40, 255]));
+        let icons = for_window(&skin);
+        let small = |name: &str| icons.iter().find(|i| i.name == name).unwrap().small.clone();
+        assert!(small("history").is_none());
+        assert!(small("search").is_none());
+        assert!(small("call").is_none());
+        let url = small("settings").unwrap();
+        let data = base64::Engine::decode(
+            &base64::engine::general_purpose::STANDARD,
+            url.strip_prefix("data:image/png;base64,").unwrap(),
+        )
+        .unwrap();
+        let im = image::load_from_memory(&data).unwrap().into_rgba8();
+        assert_eq!(im.dimensions(), (32, 32));
+        // Brzeg przy przezroczystej części ma pełny kolor, bez ciemnej obwódki.
+        for p in im.pixels().filter(|p| p[3] > 8) {
+            assert!((198..=202).contains(&p[0]), "{p:?}");
+        }
+        assert_eq!(for_window(&skin), icons);
     }
 
     #[test]

@@ -56,3 +56,10 @@ programu bez osobnego pliku.
   `icons/glyph/` (`--hk-glyph-<nazwa>`, `data-glyph`). Ikona wyłączonego przycisku jest szara i przygaszona. Skórki
   z własnymi ikonami bez zmian. Skórka „Różana” (2.3) ma na życzenie użytkownika (2026-12-27) poprzedni zestaw programu – Phosphor Duotone
   w `icon_set`; jednobarwny SVG skórki jest od tej wersji maską w kolorze tekstu. Spis źródeł: `app/ui/icons/README.md`.
+- ✅ **H. Ostre ikony na telefonie** (zlecenie użytkownika 2026-12-27)**.** Rozmyty był tylko zestaw „Srebrnej 7”: PNG 32×32
+  z Fugue Icons, a telefon rysuje ikony na ok. 80–100 pikseli. Skórka 3.2 ma zestaw **Oxygen Icons** (KDE, LGPL-3.0-or-later,
+  ten sam szklany styl) wyrysowany z SVG w 96×96, własne kule stanów w SVG i komplet nazw (doszły m.in. `camera`,
+  `group-add`, `language`, `typing-*`). Pozostałe skórki i dodatki mają ikony SVG, więc są ostre w każdym rozmiarze;
+  w zestawie wbudowanym rozjaśnione ciemne części `search`, `sort` i `timer`, które ginęły na ciemnym tle.
+  WebKit przy dużym pomniejszeniu gubi piksele, więc duży PNG skórki ma w `icons::for_window` także wersję 32 px
+  (`small`), wybieraną w `common.js` na ekranach do 150% skali.

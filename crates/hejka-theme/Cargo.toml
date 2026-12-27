@@ -15,6 +15,8 @@ serde_json.workspace = true
 base64 = "0.22"
 flate2 = "1"
 png = { version = "0.18", default-features = false }
+# Pomniejszone ikony skórek (`icons::small`) – ta sama wersja co w hejka-core (MIT/Apache-2.0).
+image = { version = "0.25", default-features = false, features = ["png"] }
 # Ikony kompozycji w formacie GIF: liczba i rozmiar klatek, pierwsza klatka (MIT/Apache-2.0, już w drzewie zależności).
 gif = { version = "0.14", default-features = false }
 # Arkusze okien wtyczek (`plugin_css.rs`) – ta sama wersja co w drzewie zależności Tauri (MPL-2.0).

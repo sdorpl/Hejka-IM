@@ -2389,6 +2389,7 @@ dependencies = [
  "flate2",
  "gif",
  "hejka-core",
+ "image",
  "png 0.18.1",
  "serde",
  "serde_json",
