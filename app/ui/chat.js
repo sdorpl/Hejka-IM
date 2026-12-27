@@ -2553,7 +2553,7 @@ function moreMenu(c, x, y) {
       action: () => invoke("open_omemo", { account: c.account, jid: c.jid }).catch(notice) } : undefined,
     locationItem(c),
     null,
-    { label: tr("Zamknij zakładkę"), icon: "close", action: () => closeTab(c) },
+    { label: drawerOn() ? tr("Zamknij rozmowę") : tr("Zamknij zakładkę"), icon: "close", action: () => closeTab(c) },
   ].filter((x) => x !== undefined), x, y);
 }
 
@@ -2746,7 +2746,8 @@ function spaceAbove(byId, id) {
 /** Szyna przestrzeni i folderów konta (szablon Lit); `space` – zaznaczona (null – żadna), `pick` – wybór. */
 function treeRail(account, { kids, roots }, space, pick) {
   const sum = (n, f) => (kids.get(n.id) || []).reduce((t, x) => t + f(x) + sum(x, f), 0);
-  const badge = (n) => (n ? html`<span class="rail-badge">${Math.min(n, 99)}</span>` : null);
+  // Nowy interfejs telefonu: nowe wiadomości bez wzmianki – sama kropka.
+  const badge = (n, unread) => (n || (unread && drawerOn()) ? countBadge(n, true, "rail-badge") : null);
   const railItem = (sp) => {
     const mentions = sum(sp, (x) => x.mentions);
     const unread = sum(sp, (x) => (x.muted ? 0 : x.unread));
@@ -2755,7 +2756,7 @@ function treeRail(account, { kids, roots }, space, pick) {
       @contextmenu=${(ev) => spaceMenu(account, kids, sp, ev, pick)}
       @click=${() => pick(sp)}><span class="rail-name">${[...sp.name].slice(0, 2).join("")}</span><span
       class="rail-av image-over avatar-img empty" aria-hidden="true"
-      ${Lit.ref((el) => { if (el && el.dataset.avatarJid !== av) Hejka.fillAvatar(el, av); })}></span>${badge(mentions)}</button>`;
+      ${Lit.ref((el) => { if (el && el.dataset.avatarJid !== av) Hejka.fillAvatar(el, av); })}></span>${badge(mentions, unread)}</button>`;
   };
   // Folder (od 0.9.14): zwinięty – jeden przycisk z sumą wzmianek; rozwinięty – ramka z przestrzeniami.
   // Folder z wybraną przestrzenią jest rozwinięty, dopóki użytkownik go nie zwinie.
@@ -2773,7 +2774,7 @@ function treeRail(account, { kids, roots }, space, pick) {
     return html`<div class=${`rail-folder${open ? " open" : ""}`}><button type="button" aria-expanded=${String(open)}
       class=${`rail-item rail-folder-head${unread && !open ? " unread" : ""}`}
       title=${open ? tr("{name} – zwiń folder", { name: f.name }) : tr("{name} – folder ({count})", { name: f.name, count: inner.length })} @click=${toggle}><span
-      class="rail-name">${open ? "▾" : "📁"}</span>${open ? null : badge(mentions)}</button>${
+      class="rail-name">${open ? "▾" : "📁"}</span>${open ? null : badge(mentions, unread)}</button>${
       open ? Lit.repeat(inner, (x) => x.id, railItem) : null}</div>`;
   };
   return Lit.repeat(roots.filter((n) => n.kind === "space" || n.kind === "folder"), (n) => n.id,
@@ -2841,16 +2842,16 @@ function enterNode(account, n) {
   invoke("room_join", { account, room: jid, nick: "Hejka", password: null, history: false }).catch(notice);
 }
 
-/** Drzewo kanałów konta: szyna przestrzeni, kategorie (zwijane), kanały, wątki, głosowe. `givenRail` – gotowa
- *  szyna szuflady nowego interfejsu telefonu (chat-drawer.js). */
-function renderTree(account, tree, mobile, givenRail) {
+/** Drzewo kanałów konta: szyna przestrzeni, kategorie (zwijane), kanały, wątki, głosowe. Nowy interfejs telefonu
+ *  ma własne (`drawerTree`, chat-drawer.js). */
+function renderTree(account, tree, mobile) {
   // Zmiana karty albo stanu rozmówcy nie zmienia drzewa (do 2000 węzłów). Telefon – szyna może mieć liczniki kont.
   if (!mobile && treeDrawn && treeInputs(account, tree).every((x, i) => x === treeDrawn[i])) return;
   const parts = treeParts(account, tree);
   const { kids, spaces, space } = parts;
   const c = current();
   const chatAccounts = [...new Set(view.chats.map((x) => x.account))];
-  const rail = givenRail || (spaces.length ? treeRail(account, parts, space, (sp) => { spaceOf[account] = sp.id; renderContext(); })
+  const rail = (spaces.length ? treeRail(account, parts, space, (sp) => { spaceOf[account] = sp.id; renderContext(); })
     : mobile && chatAccounts.length > 1 ? Lit.repeat(chatAccounts, (x) => `konto ${x}`, accountRailItem) : null);
   $("#context").classList.toggle("with-rail", rail !== null);
   Lit.render(rail, $("#context-rail"));
@@ -2894,6 +2895,7 @@ $("#conv-context").addEventListener("click", (ev) => { ev.stopPropagation(); sho
 $("#context").addEventListener("click", (ev) => { if (ev.target === ev.currentTarget) showContext(false); });
 Hejka.onBack(() => {
   if (!contextOpen()) return false;
+  if (drawerOn() && drawerBack()) return true;
   showContext(false);
   return true;
 });

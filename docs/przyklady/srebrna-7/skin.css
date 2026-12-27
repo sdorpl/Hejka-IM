@@ -765,3 +765,5 @@ html:not([data-hk-frame]) .sk-rozmowa .sk-szklo #tabs { margin-bottom: -1px; }
   #toolbar { height: 40px; }
   #toolbar button { padding: 0 12px; border-radius: 6px; }
 }
+/* Szuflada rozmów: bieżąca rozmowa w kolorze akcentu (jasne tło). */
+.ctx-row { --ctx-on: color-mix(in srgb, var(--hk-accent) 16%, transparent); }

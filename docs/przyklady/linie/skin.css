@@ -150,3 +150,5 @@
 
 /* Zastępczy awatar – własny rysunek skórki (obrazek awatara program wstawia w stylu elementu). */
 .avatar { background: var(--hk-avatar-bg) url("awatar.svg") center / cover no-repeat; }
+/* Szuflada rozmów: bieżąca rozmowa w kolorze akcentu (jasne tło). */
+.ctx-row { --ctx-on: color-mix(in srgb, var(--hk-accent) 16%, transparent); }

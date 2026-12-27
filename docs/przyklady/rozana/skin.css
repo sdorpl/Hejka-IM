@@ -482,3 +482,5 @@ html[data-hk-active="false"] #titlebar { color: #f0c8e6; }
 .touch-modern #touch-nav button.active { color: #ffffff; }
 .touch-sheet .compact-tabs button { color: var(--sk-violet); }
 .touch-sheet .compact-tabs button.active { color: var(--sk-plum-dark); }
+/* Szuflada rozmów: bieżąca rozmowa w kolorze akcentu (jasne tło). */
+.ctx-row { --ctx-on: color-mix(in srgb, var(--hk-accent) 16%, transparent); }

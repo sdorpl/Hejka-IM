@@ -34,7 +34,10 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   nawigacji trzema przyciskami, przerwany gest wraca (test dotyku w Chrome); ☐ telefon;
   ✅ 2026-12-22 (M4, decyzja użytkownika – wariant C „z kanałami”): szuflada nowego interfejsu to wspólna lista rozmów
   wszystkich sieci (Nieprzeczytane, Ostatnie), a na szynie – „Wszystkie rozmowy” i serwery sieci z drzewem kanałów;
-  z kanału otwiera się na drzewie jego serwera; licznik na „☰” (`chat-drawer.js`); zakładki na razie bez zmian; ☐ telefon;
+  z kanału otwiera się na drzewie jego serwera; licznik na „☰” (`chat-drawer.js`); zakładki bez zmian do M5; ☐ telefon;
+  ✅ 2026-12-27 (M5, decyzja użytkownika po makiecie): na telefonie nie ma paska zakładek; szuflada ma sekcje
+  Nieprzeczytane, Otwarte („×”) i Ostatnie, szukanie, „＋”, a na serwerze „⋯” z menu serwera; przytrzymanie „☰” wraca do
+  poprzedniej rozmowy; stary interfejs telefonu i komputer – bez zmian; ☐ telefon;
   ✅ 2026-12-21: widok po uruchomieniu na telefonie – Kontakty (było: Powiadomienia); arkusz akcji wiadomości bez „Wątek” i „Przypnij” – sieć nie ma ich w API) **B. Telefon** (`touch.modern`): dolny pasek widoków; widok „Czaty” – serwery i pokoje jako grupy jak na
   liście kontaktów (pigułki ±, wiersze 48 px, żółta odznaka, czerwona dla wzmianek); kanał z nagłówkiem jak
   w rozmowie 1:1, ☰ wysuwa kontekst (szyna + drzewo), uczestnicy z 👥; arkusz akcji wiadomości (reakcje,

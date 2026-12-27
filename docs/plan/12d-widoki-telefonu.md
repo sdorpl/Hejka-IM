@@ -218,6 +218,7 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
     363 px z przeglądu to ekran bez klawiatury (stary interfejs z zakładkami i stopką) – w nowym mieści wiadomości,
     pole i narzędzia; z klawiaturą zostaje ok. 126 px i działa dotychczasowy układ niski (< 320 px) – próg bez
     zmian (emulator, 2026-12-17).
+    Od 2026-12-27 (M5) paska nie ma także przy kilku rozmowach.
   - ✅ M3.6 Emotki: panel nad polem pisania (nie na nim), zostaje otwarty po wyborze (kilka emotek, bez
     klawiatury), zestawy i komórki ≥ 44 px; znak emoji zamiast kodu – opcja „Wstawiaj do wiadomości” (wcześniej).
   - ✅ M3.7 Wiadomość głosowa: pasek nagrywania nad polem – migająca kropka, czas, „Anuluj”, „Odsłuchaj”,

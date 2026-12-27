@@ -521,19 +521,28 @@ usunięcie oznacza nową wersję, a stara nazwa działa jeszcze co najmniej prze
   pokoi na telefonie (z przyciemnionym tłem; klasa with-rail – z szyną kont)), `#context-rail` (szyna w szufladzie:
   konta, a w nowym interfejsie telefonu – „Wszystkie rozmowy” i przestrzenie), `#context-tree` (treść szuflady: pokoje
   i rozmowy konta, wspólna lista rozmów albo drzewo kanałów), `.rail-item` (konto na szynie (klasa active – wybrane)),
-  `.rail-badge` (liczba rozmów z nieprzeczytanymi przy koncie), `.rail-all` („Wszystkie rozmowy” na szynie szuflady (z
-  .rail-item; nowy interfejs telefonu)), `.rail-line` (kreska szyny pod „Wszystkie rozmowy”), `.ctx-title` (nagłówek
-  szuflady (konto)), `.ctx-head` (nagłówek sekcji szuflady (Pokoje, Rozmowy) – pigułka jak nagłówek grupy),
-  `.ctx-item` (rozmowa albo pokój w szufladzie (klasy active, unread)), `.ctx-hash` (znak pokoju albo „＋” w wierszu
-  szuflady), `.ctx-name` (nazwa w wierszu szuflady), `.ctx-sub` (drugi wiersz rozmowy w szufladzie: sieć, przestrzeń i
-  ostatnia wiadomość), `.ctx-badge` (licznik nieprzeczytanych w wierszu szuflady (klasa fresh – sam znak „nowe”)),
-  `.ctx-join` („Dołącz do pokoju…” w szufladzie), `.ctx-muted` (znak wyciszonego kanału (drzewo kanałów sieci z
-  dodatku)), `.mention` (plakietka wzmianek „@N” w drzewie kanałów (z .ctx-badge)), `.thread` (wątek w drzewie kanałów
-  (z .ctx-item)), `.voice` (kanał głosowy w drzewie kanałów (z .ctx-item; bez wejścia)), `.channel` (kanał w drzewie
-  kanałów (z .ctx-item)), `.muted` (wyciszony kanał w drzewie kanałów (z .ctx-item)), `.occ-group` (nagłówek grupy
-  uczestników według roli (klasa folded – zwinięta)), `.occ-aff` (znak przynależności uczestnika: ★ właściciel, ◆
-  administrator), `.occ-me` („(Ty)” przy własnym pseudonimie), `.day-sep` (kreska dnia przed pierwszą wiadomością dnia
-  (nowy widok rozmowy)), `.msg-action-who` („* nadawca” akcji /me (wiadomość z klasą action)).
+  `.rail-badge` (liczba rozmów z nieprzeczytanymi przy koncie, wzmianek przy przestrzeni (klasa fresh – sama kropka
+  „nowe”)), `.rail-all` („Wszystkie rozmowy” na szynie szuflady (z .rail-item; nowy interfejs telefonu)), `.rail-line`
+  (kreska szyny pod „Wszystkie rozmowy”), `.ctx-title` (nagłówek szuflady (konto; stary interfejs telefonu i kolumna
+  drzewa na komputerze)), `.ctx-head` (nagłówek sekcji szuflady (Pokoje, Rozmowy) – pigułka jak nagłówek grupy; stary
+  interfejs telefonu i komputer), `.ctx-bar` (nagłówek szuflady nowego interfejsu telefonu: tytuł, lupa i „＋” albo „⋯”
+  serwera; przy szukaniu – pole), `.ctx-bar-title` (tytuł w nagłówku szuflady (z .ctx-sub – sieć serwera)), `.ctx-act`
+  (przycisk nagłówka szuflady (lupa, „＋”, „⋯”, zamknięcie szukania)), `.ctx-find` (pole szukania w nagłówku szuflady),
+  `.ctx-sec` (nagłówek sekcji (Nieprzeczytane, Otwarte, Ostatnie) albo kategorii (klasa fold) w nowym interfejsie
+  telefonu), `.ctx-count` (liczba w nagłówku sekcji), `.ctx-row` (wiersz szuflady nowego interfejsu telefonu (klasy
+  active, full – z początkiem wiadomości); podświetlenie bieżącej: zmienna --ctx-on), `.ctx-pic` (awatar ze stanem
+  albo „#” (klasa room) w wierszu szuflady), `.ctx-av` (obrazek awatara w wierszu szuflady), `.ctx-end` (godzina i
+  licznik z prawej strony wiersza), `.ctx-close` („×” zamknięcia otwartej rozmowy), `.ctx-item` (rozmowa albo pokój w
+  szufladzie (klasy active, unread)), `.ctx-hash` (znak pokoju albo „＋” w wierszu szuflady), `.ctx-name` (nazwa w
+  wierszu szuflady), `.ctx-sub` (drugi wiersz rozmowy w szufladzie: sieć, przestrzeń i ostatnia wiadomość),
+  `.ctx-badge` (licznik nieprzeczytanych w wierszu szuflady (klasa fresh – sam znak „nowe”)), `.ctx-join` („Dołącz do
+  pokoju…” w szufladzie), `.ctx-muted` (znak wyciszonego kanału (drzewo kanałów sieci z dodatku)), `.mention`
+  (plakietka wzmianek „@N” w drzewie kanałów (z .ctx-badge)), `.thread` (wątek w drzewie kanałów (z .ctx-item)),
+  `.voice` (kanał głosowy w drzewie kanałów (z .ctx-item; bez wejścia)), `.channel` (kanał w drzewie kanałów (z
+  .ctx-item)), `.muted` (wyciszony kanał w drzewie kanałów (z .ctx-item)), `.occ-group` (nagłówek grupy uczestników
+  według roli (klasa folded – zwinięta)), `.occ-aff` (znak przynależności uczestnika: ★ właściciel, ◆ administrator),
+  `.occ-me` („(Ty)” przy własnym pseudonimie), `.day-sep` (kreska dnia przed pierwszą wiadomością dnia (nowy widok
+  rozmowy)), `.msg-action-who` („* nadawca” akcji /me (wiadomość z klasą action)).
 - Okno `archive`: `#peers` (rozmówcy), `#days` (dni), `#view-head` (nagłówek dnia), `#messages` (wiadomości dnia),
   `#archive-bar` (pasek wyszukiwania i przycisków), `.msg` (wiadomość), `.msg-head` (nagłówek wiadomości), `.msg-who`
   (nadawca), `.msg-peer` (rozmówca (przy wynikach szukania)), `.msg-time` (czas), `.msg-body` (treść).

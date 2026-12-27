@@ -4024,7 +4024,7 @@ drag 5 300 260 300
 shot t24b-telefon-szuflada-krawedz
 click 345 300
 sleep 0.3
-echo "Telefon: jedna rozmowa – bez paska zakładek i stopki z godziną (Znajdź i Zamknij zakładkę w „⋯” nagłówka)"
+echo "Telefon: bez paska zakładek i stopki z godziną (Znajdź i Zamknij rozmowę w „⋯” nagłówka)"
 shot t21-telefon-jedna-rozmowa
 echo "Telefon: niski ekran (klawiatura przy dzielonym ekranie) – bez zakładek i narzędzi, pole i „Wyślij” widoczne"
 full_h="$(xwininfo -id "$WID" | awk '/Height:/ {print $2}')"

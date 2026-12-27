@@ -129,13 +129,18 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   końca listy, a program dostaje ją z bufora wejścia), zmiana samego stanu obecnego uczestnika i powrót pod
   nowym pseudonimem po jego zmianie (zostaje wpis „zmienia pseudonim”). Test – `model::room_presence_notices_skip_listing_and_renames`.
 - **Szuflada nowego interfejsu telefonu** (`chat-drawer.js`, od 2026-12-22, decyzja użytkownika – wariant C): służy do
-  przechodzenia między rozmowami wszystkich sieci. Wspólna lista łączy `recent_list`, otwarte zakładki i kanały ze
-  wzmianką: „Nieprzeczytane (n)” i „Ostatnie” (do 30 i wszystkie otwarte), pod nazwą – sieć (z loginem, gdy kont tej
-  sieci jest kilka), serwer i ostatnia wiadomość; niżej „Nowa rozmowa…” i „Dołącz do pokoju…”. Kanały są na liście, gdy
-  są otwarte, niedawne albo ze wzmianką; wyciszone – tylko otwarte (węższa wersja „tylko wzmianki”: stała
-  `DRAWER_CHANNELS`). Szyna jest tylko przy koncie z drzewem kanałów: „Wszystkie rozmowy”, kreska i przestrzenie. Z kanału
-  szuflada otwiera się na drzewie jego przestrzeni, z innych rozmów – na wspólnej liście. „☰” ma licznik nowych
-  w pozostałych rozmowach (kropka – nowe w pokojach bez wzmianki). Stary interfejs telefonu i komputer – bez zmian.
+  przechodzenia między rozmowami wszystkich sieci i od 2026-12-27 zastępuje pasek zakładek (decyzja użytkownika).
+  Wspólna lista łączy `recent_list`, otwarte rozmowy i kanały ze wzmianką; każda rozmowa jest w jednej sekcji:
+  „Nieprzeczytane” (awatar ze stanem, sieć i początek wiadomości, godzina, licznik albo „@N”), „Otwarte” (z „×”; pokój –
+  po pytaniu, bo zamknięcie to wyjście) i „Ostatnie” (do 30). Sieć ma login, gdy kont tej sieci jest kilka. Kanały drzewa
+  nie trafiają do „Otwartych”: są w drzewie serwera, w „Ostatnich”, a ze wzmianką – w „Nieprzeczytanych”; wyciszone tylko
+  otwarte (węższa wersja „tylko wzmianki”: stała `DRAWER_CHANNELS`). Nagłówek: lupa (szukanie po nazwie bez znaków
+  diakrytycznych; Wstecz najpierw je zamyka) i „＋” – nowa rozmowa albo pokój. Szyna jest tylko przy koncie z drzewem
+  kanałów: „Wszystkie rozmowy”, kreska i przestrzenie (liczba – wzmianki, kropka – nowe). W drzewie szukanie obejmuje
+  zwinięte kategorie, a „⋯” otwiera to samo menu co przytrzymanie serwera. Z kanału szuflada otwiera się na drzewie jego
+  przestrzeni, z innych rozmów – na wspólnej liście. „☰” ma licznik nowych w pozostałych rozmowach (kropka – nowe
+  w pokojach bez wzmianki), a jego przytrzymanie wraca do poprzedniej otwartej rozmowy. Bez nagłówka rozmowy (opcja) pasek
+  zakładek zostaje. Stary interfejs telefonu i komputer – bez zmian.
 - **Dotyk rozmowy (od 2026-12-23):** szuflada i panel uczestników otwierają się też spoza pasa krawędzi (`drawer`, opcja
   `anywhere`), chyba że wiersz ma odpowiedź gestem w tę stronę albo element przewija się w bok (`data-hk-sideways`). Oś ruchu
   wybierana po 6 px; próg jest też dla pustego `pointerType` (dotyk bez rodzaju narzędzia, `adb input`) – bez niego
