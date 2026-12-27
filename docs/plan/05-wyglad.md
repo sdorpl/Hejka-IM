@@ -62,6 +62,11 @@ Spis etapów: [PLAN.md](../PLAN.md)
   własna ramka okien (szkło Windows 7 w „Srebrnej 7”), układ pasków, grup, zaznaczenia i wiadomości jak we
   wzorze, zastępczy awatar z sylwetką; opis w `docs/ANALIZA.md`. Odstępstwa: bez grafik AQQ (tła, logo, ikony
   stanów z logo).
+- ✅ **Rysowany zastępczy awatar każdej skórki** (2026-12-27): plik `awatar.svg` w katalogu skórki, własne rysunki, bez
+  filtrów SVG. Osobny motyw w każdej: Standard – postać ze złotym kołnierzem, Grafitowa – metal i żółte światło,
+  Linie – jedna kreska, Neonowa – świecący zarys, Nocny granat – księżyc i gwiazdy, Różana – kwiat we włosach,
+  Srebrna 7 – szkło, Standard 0.3 – złota głowa na tle promieni. Własne skórki bez rysunku mają dalej znak programu
+  z `--hk-avatar-fg`/`--hk-avatar-bg`. Wiersz „Powiadomień” z literą nie pokazuje rysunku pod spodem.
 - ✅ **„Srebrna 7” 3.0 na wzór Windows 7 Aero** (2026-12-21): ramka Aero (szkło z połyskiem, przyciski okna
   Windows 7), pasek widoków i zakładki rozmów na szkle, paski jak w Eksploratorze, ikony z paczki Fugue Icons
   (CC BY 3.0); opis w `docs/ANALIZA.md`. `tools/skin-previews.sh` – okno rozmowy nie jest już czarne (bez

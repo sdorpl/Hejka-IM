@@ -5,3 +5,6 @@
 .group-vis { border-color: var(--hk-muted); background: transparent; }
 .online-only .group-vis { border-color: #3fae2f; background: #3fae2f; }
 .contact.selected { box-shadow: inset 3px 0 0 var(--hk-accent); }
+
+/* Zastępczy awatar – własny rysunek skórki (obrazek awatara program wstawia w stylu elementu). */
+.avatar { background: var(--hk-avatar-bg) url("awatar.svg") center / cover no-repeat; }

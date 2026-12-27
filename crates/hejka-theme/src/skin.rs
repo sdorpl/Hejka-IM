@@ -21,6 +21,8 @@ pub const BUILTIN: &str = "standard";
 const BUILTIN_MANIFEST: &[u8] =
     include_bytes!("../../../docs/przyklady/standard-2-6-modern/addon.json");
 const BUILTIN_CSS: &[u8] = include_bytes!("../../../docs/przyklady/standard-2-6-modern/skin.css");
+const BUILTIN_AVATAR: &[u8] =
+    include_bytes!("../../../docs/przyklady/standard-2-6-modern/awatar.svg");
 const BUILTIN_PREVIEW_LIST: &[u8] =
     include_bytes!("../../../docs/przyklady/standard-2-6-modern/podglad/lista.png");
 const BUILTIN_PREVIEW_CHAT: &[u8] =
@@ -402,6 +404,7 @@ impl Files for BuiltinFiles {
     fn read(&self, path: &str, max: usize) -> Option<Vec<u8>> {
         let data = match path {
             "skin.css" => BUILTIN_CSS,
+            "awatar.svg" => BUILTIN_AVATAR,
             "podglad/lista.png" => BUILTIN_PREVIEW_LIST,
             "podglad/rozmowa.png" => BUILTIN_PREVIEW_CHAT,
             _ => return None,
@@ -1158,7 +1161,9 @@ mod tests {
         let s = builtin().unwrap();
         assert!(s.variables.iter().any(|(n, _)| n == "--hk-accent"));
         assert!(s.css.contains("@media (pointer: coarse)"));
-        assert!(!s.css.contains("url("), "skórka wbudowana bez obrazków");
+        // Jedyny obrazek to zastępczy awatar, już wstawiony do arkusza.
+        assert_eq!(s.css.matches("url(").count(), 1);
+        assert!(s.css.contains("url(\"data:image/svg+xml;base64,"));
     }
 
     #[test]

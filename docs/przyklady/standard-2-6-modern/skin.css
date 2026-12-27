@@ -147,15 +147,13 @@ html[data-hk-active="false"] #titlebar { color: var(--hk-dim); }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 #me.card:hover { border-color: var(--std-sel-border); }
+/* Zastępczy awatar – własny rysunek skórki (obrazek awatara program wstawia w stylu elementu). */
+.avatar { background: var(--hk-avatar-bg) url("awatar.svg") center / cover no-repeat; }
 #me .avatar {
   width: 34px;
   height: 34px;
   border-color: var(--std-avatar-border);
   border-radius: 3px;
-  background:
-    radial-gradient(circle at 50% 36%, #8e929f 0 22%, transparent 23%),
-    radial-gradient(ellipse at 50% 100%, #8e929f 0 44%, transparent 45%),
-    #141826;
 }
 .me-name { font-size: 12px; font-weight: 700; color: #ffffff; }
 .me-state { font-size: 10px; color: var(--hk-dim); }

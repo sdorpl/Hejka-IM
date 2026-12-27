@@ -147,3 +147,6 @@
   background: radial-gradient(ellipse 120% 60% at 50% 0, #ffffff 0, var(--hk-bg) 70%);
 }
 [data-hk-skin-dymki-z-lewej="on"] .msg.out.sk-dymek { align-self: flex-start; border-radius: 10px 10px 10px 3px; }
+
+/* Zastępczy awatar – własny rysunek skórki (obrazek awatara program wstawia w stylu elementu). */
+.avatar { background: var(--hk-avatar-bg) url("awatar.svg") center / cover no-repeat; }

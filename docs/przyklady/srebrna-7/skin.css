@@ -714,15 +714,8 @@ html:not([data-hk-frame]) .sk-rozmowa .sk-szklo #tabs { margin-bottom: -1px; }
 .nick-23 { --sk-nick-color: #368a40; }
 .nick-24 { --sk-nick-color: #96743c; }
 
-/* Zastępczy awatar: sylwetka z głową i ramionami (obrazek awatara program wstawia w stylu elementu). */
-.avatar {
-  background:
-    radial-gradient(circle at 50% 39%, #ffffff 0 19%, rgba(0, 0, 0, 0) 20%),
-    radial-gradient(ellipse 64% 44% at 50% 104%, #ffffff 0 96%, rgba(0, 0, 0, 0) 100%),
-    linear-gradient(180deg, #e1e6ec 0%, #c9d1db 100%);
-  background-size: cover;
-  background-position: center;
-}
+/* Zastępczy awatar – własny rysunek skórki (obrazek awatara program wstawia w stylu elementu). */
+.avatar { background: var(--hk-avatar-bg) url("awatar.svg") center / cover no-repeat; }
 
 /* ---------------------------------------------------------------- ekrany dotykowe (Android) */
 

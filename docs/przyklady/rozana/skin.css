@@ -432,15 +432,8 @@ html[data-hk-active="false"] #titlebar { color: #f0c8e6; }
 .nick-23 { --sk-nick-color: #1d6a28; }
 .nick-24 { --sk-nick-color: #7a5a1f; }
 
-/* Zastępczy awatar: sylwetka z głową i ramionami (obrazek awatara program wstawia w stylu elementu). */
-.avatar {
-  background:
-    radial-gradient(circle at 50% 39%, #ffffff 0 19%, rgba(0, 0, 0, 0) 20%),
-    radial-gradient(ellipse 64% 44% at 50% 104%, #ffffff 0 96%, rgba(0, 0, 0, 0) 100%),
-    linear-gradient(180deg, #f7b5dc 0%, #e98bc8 100%);
-  background-size: cover;
-  background-position: center;
-}
+/* Zastępczy awatar – własny rysunek skórki (obrazek awatara program wstawia w stylu elementu). */
+.avatar { background: var(--hk-avatar-bg) url("awatar.svg") center / cover no-repeat; }
 
 /* ---------------------------------------------------------------- ekrany dotykowe (Android) */
 

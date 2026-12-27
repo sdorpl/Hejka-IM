@@ -157,6 +157,9 @@ pokazuje zamiast programu (`add`, `register`, `edit`, `password`, `remove`). Opi
   ani `margin` tego elementu. Okno zmaksymalizowane – bez cienia (`--hk-sh: 0px`). Kliknięcia w cień trafiają do
   okna (nie przechodzą do okna pod spodem), strefy zmiany rozmiaru sięgają 4 px w cień. Inna wartość albo cień
   bez `frame_transparent` – odmowa instalacji.
+- **Zastępczy awatar** – własny rysunek zamiast znaku programu: plik w katalogu skórki i reguła
+  `.avatar { background: var(--hk-avatar-bg) url("awatar.svg") center / cover no-repeat; }`. Rysuj na kwadracie, z treścią
+  w kole wpisanym (awatary mogą być okrągłe), czytelnie przy 30 px. Wzór: `docs/przyklady/linie/awatar.svg`.
 - **`avatar`** – kształt awatarów: `square` (brak) albo `circle` (koło, `data-hk-avatar="circle"`). Awatar ma
   zawsze proporcje **1:1**: rozmiar wyznacza `width`, wysokość program liczy sam (`aspect-ratio`), obrazek
   wypełnia kwadrat (przycięty, wyśrodkowany). Inna wartość – odmowa instalacji.

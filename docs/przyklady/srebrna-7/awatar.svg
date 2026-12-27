@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 96 96">
+<defs>
+<linearGradient id="t" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#fdfeff"/>
+<stop offset="0.5" stop-color="#dbe5f0"/>
+<stop offset="1" stop-color="#b3c4d8"/>
+</linearGradient>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#8ec3f0"/>
+<stop offset="0.5" stop-color="#4a8fd0"/>
+<stop offset="1" stop-color="#235f9f"/>
+</linearGradient>
+<linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#fff"/>
+<stop offset="1" stop-color="#cfe5f8"/>
+</linearGradient>
+</defs>
+<path fill="url(#t)" d="M0 0h96v96H0z"/>
+<path fill="url(#g)" stroke="#1f548c" stroke-width="1.500" d="M12 97c0-20 13-29 36-29s36 9 36 29z"/>
+<circle cx="48" cy="41" r="20" fill="url(#g)" stroke="#1f548c" stroke-width="1.500"/>
+<path fill="url(#s)" fill-opacity=".6" d="M31.500 38c0-9 7-15 16.500-15s16.500 6 16.500 15c-5 3.500-10 5-16.500 5s-11.500-1.500-16.500-5z"/>
+<path fill="url(#s)" fill-opacity=".45" d="M17 86c3-10 13-15 31-15s28 5 31 15c-9-4-19-5-31-5s-22 1-31 5z"/>
+</svg>
