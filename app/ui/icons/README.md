@@ -7,6 +7,9 @@ brakujące biorą się stąd.
 Od 0.9.34 zestaw jest kolorowy (decyzja użytkownika 2026-12-26). Plik z samym `currentColor` program rysuje jako
 maskę w kolorze tekstu (przyciski ramki), każdy inny – jako obrazek w swoich kolorach.
 
+W wyglądzie systemowym (bez skórki) zamiast kolorowych działa zestaw jednobarwny w kolorze tekstu: Phosphor
+Duotone (MIT) z `docs/przyklady/rozana/ikony` (`icons::mono()` w `hejka-theme`); stany zostają kolorowe.
+
 ## Stany i ramka – grafika własna (GPL-3.0)
 
 `frame-minimize.svg`, `frame-maximize.svg`, `frame-restore.svg` – przyciski własnej ramki okna, jednobarwne.

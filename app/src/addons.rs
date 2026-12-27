@@ -613,6 +613,9 @@ pub struct WindowStyle {
     system: bool,
     /// Efekt Fluent nałożony na okna (`none` – brak; tylko Windows przy wyglądzie systemowym).
     fluent: hejka_core::settings::Fluent,
+    /// Barwy systemu (akcent, tła) – okno ustawia z nich `--sys-*`; zawsze, bo Ustawienia pokazują podgląd
+    /// wyglądu systemowego także przy skórce.
+    system_colors: crate::system_colors::SystemColors,
     /// Co daje system – strona Skórki wyłącza pozycje, których nie ma.
     fluent_support: crate::platform::FluentSupport,
     /// Szablony wbudowane – rezerwa dla szablonów skórki (`Style::templates`).
@@ -730,6 +733,7 @@ pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
     });
     WindowStyle {
         system,
+        system_colors: crate::system_colors::current(&app),
         fluent,
         fluent_support,
         builtin_templates: hejka_theme::template::builtin(),
@@ -832,7 +836,11 @@ fn load_window_style(
 ) -> (Style, Vec<String>) {
     let mut problems = Vec::new();
     let style = if system {
-        Style::default()
+        // Ikony w kolorze tekstu – kolorowy zestaw programu nie pasuje do barw systemu.
+        Style {
+            icons: hejka_theme::icons::mono().clone(),
+            ..Style::default()
+        }
     } else {
         match lib.skin(id) {
             Ok(s) => {

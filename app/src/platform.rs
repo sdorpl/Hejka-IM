@@ -1499,7 +1499,7 @@ pub fn cancel_call(app: &AppHandle) {
 /// `ConnectionPlugin.kt` przyjmuje tylko wartość logiczną i nie ma uprawnień dla JS. Na podstawie AQQ-RS
 /// (`app/src/platform.rs`, `android_service`), MIT.
 #[cfg(target_os = "android")]
-mod android {
+pub(crate) mod android {
     use std::sync::Mutex;
 
     use tauri::ipc::{Channel, InvokeResponseBody};
@@ -1769,6 +1769,11 @@ mod android {
                 );
             });
         }
+    }
+
+    /// Kolory dynamiczne systemu (`light_accent` → `#rrggbb`); puste przed Androidem 12. Nie z głównego wątku.
+    pub fn system_colors(app: &AppHandle) -> Option<std::collections::HashMap<String, String>> {
+        plugin(app)?.run_mobile_plugin("systemColors", ()).ok()
     }
 
     pub fn battery_unrestricted(app: &AppHandle) -> Option<bool> {

@@ -52,6 +52,7 @@ pub mod state;
 mod stickers;
 #[cfg(desktop)]
 mod sysnotify;
+mod system_colors;
 mod tray;
 mod userfile;
 
@@ -156,6 +157,8 @@ pub fn run() {
             let state = AppState::load(data);
             i18n::init(&state.settings().language);
             app.manage(addons);
+            app.manage(system_colors::State::default());
+            system_colors::refresh(app.handle());
             app.manage(auto::Idle::default());
             app.manage(state);
             app.manage(net::Net::default());
@@ -303,6 +306,13 @@ pub fn run() {
             #[cfg(desktop)]
             if window.label() != "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
                 platform::remember_window(window.app_handle(), window);
+            }
+            // Barwy systemu mogły się zmienić, gdy program był w tle albo razem z motywem.
+            if matches!(
+                event,
+                WindowEvent::Focused(true) | WindowEvent::ThemeChanged(_)
+            ) {
+                system_colors::refresh(window.app_handle());
             }
             // Zmiana motywu systemu – zabarwienie Acrylic na Windows 10 idzie za motywem.
             if matches!(event, WindowEvent::ThemeChanged(_))

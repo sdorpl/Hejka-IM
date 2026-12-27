@@ -626,6 +626,20 @@ położenie dymka). Na Waylandzie dymek ma 340×200 zamiast 130 px wysokości �
   (`tauri.windows.conf.json` dla okna głównego, `transparent` w `platform::open`); bez efektu tło WebView
   wraca do domyślnego, a efekt, który się nie ustawi, zostawia okno bez przezroczystości.
 - **Android**: ten sam arkusz – kolory systemowe idą za jasnym / ciemnym motywem telefonu; opcji Fluent nie ma.
+- **Barwy systemu** (2026-12-27, `app/src/system_colors.rs`): CSS ich nie daje – WebKitGTK ma stałe `AccentColor`,
+  `Highlight` i szare `Canvas` niezależnie od motywu GTK. Rdzeń czyta je w tle przy starcie, po powrocie do okna
+  i po zmianie motywu, a okna dostają je w `skin_style` (`system_colors`) i ustawiają jako `--sys-*` na `<html>`:
+  - Linux: akcent z portalu pulpitu (`org.freedesktop.appearance` `accent-color`), zapas i tła z nazwanych kolorów
+    motywu GTK (`theme_base_color`, `theme_bg_color`, `theme_text_color`, `borders`) – w KDE to barwy schematu;
+  - Windows: akcent z rejestru (`Explorer\Accent` `AccentPalette`: jasny motyw – odcień ciemniejszy, ciemny –
+    jaśniejszy); tła bez zmian (`Canvas`, Fluent);
+  - Android 12+: kolory dynamiczne Material You (`ConnectionPlugin.systemColors`); starszy – jak dotąd.
+  Tekst w kolorze akcentu jest przesuwany ku bieli lub czerni do kontrastu 4,5; motyw z nieczytelnym tekstem daje
+  sam akcent. Gdy tła są znane (`data-hk-syspalette`), pola i przyciski rysuje arkusz – natywne WebKitGTK mają stałą
+  szarość. Duży kontrast (`forced-colors`) pomija `--sys-*`.
+- **Ikony**: zestaw jednobarwny w kolorze tekstu (`icons::mono()`, pliki skórki Różana); stany zostają kolorowe.
+  Ikona jednobarwna w `<img data-hk-icon>` (pasek widoków) jest rysowana z maski – jako obrazek byłaby czarna.
+- **Podgląd** w Ustawienia → Skórki: mała lista albo rozmowa rysowana w barwach systemu, także przy włączonej skórce.
 - **Fluent – barwy przygaszone** (po teście na Windows 11): mieszanie z `Canvas` na tle półprzezroczystym dawało
   szary tekst na szarym pasku (licznik grupy w jasnym Acrylicu) – przy efekcie tekst ma pełny kolor systemu,
   a przygaszenie robi przezroczystość. Okno nieaktywne traci Acrylic i dostaje jednolite tło, Mica przygasa –

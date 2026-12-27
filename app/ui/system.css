@@ -1,41 +1,55 @@
 /* Wygląd systemowy (bez skórki): Ustawienia → Skórki → „Wygląd systemowy”. Wzór – „Surowy wygląd systemowy”
    AQQ-RS. Okno dostaje <html data-hk-appearance="system"> (common.js), arkusz skórki jest pusty, a zmienne
    `--hk-*` programu biorą kolory systemowe CSS – jasny albo ciemny motyw według systemu, duży kontrast
-   (`forced-colors`) bez poprawek. Układ okien zostaje z arkuszy programu, kontrolki są natywne. */
+   (`forced-colors`) bez poprawek. Barwy, których CSS nie podaje (akcent, na Linuksie i Androidzie też tła),
+   daje rdzeń jako `--sys-*` na <html> (`system_colors.rs`); bez nich zostają kolory systemowe CSS. Układ okien zostaje z arkuszy programu, kontrolki są natywne. */
+
+/* Barwy podstawowe: od rdzenia albo z CSS. Także podgląd w Ustawieniach (`.sys-preview`), gdy działa skórka. */
+:root[data-hk-appearance="system"], .sys-preview {
+  --sys-canvas: var(--sys-bg, Canvas);
+  --sys-ink: var(--sys-fg, CanvasText);
+  --sys-panel: var(--sys-bar, color-mix(in srgb, CanvasText 4%, Canvas));
+  --sys-edge: var(--sys-border, color-mix(in srgb, var(--sys-ink) 18%, var(--sys-canvas)));
+  --sys-sel: var(--sys-accent, Highlight);
+  --sys-sel-fg: var(--sys-accent-fg, HighlightText);
+}
 
 :root[data-hk-appearance="system"] {
   color-scheme: light dark;
-  --hk-bg: Canvas;
-  --hk-bg-deep: color-mix(in srgb, CanvasText 4%, Canvas);
-  --hk-menubar-top: color-mix(in srgb, CanvasText 4%, Canvas);
-  --hk-menubar-bot: color-mix(in srgb, CanvasText 4%, Canvas);
-  --hk-card: Canvas;
-  --hk-card-border: color-mix(in srgb, CanvasText 18%, Canvas);
-  --hk-group-top: color-mix(in srgb, CanvasText 7%, Canvas);
-  --hk-group-bot: color-mix(in srgb, CanvasText 7%, Canvas);
-  --hk-accent: CanvasText;
-  --hk-accent-muted: color-mix(in srgb, CanvasText 60%, Canvas);
-  --hk-fg: CanvasText;
-  --hk-muted: color-mix(in srgb, CanvasText 72%, Canvas);
+  --hk-bg: var(--sys-canvas);
+  --hk-bg-deep: var(--sys-panel);
+  --hk-menubar-top: var(--sys-panel);
+  --hk-menubar-bot: var(--sys-panel);
+  --hk-card: var(--sys-canvas);
+  --hk-card-border: var(--sys-edge);
+  --hk-group-top: color-mix(in srgb, var(--sys-ink) 7%, var(--sys-canvas));
+  --hk-group-bot: color-mix(in srgb, var(--sys-ink) 7%, var(--sys-canvas));
+  --hk-accent: var(--sys-accent-text, var(--sys-ink));
+  --hk-m-primary-bg: var(--sys-accent, var(--hk-accent));
+  --hk-m-primary-fg: var(--sys-accent-fg, var(--sys-canvas));
+  --hk-accent-muted: color-mix(in srgb, var(--sys-ink) 60%, var(--sys-canvas));
+  --hk-fg: var(--sys-ink);
+  --hk-muted: color-mix(in srgb, var(--sys-ink) 72%, var(--sys-canvas));
   --hk-dim: GrayText;
   --hk-error: #d13438;
   --hk-online: #2ea043;
   --hk-offline: GrayText;
   /* Krój systemu w rozmiarze programu – układ okien (i położenia w teście okna) bez zmian. */
   --hk-font: 12px/1.3 system-ui, "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif;
-  --hk-line: color-mix(in srgb, CanvasText 14%, Canvas);
-  --hk-hover: color-mix(in srgb, CanvasText 8%, transparent);
-  --hk-pick: color-mix(in srgb, Highlight 40%, transparent);
-  --hk-row-hover: color-mix(in srgb, CanvasText 5%, transparent);
+  --hk-line: color-mix(in srgb, var(--sys-ink) 14%, var(--sys-canvas));
+  --hk-hover: color-mix(in srgb, var(--sys-ink) 8%, transparent);
+  --hk-pick: color-mix(in srgb, var(--sys-sel) 40%, transparent);
+  --hk-row-hover: color-mix(in srgb, var(--sys-ink) 5%, transparent);
   --hk-shadow: rgba(0, 0, 0, 0.25);
   --hk-backdrop: rgba(0, 0, 0, 0.35);
-  --hk-link: LinkText;
-  --hk-notice-bg: color-mix(in srgb, #f0b429 16%, Canvas);
+  --hk-link: var(--sys-accent-text, LinkText);
+  --hk-notice-bg: color-mix(in srgb, #f0b429 16%, var(--sys-canvas));
   --hk-avatar-fg: GrayText;
-  --hk-avatar-bg: color-mix(in srgb, CanvasText 8%, Canvas);
+  --hk-avatar-bg: color-mix(in srgb, var(--sys-ink) 8%, var(--sys-canvas));
   --hk-console-bg: Field;
   --hk-xml-in: LinkText;
-  --hk-xml-out: color-mix(in srgb, #d9822b 80%, CanvasText);
+  --hk-xml-out: color-mix(in srgb, #d9822b 80%, var(--sys-ink));
+  accent-color: var(--sys-accent, auto);
   scrollbar-color: auto;
   scrollbar-width: auto;
 }
@@ -51,26 +65,68 @@
   outline: revert;
 }
 :root[data-hk-appearance="system"] :is(input, select, textarea, button, .button) { font: inherit; }
-:root[data-hk-appearance="system"] .status-dot { border-color: color-mix(in srgb, CanvasText 35%, transparent); }
+:root[data-hk-appearance="system"] .status-dot { border-color: color-mix(in srgb, var(--sys-ink) 35%, transparent); }
+
+/* Tła z motywu systemu: kontrolki silnika mają stałą szarość, więc przyciski i pola rysuje arkusz. Kolor stanu
+   (błędne pole, „Zakończ rozmowę”) i akcja główna zostają. */
+:root[data-hk-appearance="system"][data-hk-syspalette] {
+  --hk-dim: color-mix(in srgb, var(--sys-ink) 62%, var(--sys-canvas));
+  --hk-offline: var(--hk-dim);
+  --hk-avatar-fg: var(--hk-dim);
+  --hk-console-bg: var(--sys-canvas);
+}
+:root[data-hk-appearance="system"][data-hk-syspalette] :is(.button:not(.call-end),
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea) {
+  color: var(--sys-ink) !important;
+  background-color: var(--sys-canvas) !important;
+  border: 1px solid var(--sys-edge) !important;
+  border-radius: 4px !important;
+}
+:root[data-hk-appearance="system"][data-hk-syspalette] :is(.button:not(.call-end),
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), textarea) { appearance: none; }
+:root[data-hk-appearance="system"][data-hk-syspalette] .button:not(.call-end) {
+  background-color: color-mix(in srgb, var(--sys-ink) 7%, var(--sys-panel)) !important; }
+:root[data-hk-appearance="system"][data-hk-syspalette] .button:not(.call-end, :disabled):is(:hover, .default) {
+  border-color: var(--hk-accent) !important; }
+:root[data-hk-appearance="system"][data-hk-syspalette] :is(.button, input, select, textarea):disabled {
+  color: var(--hk-dim) !important; }
+:root[data-hk-appearance="system"][data-hk-syspalette] :is(.button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--hk-accent); outline-offset: -1px; }
+:root[data-hk-appearance="system"][data-hk-syspalette].touch-modern :is(.button:not(.call-end),
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea) {
+  border-radius: 12px !important; }
+/* Akcja główna na telefonie w kolorze akcentu. */
+:root[data-hk-appearance="system"][data-hk-sysaccent].mobile :is(.m-primary, .m-ask .buttons .button[type="submit"],
+  dialog.m-wizard .buttons :is(.button[type="submit"], .button.default), .plugin-view .button.primary,
+  .m-root .m-actions .button:is([data-button="ok"], [data-button="yes"], [data-button="accept"])):not(:disabled) {
+  appearance: none; color: var(--sys-sel-fg) !important; background-color: var(--sys-sel) !important;
+  border-color: var(--sys-sel) !important; }
+
+:root[data-hk-appearance="system"] .menu-title { color: var(--sys-ink); }
+
+/* Tekst na wypełnieniu akcentem. */
+:root[data-hk-appearance="system"] :is(.tab-badge:not(:has(img)), .ctx-badge) { color: var(--sys-canvas); }
+:root[data-hk-appearance="system"] .ring-initial { color: var(--sys-sel-fg); background: var(--sys-sel); }
+:root[data-hk-appearance="system"] ::selection { color: var(--sys-sel-fg); background: var(--sys-sel); }
 
 /* Windows – przezroczystość Fluent (Mica, Acrylic, Mica Alt): efekt systemu za oknem, tła części okien
    półprzezroczyste, żeby było go widać. Bez efektu (Linux, Android, Brak) atrybutu nie ma. */
 :root[data-hk-appearance="system"][data-hk-fluent] {
   --hk-bg: transparent;
-  --hk-bg-deep: color-mix(in srgb, Canvas 35%, transparent);
+  --hk-bg-deep: color-mix(in srgb, var(--sys-canvas) 35%, transparent);
   --hk-menubar-top: transparent;
   --hk-menubar-bot: transparent;
-  --hk-card: color-mix(in srgb, Canvas 55%, transparent);
-  --hk-group-top: color-mix(in srgb, CanvasText 6%, transparent);
-  --hk-group-bot: color-mix(in srgb, CanvasText 6%, transparent);
-  --hk-avatar-bg: color-mix(in srgb, CanvasText 8%, transparent);
-  /* Barwy „przygaszone” (mieszane z Canvas) na tle półprzezroczystym tracą kontrast (jasny Acrylic: licznik
+  --hk-card: color-mix(in srgb, var(--sys-canvas) 55%, transparent);
+  --hk-group-top: color-mix(in srgb, var(--sys-ink) 6%, transparent);
+  --hk-group-bot: color-mix(in srgb, var(--sys-ink) 6%, transparent);
+  --hk-avatar-bg: color-mix(in srgb, var(--sys-ink) 8%, transparent);
+  /* Barwy „przygaszone” (mieszane z var(--sys-canvas)) na tle półprzezroczystym tracą kontrast (jasny Acrylic: licznik
      grupy szary na szarym) – tekst w pełnym kolorze systemu, przygaszenie tylko przezroczystością. */
-  --hk-accent-muted: CanvasText;
-  --hk-muted: color-mix(in srgb, CanvasText 85%, transparent);
-  --hk-dim: color-mix(in srgb, CanvasText 70%, transparent);
+  --hk-accent-muted: var(--sys-ink);
+  --hk-muted: color-mix(in srgb, var(--sys-ink) 85%, transparent);
+  --hk-dim: color-mix(in srgb, var(--sys-ink) 70%, transparent);
 }
-:root[data-hk-appearance="system"][data-hk-fluent] :is(dialog, .popup, .menu-items, .tooltip) { background: Canvas; }
+:root[data-hk-appearance="system"][data-hk-fluent] :is(dialog, .popup, .menu-items, .tooltip) { background: var(--sys-canvas); }
 
 @media (forced-colors: active) {
   :root[data-hk-appearance="system"] { --hk-pick: Highlight; --hk-hover: Highlight; }
@@ -79,27 +135,27 @@
 /* Nowy interfejs telefonu (etap 13, `touch-modern`) w wyglądzie systemowym – według projektu (ekrany A1–D2
    docs/projekt/telefon.html): płaskie, zaokrąglone pola, wybrane w miękkim kolorze zaznaczenia systemu. */
 :root[data-hk-appearance="system"].touch-modern {
-  --sys-soft: color-mix(in srgb, Highlight 16%, Canvas);
-  --sys-fill: color-mix(in srgb, CanvasText 6%, Canvas);
+  --sys-soft: color-mix(in srgb, var(--sys-sel) 16%, var(--sys-canvas));
+  --sys-fill: color-mix(in srgb, var(--sys-ink) 6%, var(--sys-canvas));
 }
-:root[data-hk-appearance="system"] .touch-sheet { margin: 0; border: 0; border-radius: 20px 20px 0 0; background: Canvas;
+:root[data-hk-appearance="system"] .touch-sheet { margin: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--sys-canvas);
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18); }
 :root[data-hk-appearance="system"] .sheet-handle { background-color: GrayText; opacity: 0.5; }
 :root[data-hk-appearance="system"] .sheet-edit { border: 0; background: var(--sys-fill); }
 :root[data-hk-appearance="system"] .sheet-states button { border: 0; border-radius: 12px; background: var(--sys-fill); }
-:root[data-hk-appearance="system"] .sheet-states button.active { background: var(--sys-soft); outline: 2px solid Highlight;
+:root[data-hk-appearance="system"] .sheet-states button.active { background: var(--sys-soft); outline: 2px solid var(--sys-sel);
   outline-offset: -2px; }
 :root[data-hk-appearance="system"] .sheet-accounts button,
 :root[data-hk-appearance="system"] .sheet-net button { border-color: var(--hk-line); }
-:root[data-hk-appearance="system"] .sheet-accounts button.active { border-color: Highlight; background: var(--sys-soft); }
+:root[data-hk-appearance="system"] .sheet-accounts button.active { border-color: var(--sys-sel); background: var(--sys-soft); }
 :root[data-hk-appearance="system"] .sheet-quick { border-bottom-color: var(--hk-line); }
 :root[data-hk-appearance="system"] .sheet-quick .quick-icon { border: 0; border-radius: 16px; background: var(--sys-soft);
-  color: CanvasText; }
+  color: var(--sys-ink); }
 :root[data-hk-appearance="system"] .touch-sheet .compact-tabs { border: 0; border-radius: 12px; background: var(--sys-fill); }
-:root[data-hk-appearance="system"] .touch-sheet .compact-tabs button.active { background: Canvas; color: CanvasText;
+:root[data-hk-appearance="system"] .touch-sheet .compact-tabs button.active { background: var(--sys-canvas); color: var(--sys-ink);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
 :root[data-hk-appearance="system"] .touch-sheet .sub-menu.open { border-radius: 0; background: var(--sys-fill); }
-:root[data-hk-appearance="system"] #touch-nav { background: Canvas; border-top-color: var(--hk-line); }
+:root[data-hk-appearance="system"] #touch-nav { background: var(--sys-canvas); border-top-color: var(--hk-line); }
 :root[data-hk-appearance="system"] .touch-nav-item.active .touch-nav-pill { border-color: transparent; background: var(--sys-soft);
   box-shadow: none; }
 :root[data-hk-appearance="system"].touch-modern #me { margin: 0; border-width: 0 0 1px; border-radius: 0; border-color: var(--hk-line); }
@@ -108,14 +164,36 @@
   background: var(--sys-soft); }
 :root[data-hk-appearance="system"] .touch-sheet .sub-menu > .has-sub { font-weight: bold; }
 :root[data-hk-appearance="system"] .sheet-chips button { border: 0; background: var(--sys-fill); }
-:root[data-hk-appearance="system"] .sheet-chips button.active { background: var(--sys-soft); outline: 2px solid Highlight;
+:root[data-hk-appearance="system"] .sheet-chips button.active { background: var(--sys-soft); outline: 2px solid var(--sys-sel);
   outline-offset: -2px; }
 :root[data-hk-appearance="system"] .action-sheet .sheet-head { border-bottom-color: var(--hk-line); }
 :root[data-hk-appearance="system"] .sheet-list .sub-wrap.open { border-radius: 0; background: var(--sys-fill); }
 :root[data-hk-appearance="system"] .touch-sheet .menu-items button[role="menuitem"].danger { color: #c0392b; }
-:root[data-hk-appearance="system"].touch-modern dialog { margin: 0; border: 0; border-radius: 20px 20px 0 0; background: Canvas; }
+:root[data-hk-appearance="system"].touch-modern dialog { margin: 0; border: 0; border-radius: 20px 20px 0 0; background: var(--sys-canvas); }
 :root[data-hk-appearance="system"].touch-modern dialog::before { background: GrayText; opacity: 0.5; }
 :root[data-hk-appearance="system"].touch-modern dialog .buttons .button { border-radius: 12px; }
-:root[data-hk-appearance="system"] .undo-bar { border: 0; border-radius: 12px; background: CanvasText; color: Canvas; }
-:root[data-hk-appearance="system"] .undo-button { color: Canvas; text-decoration: underline; }
-:root[data-hk-appearance="system"] #touch-send { background: Highlight; color: HighlightText; }
+:root[data-hk-appearance="system"] .undo-bar { border: 0; border-radius: 12px; background: var(--sys-ink); color: var(--sys-canvas); }
+:root[data-hk-appearance="system"] .undo-button { color: var(--sys-canvas); text-decoration: underline; }
+:root[data-hk-appearance="system"] #touch-send { background: var(--sys-sel); color: var(--sys-sel-fg); }
+
+/* Podgląd wyglądu systemowego (Ustawienia → Skórki): mała lista i rozmowa w barwach systemu. */
+.sys-preview { color-scheme: light dark; width: 100%; height: 100%; min-height: 220px; display: flex; flex-direction: column;
+  overflow: hidden; border: 1px solid var(--sys-edge); color: var(--sys-ink); background: var(--sys-canvas);
+  font: 12px/1.3 system-ui, "Segoe UI", "Noto Sans", "DejaVu Sans", sans-serif; }
+.sys-preview[hidden] { display: none; }
+.sys-preview .sp-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--sys-panel);
+  border-bottom: 1px solid var(--sys-edge); }
+.sys-preview .sp-group { padding: 4px 8px; font-weight: bold; background: color-mix(in srgb, var(--sys-ink) 7%, var(--sys-canvas)); }
+.sys-preview .sp-contact { display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+.sys-preview .sp-contact.picked { background: var(--sys-sel); color: var(--sys-sel-fg); }
+.sys-preview .sp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #2ea043;
+  box-shadow: 0 0 0 1px var(--sys-canvas); }
+.sys-preview .sp-dot.away { background: #d9822b; }
+.sys-preview .sp-dot.off { background: color-mix(in srgb, var(--sys-ink) 40%, var(--sys-canvas)); }
+.sys-preview .sp-messages { flex: 1; padding: 8px; }
+.sys-preview .sp-messages p { margin: 0 0 8px; }
+.sys-preview .sp-messages b { color: var(--sys-accent-text, var(--sys-ink)); }
+.sys-preview .sp-write { display: flex; gap: 6px; padding: 8px; background: var(--sys-panel); border-top: 1px solid var(--sys-edge); }
+.sys-preview .sp-write span { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--sys-edge); border-radius: 4px;
+  background: var(--sys-canvas); }
+.sys-preview .sp-write span:last-child { flex: none; color: var(--sys-sel-fg); background: var(--sys-sel); border-color: var(--sys-sel); }

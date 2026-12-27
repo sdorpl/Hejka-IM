@@ -612,16 +612,28 @@ async function offerSuggested(skin) {
 }
 
 // Podgląd skórki: zrzut z paczki (`skin.preview`, rdzeń sprawdza plik i zwraca adres data:);
-// wzór – strona „Kompozycje” AQQ 3.0 z przełącznikiem rodzaju podglądu. Wygląd systemowy – bez podglądu.
+// wzór – strona „Kompozycje” AQQ 3.0 z przełącznikiem rodzaju podglądu. Wygląd systemowy nie ma
+// zrzutu – rysunek w barwach systemu (`--sys-*`, `.sys-preview` w system.css).
 const preview = { kind: "list", cache: new Map(), shown: "" };
+const systemPreview = () => (preview.kind === "list" ? html`
+  <div class="sp-bar"><span class="sp-dot"></span>${tr("Dostępny")}</div>
+  <div class="sp-group">${tr("Znajomi")}</div>
+  <div class="sp-contact picked"><span class="sp-dot"></span>Ania</div>
+  <div class="sp-contact"><span class="sp-dot away"></span>Bartek</div>
+  <div class="sp-contact"><span class="sp-dot off"></span>Celina</div>` : html`
+  <div class="sp-bar"><span class="sp-dot"></span>Ania</div>
+  <div class="sp-messages"><p><b>Ania</b><br>${tr("Cześć!")}</p><p><b>${tr("Ja")}</b><br>${tr("Cześć!")}</p></div>
+  <div class="sp-write"><span>${tr("Wiadomość")}</span><span>${tr("Wyślij")}</span></div>`);
 async function renderSkinPreview() {
   const d = view.draft;
   const img = $("#skin-preview");
   const none = $("#skin-nopreview");
   $("#skin-preview-kind").textContent = preview.kind === "list" ? tr("Podgląd: lista") : tr("Podgląd: rozmowa");
   $("#skin-customize").disabled = d.appearance.system;
-  // Napis przed wczesnym wyjściem niżej: przy wyglądzie systemowym klucz jest pusty, jak na starcie strony.
-  none.textContent = d.appearance.system ? tr("Wygląd systemowy nie ma podglądu.") : tr("Skórka nie ma podglądu.");
+  const sys = $("#sys-preview");
+  sys.hidden = !d.appearance.system;
+  render(d.appearance.system ? systemPreview() : nothing, sys);
+  none.hidden = d.appearance.system || !img.hidden;
   const skin = d.appearance.system ? null : addons.skin.find((a) => a.id === d.skin && !a.error);
   const key = skin && (skin.previews || []).includes(preview.kind) ? `${skin.id}/${preview.kind}` : "";
   if (key === preview.shown) return;
@@ -641,7 +653,7 @@ async function renderSkinPreview() {
   }
   img.hidden = !uri;
   if (uri) img.src = uri; else img.removeAttribute("src");
-  none.hidden = !!uri;
+  none.hidden = !!uri || d.appearance.system;
 }
 $("#skin-preview-kind").addEventListener("click", () => {
   preview.kind = preview.kind === "list" ? "chat" : "list";

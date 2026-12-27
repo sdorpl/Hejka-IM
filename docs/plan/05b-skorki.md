@@ -346,6 +346,12 @@ w `hejka-theme`, test, opis w `docs/DODATKI.md`, zrzut okna.
     systemu, Acrylic zostaje (decyzja użytkownika 2026-12-10); opis – `docs/ANALIZA.md`.
     ✅ Ikony stanów z wbudowanego zestawu SVG (punkt „Ikony”, 2026-12-08). ✅ Wyszarzenie opcji skórki:
     kolorystyka (wcześniej), zakładka „Aktywna skórka” z napisem (2026-12-08); własna ramka – z jej punktem.
+- ◐ **Wygląd systemowy bliżej systemu** (zlecenie użytkownika 2026-12-27; opis w `docs/ANALIZA.md`):
+  - ✅ Etap 1: akcent z systemu (Linux, Windows, Android 12+), tła i ramki z motywu na Linuksie i Androidzie,
+    ikony jednobarwne, podgląd w Ustawieniach. Sprawdzone: Breeze ciemny, Adwaita jasna i ciemna, zmiana akcentu
+    w trakcie pracy, emulator Androida 16. ☐ Windows w prawdziwym systemie, telefon użytkownika.
+  - ☐ Etap 2: styl kontrolek i rozmiar czcionki według systemu – najpierw makiety do zatwierdzenia.
+  - ☐ Etap 3: rozmycie tła w KDE jako opcja domyślnie wyłączona.
 - ✅ **Poprawki po teście na Windows 11** (2026-12-08; zrzuty użytkownika 2026-12-07, wydanie 0.2.1, wygląd systemowy; usterki
   widoczne niezależnie od wyglądu – etap w nawiasie):
   - ✅ Fluent, jasny Acrylic: licznik grupy „(0/1)” w nagłówku „Kontakty” nieczytelny (`.group-count` w kolorze

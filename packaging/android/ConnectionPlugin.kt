@@ -37,6 +37,7 @@ class ConnectedArgs {
  *    `text` – treść jej stałego powiadomienia (łączenie, ponawianie, połączono).
  *  - `setTexts` – teksty Kotlina w języku programu ([Texts]); przy starcie rdzenia.
  *  - `batteryStatus` / `batteryRequest` – wyjątek od oszczędzania baterii (Ustawienia → Ogólne).
+ *  - `systemColors` – kolory dynamiczne systemu (Android 12+) dla wyglądu systemowego.
  *  - `writeContent` – zapis tekstu (UTF-8) do dokumentu `content://` wybranego w oknie „Zapisz jako” (eksport
  *    kontaktów); rdzeń sprawdza adres i rozmiar, tu – tylko schemat.
  *  - `readContent` – odczyt dokumentu `content://` wybranego w oknie „Otwórz” (plik dla wtyczki, `open-file`):
@@ -510,6 +511,30 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
     } catch (e: ActivityNotFoundException) {
       invoke.reject(Texts.of(act, "brak programu do przeglądania Pobranych"))
     }
+  }
+
+  /** Kolory Material You motywu jasnego i ciemnego jako `#rrggbb`; przed Androidem 12 – pusto. */
+  @Command
+  fun systemColors(invoke: Invoke) {
+    val ret = JSObject()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      val colors = mapOf(
+        "light_accent" to android.R.color.system_accent1_600,
+        "light_bg" to android.R.color.system_neutral1_10,
+        "light_bar" to android.R.color.system_neutral1_50,
+        "light_fg" to android.R.color.system_neutral1_900,
+        "light_border" to android.R.color.system_neutral2_200,
+        "dark_accent" to android.R.color.system_accent1_200,
+        "dark_bg" to android.R.color.system_neutral1_900,
+        "dark_bar" to android.R.color.system_neutral1_800,
+        "dark_fg" to android.R.color.system_neutral1_100,
+        "dark_border" to android.R.color.system_neutral2_700,
+      )
+      for ((name, id) in colors) {
+        ret.put(name, String.format(java.util.Locale.ROOT, "#%06x", act.getColor(id) and 0xffffff))
+      }
+    }
+    invoke.resolve(ret)
   }
 
   @Command

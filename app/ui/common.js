@@ -679,6 +679,27 @@ const Hejka = (() => {
     if (system) html.dataset.hkAppearance = "system"; else delete html.dataset.hkAppearance;
     if (system && FLUENT.includes(fluent)) html.dataset.hkFluent = fluent; else delete html.dataset.hkFluent;
   }
+  // Barwy systemu (rdzeń: `system_colors.rs`) jako zmienne `--sys-*` na <html>: używa ich system.css i podgląd
+  // w Ustawieniach. Paletę wybiera motyw systemu; `scheme` – motyw podanych teł, gdy system zna tylko bieżący.
+  const SYS_COLORS = ["accent", "accent_fg", "accent_text", "bg", "bar", "fg", "border"];
+  const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+  const forcedQuery = matchMedia("(forced-colors: active)");
+  let sysColors = null;
+  function applySystemColors() {
+    const c = sysColors || {};
+    // Duży kontrast – tylko kolory systemowe CSS.
+    const p = (!forcedQuery.matches && (darkQuery.matches ? c.dark : c.light)) || {};
+    for (const key of SYS_COLORS) {
+      const name = `--sys-${key.replace("_", "-")}`;
+      if (/^#[0-9a-f]{6}$/.test(p[key] || "")) html.style.setProperty(name, p[key]);
+      else html.style.removeProperty(name);
+    }
+    const system = html.dataset.hkAppearance === "system";
+    html.toggleAttribute("data-hk-syspalette", system && !!p.bg);
+    html.toggleAttribute("data-hk-sysaccent", system && !!p.accent);
+    html.style.colorScheme = system && p.bg && ["light", "dark"].includes(c.scheme) ? c.scheme : "";
+  }
+  for (const q of [darkQuery, forcedQuery]) q.addEventListener("change", applySystemColors);
   // Nowy interfejs telefonu (etap 13, eksperyment – `settings.touch`): klasa `touch-modern` na <html> tylko
   // na telefonie (`mobile`) przy włączonej opcji; pasek widoków na dole albo u góry, gesty przesuwania.
   // Wyłączony – telefon wygląda i działa jak przed etapem 13; na komputerze klasy nie ma nigdy.
@@ -763,6 +784,10 @@ const Hejka = (() => {
       rules.push(i.mask
         ? `${sel} { background-color: currentColor; -webkit-mask-image: var(${v}); mask-image: var(${v}); }`
         : `${sel} { background-image: var(${v}); }`);
+      if (i.mask) {
+        rules.push(`img.icon-mask[data-hk-icon="${i.name}"] { background-color: currentColor; `
+          + `-webkit-mask: var(${v}) center / contain no-repeat; mask: var(${v}) center / contain no-repeat; }`);
+      }
       const glyph = ICON_URL.test(i.glyph || "") ? i.glyph : null;
       const g = `--hk-glyph-${i.name}`;
       root.setProperty(g, `url("${glyph || i.url}")`);
@@ -778,14 +803,18 @@ const Hejka = (() => {
     }
     iconSheet.replaceSync(rules.join("\n"));
     // Obrazki z data-hk-icon (pasek widoków) – adres z zestawu skórki albo wbudowanego.
-    iconUrls = new Map(icons.map((i) => [i.name, i.url]));
+    iconUrls = new Map(icons.map((i) => [i.name, i.mask ? "" : i.url]));
     refreshIcons();
   }
   let iconUrls = new Map();
+  // Jednobarwna ikona jako <img> byłaby zawsze czarna – pusty obrazek, a rysunek z maski w kolorze tekstu.
+  const NO_IMAGE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   /** Obrazki z data-hk-icon (także dobudowane później, np. dolny pasek telefonu) – adres z zestawu. */
   function refreshIcons() {
     for (const img of document.querySelectorAll("img[data-hk-icon]")) {
-      const url = iconUrls.get(img.dataset.hkIcon);
+      const found = iconUrls.get(img.dataset.hkIcon);
+      const url = found === "" ? NO_IMAGE : found;
+      img.classList.toggle("icon-mask", found === "");
       if (url && img.getAttribute("src") !== url) img.src = url;
     }
   }
@@ -842,6 +871,8 @@ const Hejka = (() => {
     tpl.builtin = style.builtin_templates || {};
     const system = style.system === true;
     setAppearance(system, style.fluent);
+    sysColors = style.system_colors;
+    applySystemColors();
     // Styl okna głównego i układ menu kompaktowego (okno listy; arkusze i main.js czytają atrybuty).
     html.dataset.hkMainStyle = style.main_style === "compact" ? "compact" : "normal";
     // (hybrid – niżej, po ramce)

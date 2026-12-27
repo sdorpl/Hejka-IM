@@ -391,6 +391,323 @@ const FORBIDDEN: &[&str] = &[
     "<!doctype",
 ];
 
+/// Ikony jednobarwne wyglądu systemowego: Phosphor Duotone (MIT), te same pliki co w skórce Różana –
+/// zmiana jej katalogu zmienia też wygląd systemowy. Widoki (tam kolorowe) mają tu znaki konta, pokoi i dzwonka.
+const MONO: &[(&str, &str)] = &[
+    (
+        "about",
+        include_str!("../../../docs/przyklady/rozana/ikony/about.svg"),
+    ),
+    (
+        "account",
+        include_str!("../../../docs/przyklady/rozana/ikony/account.svg"),
+    ),
+    (
+        "account-add",
+        include_str!("../../../docs/przyklady/rozana/ikony/account-add.svg"),
+    ),
+    (
+        "addons",
+        include_str!("../../../docs/przyklady/rozana/ikony/addons.svg"),
+    ),
+    (
+        "advanced",
+        include_str!("../../../docs/przyklady/rozana/ikony/advanced.svg"),
+    ),
+    (
+        "attention",
+        include_str!("../../../docs/przyklady/rozana/ikony/attention.svg"),
+    ),
+    (
+        "avatar",
+        include_str!("../../../docs/przyklady/rozana/ikony/avatar.svg"),
+    ),
+    (
+        "block",
+        include_str!("../../../docs/przyklady/rozana/ikony/block.svg"),
+    ),
+    (
+        "call",
+        include_str!("../../../docs/przyklady/rozana/ikony/call.svg"),
+    ),
+    (
+        "call-end",
+        include_str!("../../../docs/przyklady/rozana/ikony/call-end.svg"),
+    ),
+    (
+        "call-video",
+        include_str!("../../../docs/przyklady/rozana/ikony/call-video.svg"),
+    ),
+    (
+        "camera",
+        include_str!("../../../docs/przyklady/rozana/ikony/camera.svg"),
+    ),
+    (
+        "camera-off",
+        include_str!("../../../docs/przyklady/rozana/ikony/camera-off.svg"),
+    ),
+    (
+        "close",
+        include_str!("../../../docs/przyklady/rozana/ikony/close.svg"),
+    ),
+    (
+        "collapse",
+        include_str!("../../../docs/przyklady/rozana/ikony/collapse.svg"),
+    ),
+    (
+        "command",
+        include_str!("../../../docs/przyklady/rozana/ikony/command.svg"),
+    ),
+    (
+        "console",
+        include_str!("../../../docs/przyklady/rozana/ikony/console.svg"),
+    ),
+    (
+        "contact-add",
+        include_str!("../../../docs/przyklady/rozana/ikony/contact-add.svg"),
+    ),
+    (
+        "copy",
+        include_str!("../../../docs/przyklady/rozana/ikony/copy.svg"),
+    ),
+    (
+        "delete",
+        include_str!("../../../docs/przyklady/rozana/ikony/delete.svg"),
+    ),
+    (
+        "disconnect",
+        include_str!("../../../docs/przyklady/rozana/ikony/disconnect.svg"),
+    ),
+    (
+        "down",
+        include_str!("../../../docs/przyklady/rozana/ikony/down.svg"),
+    ),
+    (
+        "edit",
+        include_str!("../../../docs/przyklady/rozana/ikony/edit.svg"),
+    ),
+    (
+        "emoticons",
+        include_str!("../../../docs/przyklady/rozana/ikony/emoticons.svg"),
+    ),
+    (
+        "eraser",
+        include_str!("../../../docs/przyklady/rozana/ikony/eraser.svg"),
+    ),
+    (
+        "favorite",
+        include_str!("../../../docs/przyklady/rozana/ikony/favorite.svg"),
+    ),
+    (
+        "group-add",
+        include_str!("../../../docs/przyklady/rozana/ikony/group-add.svg"),
+    ),
+    (
+        "help",
+        include_str!("../../../docs/przyklady/rozana/ikony/help.svg"),
+    ),
+    (
+        "history",
+        include_str!("../../../docs/przyklady/rozana/ikony/history.svg"),
+    ),
+    (
+        "import-export",
+        include_str!("../../../docs/przyklady/rozana/ikony/import-export.svg"),
+    ),
+    (
+        "keyboard",
+        include_str!("../../../docs/przyklady/rozana/ikony/keyboard.svg"),
+    ),
+    (
+        "language",
+        include_str!("../../../docs/przyklady/rozana/ikony/language.svg"),
+    ),
+    (
+        "link",
+        include_str!("../../../docs/przyklady/rozana/ikony/link.svg"),
+    ),
+    (
+        "mark-read",
+        include_str!("../../../docs/przyklady/rozana/ikony/mark-read.svg"),
+    ),
+    (
+        "message",
+        include_str!("../../../docs/przyklady/rozana/ikony/message.svg"),
+    ),
+    (
+        "mic-off",
+        include_str!("../../../docs/przyklady/rozana/ikony/mic-off.svg"),
+    ),
+    (
+        "microphone",
+        include_str!("../../../docs/przyklady/rozana/ikony/microphone.svg"),
+    ),
+    (
+        "notice-error",
+        include_str!("../../../docs/przyklady/rozana/ikony/notice-error.svg"),
+    ),
+    (
+        "notice-info",
+        include_str!("../../../docs/przyklady/rozana/ikony/notice-info.svg"),
+    ),
+    (
+        "notice-ok",
+        include_str!("../../../docs/przyklady/rozana/ikony/notice-ok.svg"),
+    ),
+    (
+        "notice-secure",
+        include_str!("../../../docs/przyklady/rozana/ikony/notice-secure.svg"),
+    ),
+    (
+        "notice-wait",
+        include_str!("../../../docs/przyklady/rozana/ikony/notice-wait.svg"),
+    ),
+    (
+        "notice-warning",
+        include_str!("../../../docs/przyklady/rozana/ikony/notice-warning.svg"),
+    ),
+    (
+        "notify",
+        include_str!("../../../docs/przyklady/rozana/ikony/notify.svg"),
+    ),
+    (
+        "open",
+        include_str!("../../../docs/przyklady/rozana/ikony/open.svg"),
+    ),
+    (
+        "privacy",
+        include_str!("../../../docs/przyklady/rozana/ikony/privacy.svg"),
+    ),
+    (
+        "proxy",
+        include_str!("../../../docs/przyklady/rozana/ikony/proxy.svg"),
+    ),
+    (
+        "quit",
+        include_str!("../../../docs/przyklady/rozana/ikony/quit.svg"),
+    ),
+    (
+        "refresh",
+        include_str!("../../../docs/przyklady/rozana/ikony/refresh.svg"),
+    ),
+    (
+        "reopen",
+        include_str!("../../../docs/przyklady/rozana/ikony/reopen.svg"),
+    ),
+    (
+        "room-add",
+        include_str!("../../../docs/przyklady/rozana/ikony/room-add.svg"),
+    ),
+    (
+        "room-list",
+        include_str!("../../../docs/przyklady/rozana/ikony/room-list.svg"),
+    ),
+    (
+        "rooms",
+        include_str!("../../../docs/przyklady/rozana/ikony/rooms.svg"),
+    ),
+    (
+        "save",
+        include_str!("../../../docs/przyklady/rozana/ikony/save.svg"),
+    ),
+    (
+        "search",
+        include_str!("../../../docs/przyklady/rozana/ikony/search.svg"),
+    ),
+    (
+        "services",
+        include_str!("../../../docs/przyklady/rozana/ikony/services.svg"),
+    ),
+    (
+        "settings",
+        include_str!("../../../docs/przyklady/rozana/ikony/settings.svg"),
+    ),
+    (
+        "settings-accounts",
+        include_str!("../../../docs/przyklady/rozana/ikony/settings-accounts.svg"),
+    ),
+    (
+        "settings-basic",
+        include_str!("../../../docs/przyklady/rozana/ikony/settings-basic.svg"),
+    ),
+    (
+        "settings-look",
+        include_str!("../../../docs/przyklady/rozana/ikony/settings-look.svg"),
+    ),
+    (
+        "skin",
+        include_str!("../../../docs/przyklady/rozana/ikony/skin.svg"),
+    ),
+    (
+        "sort",
+        include_str!("../../../docs/przyklady/rozana/ikony/sort.svg"),
+    ),
+    (
+        "sound",
+        include_str!("../../../docs/przyklady/rozana/ikony/sound.svg"),
+    ),
+    (
+        "system-look",
+        include_str!("../../../docs/przyklady/rozana/ikony/system-look.svg"),
+    ),
+    (
+        "tab-list",
+        include_str!("../../../docs/przyklady/rozana/ikony/tab-list.svg"),
+    ),
+    (
+        "timer",
+        include_str!("../../../docs/przyklady/rozana/ikony/timer.svg"),
+    ),
+    (
+        "transfers",
+        include_str!("../../../docs/przyklady/rozana/ikony/transfers.svg"),
+    ),
+    (
+        "transport",
+        include_str!("../../../docs/przyklady/rozana/ikony/transport.svg"),
+    ),
+    (
+        "typing-active",
+        include_str!("../../../docs/przyklady/rozana/ikony/typing-active.svg"),
+    ),
+    (
+        "typing-composing",
+        include_str!("../../../docs/przyklady/rozana/ikony/typing-composing.svg"),
+    ),
+    (
+        "typing-gone",
+        include_str!("../../../docs/przyklady/rozana/ikony/typing-gone.svg"),
+    ),
+    (
+        "typing-inactive",
+        include_str!("../../../docs/przyklady/rozana/ikony/typing-inactive.svg"),
+    ),
+    (
+        "typing-paused",
+        include_str!("../../../docs/przyklady/rozana/ikony/typing-paused.svg"),
+    ),
+    (
+        "up",
+        include_str!("../../../docs/przyklady/rozana/ikony/up.svg"),
+    ),
+    (
+        "vcard",
+        include_str!("../../../docs/przyklady/rozana/ikony/vcard.svg"),
+    ),
+    (
+        "view-contacts",
+        include_str!("../../../docs/przyklady/rozana/ikony/account.svg"),
+    ),
+    (
+        "view-notifications",
+        include_str!("../../../docs/przyklady/rozana/ikony/notify.svg"),
+    ),
+    (
+        "view-rooms",
+        include_str!("../../../docs/przyklady/rozana/ikony/rooms.svg"),
+    ),
+];
+
 /// Sprawdza plik SVG ikony: korzeń `<svg>` z kwadratowym `viewBox`, rozmiar, bez elementów
 /// i atrybutów zabronionych (`on*`, odnośniki, skrypty, obce treści).
 pub fn check_svg(name: &str, src: &str) -> Result<(), String> {
@@ -609,6 +926,20 @@ pub fn builtin() -> &'static Vec<Icon> {
     })
 }
 
+/// Zestaw jednobarwny (nazwa → adres `data:`) dla wyglądu systemowego – jak ikony skórki, do [`for_window`].
+/// Stany i przyciski ramki zostają wbudowane.
+pub fn mono() -> &'static BTreeMap<String, String> {
+    static M: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+    M.get_or_init(|| {
+        MONO.iter()
+            .map(|(name, src)| {
+                let url = crate::data_uri("image/svg+xml", src.as_bytes());
+                ((*name).to_owned(), url)
+            })
+            .collect()
+    })
+}
+
 /// Plik jednobarwny: każdy podany kolor to `currentColor` (albo `none`) – rysowany jako maska w kolorze tekstu.
 fn is_mono(src: &str) -> bool {
     src.contains("currentColor")
@@ -741,6 +1072,21 @@ mod tests {
                 .url
                 .starts_with("data:image/svg+xml;base64,")
         );
+    }
+
+    #[test]
+    fn mono_set_covers_the_contract_without_colors() {
+        let icons = for_window(mono());
+        for (name, src) in MONO {
+            check_svg_max(name, src, MAX_SKIN_SVG).unwrap();
+            assert!(
+                icons.iter().any(|i| i.name == *name),
+                "{name} spoza kontraktu"
+            );
+        }
+        for i in icons.iter().filter(|i| !i.name.starts_with("state-")) {
+            assert!(i.mask, "{}: ikona nie jest jednobarwna", i.name);
+        }
     }
 
     #[test]
