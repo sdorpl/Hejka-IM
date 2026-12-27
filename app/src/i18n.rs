@@ -43,6 +43,18 @@ pub fn init(language: &str) {
     }
 }
 
+/// Zdarzenia zapisane w poprzednim języku – w bieżącym (katalogi czytane tylko, gdy są potrzebne).
+pub fn restate_events(events: &mut hejka_core::events::Events) {
+    if !events.in_other_language(&i18n::language()) {
+        return;
+    }
+    let all: Vec<Catalog> = CATALOGS
+        .iter()
+        .filter_map(|(_, json)| Catalog::parse(json).ok())
+        .collect();
+    events.restate(i18n::current().as_deref(), &all);
+}
+
 /// Znacznik dla okien (przed skryptami strony): katalog bieżącego języka. Polski – bez znacznika.
 fn window_script() -> Option<String> {
     let json = i18n::current_json()?;
@@ -99,6 +111,27 @@ mod tests {
             let json = std::fs::read_to_string(&path).unwrap();
             let c = Catalog::parse(&json).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             assert_eq!(path.file_stem().unwrap(), c.language());
+        }
+    }
+
+    /// Zdania zdarzeń z prawdziwego katalogu: na angielski i z powrotem.
+    #[test]
+    fn event_texts_change_language() {
+        let en = Catalog::parse(CATALOGS[0].1).unwrap();
+        for text in [
+            "Odebrano plik wakacje: dzień 1.jpg",
+            "Prośba o autoryzację – Ola",
+            "Prośba o autoryzację",
+            "Zaproszenie od Ola: wpadnij na chwilę",
+            "Kontakt jest już dostępny („Daj mi znać”)",
+            "Odrzucono albo cofnięto autoryzację",
+        ] {
+            let there = i18n::restate(text, None, Some(&en)).expect(text);
+            assert_ne!(there, text);
+            assert_eq!(
+                i18n::restate(&there, Some(&en), None).as_deref(),
+                Some(text)
+            );
         }
     }
 

@@ -17,7 +17,7 @@ function show(page) {
   $("#back").disabled = page === "list" || (page === "form" && view.direct);
   $("#next").textContent = page === "form" ? tr("Zarejestruj") : tr("Dalej >>");
   $("#next").hidden = page === "done";
-  $("#close").textContent = page === "done" ? tr("Zakończ") : tr("Anuluj");
+  $("#close").textContent = page === "done" ? tr("Gotowe") : tr("Anuluj");
   $("#unregister").disabled = !(page === "form" && view.registered);
 }
 

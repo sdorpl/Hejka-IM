@@ -11,6 +11,9 @@ use intl_pluralrules::{PluralCategory, PluralRuleType, PluralRules};
 use serde::{Deserialize, Serialize};
 use unic_langid::LanguageIdentifier;
 
+mod restate;
+pub use restate::{is_written_in, restate};
+
 /// Język źródłowy tekstów w kodzie.
 pub const SOURCE: &str = "pl";
 
@@ -199,7 +202,8 @@ pub fn set(catalog: Option<Catalog>) {
     *CURRENT.write().unwrap_or_else(PoisonError::into_inner) = catalog.map(Arc::new);
 }
 
-fn current() -> Option<Arc<Catalog>> {
+/// Katalog bieżącego języka; polski – `None`.
+pub fn current() -> Option<Arc<Catalog>> {
     CURRENT
         .read()
         .unwrap_or_else(PoisonError::into_inner)

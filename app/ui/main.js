@@ -385,7 +385,7 @@ async function changeStatus(a) {
         options: [["", st.recent.length ? tr("— wybierz —") : tr("— brak —")], ...st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
           ...(st.recent.length ? [["__clear__", tr("(wyczyść listę)")]] : [])],
         onchange: (value, form) => { if (value && value !== "__clear__") form.elements.status.value = value; } },
-      { name: "status", label: tr("Opis"), type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
+      { name: "status", label: tr("Opis stanu"), type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
       { name: "remember", label: tr("Automatycznie archiwizuj nowe opisy"), type: "checkbox", value: st.remember },
     ],
   });
@@ -401,7 +401,7 @@ async function changeStatusSheet(a, st) {
     title: a ? tr("Zmień opis – {jid}", { jid: Hejka.accountName(a.jid) }) : tr("Zmień opis"),
     ok: tr("Zapisz"),
     fields: [
-      { name: "status", label: tr("Opis"), type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
+      { name: "status", label: tr("Opis stanu"), type: "textarea", value: a ? a.status : view.overview.status, max: 1024 },
       { type: "choices", label: tr("Zapamiętane opisy"), options: st.recent.map((r) => [r, r.length > 60 ? `${r.slice(0, 60)}…` : r]),
         onpick: (value, form) => { form.elements.status.value = value; form.elements.status.focus(); } },
       ...(st.recent.length ? [{ type: "link", label: tr("Wyczyść zapamiętane opisy"), onclick: (ev) => {
@@ -1130,7 +1130,7 @@ async function contactMenu(c, g, x, y) {
     { label: tr("Skopiuj do"), disabled: stranger, sub: target(tr("Skopiuj do"), false) },
     { label: tr("Kopiuj"), icon: "copy", sub: [
       { label: p ? p.login.label : tr("Identyfikator"), action: () => copy(p && p.copy_login ? login : c.jid) },
-      { label: tr("Opis"), disabled: !c.status, action: () => copy(c.status) },
+      { label: tr("Opis stanu"), disabled: !c.status, action: () => copy(c.status) },
       { label: tr("Pseudonim"), action: () => copy(c.name) },
     ] },
     { label: tr("Więcej"), disabled: stranger, sub: [

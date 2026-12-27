@@ -52,7 +52,7 @@ pub fn init(app: &AppHandle) {
             Recent::default()
         }
     };
-    let events = match Events::load(&state.data_path(events::FILE), &known, now()) {
+    let mut events = match Events::load(&state.data_path(events::FILE), &known, now()) {
         Ok(l) => {
             if let Some(aside) = &l.quarantined {
                 state.push_notice(tr!(
@@ -67,6 +67,7 @@ pub fn init(app: &AppHandle) {
             Events::default()
         }
     };
+    crate::i18n::restate_events(&mut events);
     let flags = match ChatStates::load(&state.data_path(chat_state::FILE), &known, now()) {
         Ok(l) => {
             if let Some(aside) = &l.quarantined {

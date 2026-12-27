@@ -59,6 +59,10 @@ Kluczem odmiany są trzy polskie formy złączone `|`, a w tłumaczeniu – kate
 (`one`, `few`, `many`, `other`…; `other` jest wymagane). Pusty tekst znaczy „jeszcze nie przetłumaczone”.
 Tłumaczenie musi mieć te same pola `{…}` co polski tekst.
 
+Jeden polski napis ma jedno tłumaczenie. Gdy to samo słowo znaczy w dwóch miejscach co innego, użyj dokładniejszego
+napisu po polsku: „Zakończ” to tylko wyjście z programu, ostatni krok kreatora to „Gotowe”, zakładka wizytówki to „Opis”,
+a opis przy dostępności – „Opis stanu”.
+
 ## Nowy język w programie
 
 1. `python3 -I tools/i18n.py update en English` – zakłada katalog; to samo polecenie później dopisuje nowe teksty

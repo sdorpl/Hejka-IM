@@ -133,7 +133,7 @@ Hejka.m.whenActive(() => {
       M.snackbar(String(e));
     }
   }
-  const people = M.list({ label: tr("Powiązania"), empty: { text: tr("Pokój nie ma jeszcze powiązanych osób.") },
+  const people = M.list({ label: tr("Osoby i role"), empty: { text: tr("Pokój nie ma jeszcze powiązanych osób.") },
     row: (r) => (r.section ? r : { title: r.jid, avatar: r.jid, menu: () => [
       ...AFF.filter(([a]) => a !== r.a).map(([a]) => ({ label: ONE[a], action: () => set(r.jid, a) })),
       null, { label: tr("Usuń"), icon: "delete", danger: true, action: () => set(r.jid, "none") }] }) });
@@ -141,14 +141,14 @@ Hejka.m.whenActive(() => {
   const danger = M.list({ label: tr("Zniszcz pokój"), row: (r) => r });
   danger.update([{ title: tr("Zniszcz pokój"), sub: tr("Usuwa pokój i wszystkich uczestników"), icon: "delete", cls: "m-row-danger", open: destroy }]);
   const mv = M.view();
-  const openPeople = () => mv.push({ title: tr("Powiązania"), body: [people.el, M.primary({ label: tr("Dodaj…"), icon: "contact-add",
+  const openPeople = () => mv.push({ title: tr("Osoby i role"), body: [people.el, M.primary({ label: tr("Dodaj…"), icon: "contact-add",
     run: async () => { const v = await askAff(); if (v) set(v.jid, v.affiliation); } })] });
   phone = {
     affiliations() {
       people.update(AFF.flatMap(([a, title]) => ((view.aff[a] || []).length
         ? [{ section: title }, ...view.aff[a].map((jid) => ({ jid, a }))] : [])));
       const n = AFF.reduce((t, [a]) => t + (view.aff[a] || []).length, 0);
-      links.update([{ title: tr("Powiązania"), icon: "account", open: openPeople,
+      links.update([{ title: tr("Osoby i role"), icon: "account", open: openPeople,
         sub: n ? trn(n, "{n} osoba", "{n} osoby", "{n} osób") : tr("Właściciele, administratorzy, członkowie, zbanowani") }]);
     },
   };

@@ -17,6 +17,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::account::AccountId;
+use crate::i18n::{self, Catalog};
 use crate::recent::{preview, valid_peer};
 use crate::store::{self, Loaded, StoreError};
 
@@ -118,6 +119,9 @@ pub struct EventEntry {
     /// Opis (do [`crate::recent::PREVIEW_LEN`] znaków, bez znaków sterujących).
     #[serde(default)]
     pub text: String,
+    /// Język, w którym zapisano opis (od 0.9.34; pusty – zapis starszego programu albo wpis wtyczki).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lang: String,
     /// Hasło pokoju z zaproszenia (tylko zaproszenie; do 256 znaków).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
@@ -339,6 +343,44 @@ impl Events {
         self.prune(now);
     }
 
+    /// Czy są zdarzenia zapisane w innym języku niż `language` (albo w nieznanym).
+    pub fn in_other_language(&self, language: &str) -> bool {
+        self.items
+            .iter()
+            .any(|e| e.kind != EventKind::News && e.lang != language)
+    }
+
+    /// Po zmianie języka: opisy zdarzeń układa na nowo w języku `current` (`None` – polski). `all` to
+    /// katalogi wszystkich języków. Tekstu, który nie jest zdaniem programu (powód od serwera), nie zmienia.
+    pub fn restate(&mut self, current: Option<&Catalog>, all: &[Catalog]) {
+        let Some(any) = all.first() else { return };
+        let code = current.map_or(i18n::SOURCE, Catalog::language);
+        for e in &mut self.items {
+            if e.kind == EventKind::News || e.lang == code {
+                continue;
+            }
+            // Zapis starszego programu nie mówi, jaki to język.
+            if e.lang.is_empty() && i18n::is_written_in(&e.text, current, any) {
+                e.lang = code.to_owned();
+                continue;
+            }
+            let text = std::iter::once(None)
+                .chain(all.iter().map(Some))
+                .filter(|from| {
+                    let from = from.map_or(i18n::SOURCE, Catalog::language);
+                    from != code && (e.lang.is_empty() || e.lang == from)
+                })
+                .find_map(|from| i18n::restate(&e.text, from, current));
+            if let Some(text) = text {
+                e.text = match e.kind {
+                    EventKind::Notice => line(&text, MAX_NOTICE),
+                    _ => preview(&text),
+                };
+                e.lang = code.to_owned();
+            }
+        }
+    }
+
     /// Usuwa zdarzenia starsze niż [`MAX_AGE`], ponad [`MAX_EVENTS`] zdarzeń kont i ponad limity
     /// wpisów wtyczek (najstarsze); `true` – coś usunięto.
     pub fn prune(&mut self, now: i64) -> bool {
@@ -387,6 +429,7 @@ impl Events {
                     kind: EventKind::Notice,
                     jid: String::new(),
                     text,
+                    lang: i18n::language(),
                     password: None,
                     time: now,
                     read: false,
@@ -423,6 +466,7 @@ impl Events {
             kind: EventKind::News,
             jid: String::new(),
             text: preview(text),
+            lang: String::new(),
             password: None,
             time,
             read: false,
@@ -486,6 +530,7 @@ impl Events {
                 kind,
                 jid: jid.to_owned(),
                 text: preview(text),
+                lang: i18n::language(),
                 password,
                 time: now,
                 read: false,
@@ -601,6 +646,55 @@ mod tests {
             notify: None,
             open: None,
         }
+    }
+
+    /// Zmiana języka: zdania programu w nowym języku, także ze starszego zapisu bez pola `lang`;
+    /// tekst serwera i wpisy wtyczek bez zmian.
+    #[test]
+    fn events_follow_the_language() {
+        let en = [Catalog::parse(
+            r#"{"language":"en","name":"English","texts":{
+            "Odebrano plik {file}":"Received file {file}","Zapisano ustawienia":"Settings saved"}}"#,
+        )
+        .unwrap()];
+        let mut ev = Events::default();
+        let a = AccountId(1);
+        ev.add(
+            a,
+            EventKind::FileDone,
+            "a@b",
+            "Odebrano plik x.pdf",
+            None,
+            10,
+        );
+        ev.add(a, EventKind::Error, "", "not-authorized", None, 11);
+        ev.add_notice("Zapisano ustawienia", 12);
+        ev.add_news(&news("rss", "Zapisano ustawienia", ""), "", 13, 13);
+        ev.items[1].lang.clear();
+        let json = serde_json::to_string(&ev).unwrap();
+        let mut ev: Events = serde_json::from_str(&json).unwrap();
+        let texts = |ev: &Events| ev.items.iter().map(|e| e.text.clone()).collect::<Vec<_>>();
+        let polish = texts(&ev);
+        assert!(ev.in_other_language("en"));
+        ev.restate(Some(&en[0]), &en);
+        assert_eq!(
+            texts(&ev),
+            [
+                "",
+                "Settings saved",
+                "not-authorized",
+                "Received file x.pdf"
+            ]
+        );
+        assert_eq!(
+            ev.items[0].news.as_ref().unwrap().title,
+            "Zapisano ustawienia"
+        );
+        // Tekst serwera pamięta swój język, więc nic się w nim nie zmienia także z powrotem.
+        assert_eq!(ev.items[2].lang, "pl");
+        ev.restate(None, &en);
+        assert_eq!(texts(&ev), polish);
+        assert!(!ev.in_other_language("pl"));
     }
 
     /// Od 0.9.27: wpis z kluczem przeczytany w innym programie – tylko tej wtyczki, źródła i konta.
@@ -793,6 +887,7 @@ mod tests {
             kind: EventKind::Notice,
             jid: "x@y".into(),
             text: "zły".into(),
+            lang: String::new(),
             password: Some("p".into()),
             time: NOW,
             read: false,
