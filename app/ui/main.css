@@ -361,8 +361,9 @@ html[data-hk-frame][data-hk-maximized] { border-color: transparent; }
 /* Przezroczysta ramka (skin.frame_transparent): tło <html> nie przechodzi na płótno (CSS 2.1 §14.2 –
    obrazek tła, choćby przezroczysty, zatrzymuje przejęcie tła z <body>), więc poza <body> okno jest
    przezroczyste; ramkę rysuje skórka na #frame-bg (pod treścią). Na podstawie AQQ-RS
-   (app/src/skin.rs, #sk-frame-bg), MIT. Linux: przezroczystość wymaga kompozytora okien. */
-html[data-hk-transparent] { background: transparent linear-gradient(transparent, transparent) !important; border-color: transparent; }
+   (app/src/skin.rs, #sk-frame-bg), MIT. Linux: przezroczystość wymaga kompozytora okien. Kolor linii <html> ze skórki
+   (dla zwykłej ramki) rysowałby prostokąt wystający poza zaokrąglenia #frame-bg, stąd !important. */
+html[data-hk-transparent] { background: transparent linear-gradient(transparent, transparent) !important; border-color: transparent !important; }
 #frame-bg { position: fixed; inset: var(--hk-sh, 0px); z-index: -1; pointer-events: none; }
 /* Cień ramki (skin.frame_shadow): okno jest o --hk-sh większe z każdej strony (platform.rs), ramka,
    pasek tytułu, strefy zmiany rozmiaru i #frame-bg leżą o tyle do środka; cień skórka rysuje na

@@ -364,7 +364,11 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
   `Standard/`, `ProStandard/`), a dla Black Magic i Sweet Dreams (bez zrzutów okien) – podglądy `Preview/CL.png`,
   `CW.png` i pliki kompozycji (`Contacts/Body.htm`, `Message/body.htm`, gradienty z obrazków pasków). Wszystkie
   mają własną ramkę (`frame`) i szablony; bez grafik AQQ (tła z żarówką, serca, logo, ikony stanów z logo) –
-  sam CSS, a w „Srebrnej 7” (od 3.0) ikony z wolnej paczki w stylu Windows 7 (od 3.2 Oxygen Icons, wcześniej Fugue Icons).
+  sam CSS. **Ramka (2026-12-27, zlecenie użytkownika):** skórki z własną ramką, oprócz „Srebrnej 7”, rysują ją jak „Standardowy” –
+  nieprzezroczysta linia 1 px, pasek tytułu 26 px i zaokrąglenia programu, skórka daje tylko kolory i przyciski (bez
+  podwójnych linii, grubszych marginesów i szkła z cieniem; opisy ramek niżej dotyczą wcześniejszych wersji).
+  „Srebrna 7” 3.3 zostaje przy szkle (decyzja użytkownika), z rogami 8 px i rozmytym tłem tam, gdzie system to umie.
+  Ikony: w „Srebrnej 7” (od 3.0) ikony z wolnej paczki w stylu Windows 7 (od 3.2 Oxygen Icons, wcześniej Fugue Icons).
   - „Srebrna 7” (AQQ 7): szklana, przezroczysta ramka Windows 7 z zaokrąglonymi górnymi rogami i cieniem
     (`frame_transparent`, `frame_shadow` 12 px, tafla na `#frame-bg`; własne dźwięki `dzwieki/` – szklane
     dzwonki syntezowane od zera, WAV 22 kHz; tafla 6 px, ciemny tytuł w jasnej poświacie, jasna i ciemna
@@ -383,7 +387,8 @@ jak we wzorze, bez żadnej z poniższych zmian poza `/me`.
     poleceń z ikonami nad polem wpisywania. Ikony: od 3.2 gotowa paczka **Oxygen Icons** (KDE,
     LGPL-3.0-or-later; z SVG w 96×96, `LICENSE-ikony.txt`, skrypt `tools/srebrna7-icons.py`) i własne kule
     stanów w SVG; wcześniejsza Fugue Icons miała tylko 32×32 i na telefonie była rozmyta. Oryginalnych ikon Windows
-    (Microsoft) nie wolno dołączyć. Rozmycie szkła jak w Aero niemożliwe – okno WebView nie widzi tła pulpitu.
+    (Microsoft) nie wolno dołączyć. Samo okno WebView nie widzi tła
+    pulpitu, więc szkło rozmywa kompozytor (od 2026-12-27, KDE Plasma na Waylandzie – „Rozmycie tła na Linuksie”).
   - „Standard 0.3” (Standard AQQ 3.0): wąska prawie czarna ramka z jasną linią, belka z przyciskami
     w kwadratach, karta profilu i grupy jako zaokrąglone paski w czarnej ramce (gradient `#272c3b`→czerń,
     przycisk [–], licznik, kulka), tło `#252b40` z promieniami (`repeating-conic-gradient`), zaznaczenie –
@@ -648,6 +653,9 @@ położenie dymka). Na Waylandzie dymek ma 340×200 zamiast 130 px wysokości �
   Waylanda z GTK (KDE Plasma); obszar – całe okno, nakładany przy każdym pokazaniu okna, bo GTK tworzy wtedy nową
   powierzchnię. Arkusz używa reguł Fluent (`data-hk-fluent="blur"`) z mocniej kryjącym tłem, bo kompozytor nie
   zabarwia. Bez protokołu (GNOME, X11) opcji nie widać.
+  Przy skórce z `frame_transparent` (2026-12-27, „Srebrna 7”) rozmycie działa zawsze, bez opcji: obszar (`blur::Area`) to
+  okno bez marginesu cienia, z rogami 8 px, liczony od nowa po zmianie rozmiaru, maksymalizacji i przyklejeniu.
+  Siłę rozmycia ustawia KWin. Windows – bez rozmycia: Acrylic objąłby cały prostokąt okna, razem z cieniem.
 - **Ikony**: zestaw jednobarwny w kolorze tekstu (`icons::mono()`, pliki skórki Różana); stany zostają kolorowe.
   Ikona jednobarwna w `<img data-hk-icon>` (pasek widoków) jest rysowana z maski – jako obrazek byłaby czarna.
 - **Podgląd** w Ustawienia → Skórki: mała lista albo rozmowa rysowana w barwach systemu, także przy włączonej skórce.

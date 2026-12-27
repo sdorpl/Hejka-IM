@@ -47,26 +47,19 @@ body { background: var(--sk-bg); color: var(--sk-text); }
 a, .link { color: var(--sk-text-dim); text-decoration: underline; overflow-wrap: anywhere; }
 a:hover, .link:hover { color: #ffffff; }
 
-/* ---------------------------------------------------------------- ramka okna (skin.frame) */
+/* ---------------------------------------------------------------- ramka okna (skin.frame)
+   Jak w skórce „Standardowy”: linię 1 px, pasek tytułu i zaokrąglenia rysuje program, skórka daje kolory. */
 
 html[data-hk-frame] {
   border-color: #07090d;
-  box-shadow: inset 0 0 0 1px #313131;
-  padding: 27px 1px 1px;
   background: var(--sk-bg);
 }
 html[data-hk-frame][data-hk-active="false"] { border-color: #1c1c1c; }
-html[data-hk-frame][data-hk-maximized] { padding: 26px 0 0; box-shadow: none; }
 #titlebar {
-  top: 2px;
-  left: 2px;
-  right: 2px;
-  height: 25px;
   gap: 5px;
   padding-left: 6px;
   background: linear-gradient(180deg, #262626 0%, #1a1a1a 40%, #080808 100%);
   border-bottom: 1px solid #080808;
-  box-shadow: 0 1px 0 #313131;
   color: #e0e0e0;
   font-size: 12px;
 }

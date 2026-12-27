@@ -71,6 +71,11 @@ Spis etapów: [PLAN.md](../PLAN.md)
   Linie – jedna kreska, Neonowa – świecący zarys, Nocny granat – księżyc i gwiazdy, Różana – kwiat we włosach,
   Srebrna 7 – szkło, Standard 0.3 – złota głowa na tle promieni. Własne skórki bez rysunku mają dalej znak programu
   z `--hk-avatar-fg`/`--hk-avatar-bg`. Wiersz „Powiadomień” z literą nie pokazuje rysunku pod spodem.
+- ✅ **Ramki skórek i rozmyte szkło** (zlecenie użytkownika 2026-12-27): „Standard 0.3” 2.3,
+  „Grafitowa” 2.3, „Neonowa” 2.3 i „Różana” 2.5 rysują ramkę jak „Standardowy” – linia 1 px, pasek tytułu
+  i zaokrąglenia programu, ze skórki tylko kolory i przyciski. „Srebrna 7” 3.3 zostaje przy szkle,
+  z tłem rozmytym jak w Windows 7 (KDE Plasma na Waylandzie, `app/src/blur.rs`; GNOME, X11 i Windows – szkło bez rozmycia). Poprawka programu: przy
+  `frame_transparent` kolor linii `<html>` ze skórki nie rysuje już prostokąta wystającego poza zaokrąglone rogi. „Linie” i „Nocny granat” mają nadal ramkę systemu.
 - ✅ **„Srebrna 7” 3.0 na wzór Windows 7 Aero** (2026-12-21): ramka Aero (szkło z połyskiem, przyciski okna
   Windows 7), pasek widoków i zakładki rozmów na szkle, paski jak w Eksploratorze, ikony z paczki Fugue Icons
   (CC BY 3.0; od 3.2 Oxygen Icons – etap 5c, H); opis w `docs/ANALIZA.md`. `tools/skin-previews.sh` – okno rozmowy nie jest już czarne (bez

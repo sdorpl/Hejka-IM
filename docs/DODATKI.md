@@ -150,7 +150,9 @@ pokazuje zamiast programu (`add`, `register`, `edit`, `password`, `remove`). Opi
   przezroczystością – pokazuje to, co za oknem. Szkło, cień i zaokrąglone rogi skórka rysuje na `#frame-bg`
   (element na całe okno, pod treścią, np. `#frame-bg { background: rgba(160, 190, 220, .55);
   border-radius: 8px 8px 0 0 }`); okno zmaksymalizowane – `html[data-hk-maximized]`. Na Linuksie przezroczystość
-  wymaga kompozytora okien (bez niego przezroczyste miejsca są czarne). Inna wartość niż `true`/`false` albo
+  wymaga kompozytora okien (bez niego przezroczyste miejsca są czarne). W KDE Plasma na Waylandzie program rozmywa
+  tło pod szkłem (okno bez marginesu cienia, rogi 8 px; siłę ustawia system) – gdzie indziej widać je ostro, więc
+  szkło musi być czytelne i bez rozmycia. Inna wartość niż `true`/`false` albo
   `true` bez `frame` – odmowa instalacji.
 - **`frame_shadow`** – cień ramki w px (0–32, tylko z `frame_transparent: true`): okno jest o tyle większe
   z każdej strony, a ramka, pasek tytułu, strefy zmiany rozmiaru i `#frame-bg` leżą o tyle do środka (zmienna

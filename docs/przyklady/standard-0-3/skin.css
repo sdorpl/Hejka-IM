@@ -3,7 +3,7 @@
    i znaku wodnego AQQ. Części programu tylko z kontraktu skórek v1, klasy własne – z przedrostkiem sk-.
 
    Układ jak w kompozycji Standard AQQ 3.0:
-   - ramka: wąska, prawie czarna, z jasną linią wewnątrz; belka tytułu – ciemny gradient, przyciski
+   - ramka: wąska, prawie czarna; belka tytułu – ciemny gradient, przyciski
      w kwadratach;
    - pasek menu i pasek widoków z dużymi ikonami, wybrany widok – wklęsłe ciemne pole;
    - karta profilu i nagłówki grup jako zaokrąglone ciemne paski w czarnej ramce z jasną krawędzią u góry,
@@ -54,26 +54,19 @@ body {
 a, .link { color: var(--sk-text-dim); text-decoration: underline; overflow-wrap: anywhere; }
 a:hover, .link:hover { color: #ffffff; }
 
-/* ---------------------------------------------------------------- ramka okna (skin.frame) */
+/* ---------------------------------------------------------------- ramka okna (skin.frame)
+   Jak w skórce „Standardowy”: linię 1 px, pasek tytułu i zaokrąglenia rysuje program, skórka daje kolory. */
 
 html[data-hk-frame] {
   border-color: #07090d;
-  box-shadow: inset 0 0 0 1px #41465c;
-  padding: 27px 1px 1px;
   background: var(--sk-bg);
 }
 html[data-hk-frame][data-hk-active="false"] { border-color: #1a1d27; }
-html[data-hk-frame][data-hk-maximized] { padding: 26px 0 0; box-shadow: none; }
 #titlebar {
-  top: 2px;
-  left: 2px;
-  right: 2px;
-  height: 25px;
   gap: 5px;
   padding-left: 6px;
   background: linear-gradient(180deg, #2a2b38 0%, #1d1e27 45%, #08090e 100%);
   border-bottom: 1px solid #090c13;
-  box-shadow: 0 1px 0 #40465d;
   color: #d6d9e2;
   font-size: 12px;
 }

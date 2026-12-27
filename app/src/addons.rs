@@ -675,9 +675,18 @@ pub fn custom_frame(app: &AppHandle) -> bool {
     current_frame(app).is_some()
 }
 
-/// Własna ramka okien (jak [`custom_frame`]) i jej cień w px (`skin.frame_shadow`, tylko przy
-/// `frame_transparent`); `None` – ramka systemu.
-pub fn current_frame(app: &AppHandle) -> Option<u32> {
+/// Własna ramka okien według skórki.
+#[derive(Clone, Copy)]
+pub struct SkinFrame {
+    /// Szkło: `skin.frame_transparent` i okna mogą być przezroczyste.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub transparent: bool,
+    /// Cień w px (`skin.frame_shadow`, tylko przy `transparent`).
+    pub shadow: u32,
+}
+
+/// Własna ramka okien (jak [`custom_frame`]); `None` – ramka systemu.
+pub fn current_frame(app: &AppHandle) -> Option<SkinFrame> {
     if crate::platform::is_phone() {
         return None;
     }
@@ -693,10 +702,14 @@ pub fn current_frame(app: &AppHandle) -> Option<u32> {
         load_window_style(&addons.lib, &id, ap.system, colors)
     });
     style.frame.then(|| {
-        if style.frame_transparent && crate::platform::composited() {
-            style.frame_shadow.min(hejka_theme::skin::MAX_FRAME_SHADOW)
-        } else {
-            0
+        let transparent = style.frame_transparent && crate::platform::composited();
+        SkinFrame {
+            transparent,
+            shadow: if transparent {
+                style.frame_shadow.min(hejka_theme::skin::MAX_FRAME_SHADOW)
+            } else {
+                0
+            },
         }
     })
 }
@@ -747,7 +760,7 @@ pub fn skin_style(app: AppHandle, window: tauri::WebviewWindow) -> WindowStyle {
         builtin_templates: hejka_theme::template::builtin(),
         main_style: effective_main_style(settings.appearance.main_style, framed),
         frame_shadow: if frame.is_some() {
-            current_frame(&app).unwrap_or(0)
+            current_frame(&app).map_or(0, |f| f.shadow)
         } else {
             0
         },

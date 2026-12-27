@@ -237,6 +237,10 @@ static FRAMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 /// (`app/src/skin.rs`, `sync_shadow`), MIT.
 static SHADOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
+/// Ramka skórki jest przezroczysta (`skin.frame_transparent`) – za szkłem rozmyte tło, gdzie system to umie.
+#[cfg(target_os = "linux")]
+static GLASS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Okna mogą być przezroczyste: na Linuksie (X11) tylko z kompozytorem okien – bez niego przezroczysty
 /// margines cienia i zaokrąglenia ramki skórki są czarne, więc skórka z `frame_transparent` dostaje
 /// wtedy zwykłą, nieprzezroczystą ramkę bez cienia. Inne systemy – zawsze.
@@ -302,7 +306,9 @@ pub fn sync_frames_keep(app: &AppHandle, keep_position: bool) {
         check_composited();
         let current = crate::addons::current_frame(app);
         let want = current.is_some();
-        let shadow = current.unwrap_or(0);
+        let shadow = current.map_or(0, |f| f.shadow);
+        #[cfg(target_os = "linux")]
+        GLASS.store(current.is_some_and(|f| f.transparent), Ordering::Relaxed);
         let before = (frame_extra(), frame_shadow());
         FRAMED.store(want, Ordering::Relaxed);
         SHADOW.store(shadow, Ordering::Relaxed);
@@ -322,6 +328,8 @@ pub fn sync_frames_keep(app: &AppHandle, keep_position: bool) {
                 grow(&w, &label, d, shift);
             }
         }
+        #[cfg(target_os = "linux")]
+        sync_blur(app);
     }
     #[cfg(mobile)]
     let _ = (app, keep_position);
@@ -637,7 +645,11 @@ pub fn watch_window(app: &AppHandle, w: &WebviewWindow) {
         else {
             return;
         };
-        crate::blur::watch(&top, wants_blur(window.app_handle()));
+        crate::blur::watch(
+            &top,
+            has_frame(window.label()),
+            blur_area(window.app_handle()),
+        );
         let tiled = WindowState::TILED
             | WindowState::TOP_TILED
             | WindowState::RIGHT_TILED
@@ -2266,11 +2278,24 @@ pub fn apply_fluent<R: Runtime>(w: &WebviewWindow<R>, mode: Fluent) {
     let _ = (w, mode);
 }
 
-/// Rozmycie tła włączone w ustawieniach i potrzebne (tylko wygląd systemowy).
+/// Rozmycie tła za oknami: w wyglądzie systemowym według ustawień, przy skórce – pod jej przezroczystą ramką.
 #[cfg(target_os = "linux")]
-fn wants_blur<R: Runtime>(app: &AppHandle<R>) -> bool {
+fn blur_area<R: Runtime>(app: &AppHandle<R>) -> Option<crate::blur::Area> {
     let a = app.state::<crate::state::AppState>().settings().appearance;
-    a.system && a.blur
+    if a.system {
+        return a.blur.then_some(crate::blur::Area::Window);
+    }
+    (framed() && GLASS.load(std::sync::atomic::Ordering::Relaxed)).then(|| {
+        crate::blur::Area::Frame {
+            shadow: frame_shadow().cast_signed(),
+        }
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn sync_blur<R: Runtime>(app: &AppHandle<R>) {
+    let area = blur_area(app);
+    let _ = app.run_on_main_thread(move || crate::blur::set(area));
 }
 
 /// Czy system rozmywa tło okien na życzenie programu (Linux, `blur.rs`).
@@ -2288,10 +2313,7 @@ pub fn blur_support() -> bool {
 /// Po zmianie ustawień wyglądu – we wszystkich otwartych oknach.
 pub fn apply_appearance<R: Runtime>(app: &AppHandle<R>) {
     #[cfg(target_os = "linux")]
-    {
-        let on = wants_blur(app);
-        let _ = app.run_on_main_thread(move || crate::blur::set(on));
-    }
+    sync_blur(app);
     let mode = current_fluent(app);
     for w in app.webview_windows().values() {
         apply_fluent(w, mode);
