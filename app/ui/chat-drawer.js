@@ -249,6 +249,9 @@ function renderDrawer() {
   }
 }
 
-Hejka.listen("recent-changed", loadRecents);
-document.addEventListener("hejka-chat-flags", loadRecents);
-document.addEventListener("DOMContentLoaded", () => Hejka.m.whenActive(loadRecents));
+// Dopiero po wczytaniu chat.js: zdarzenie między skryptami wołało funkcje, których jeszcze nie było.
+document.addEventListener("DOMContentLoaded", () => {
+  Hejka.listen("recent-changed", loadRecents);
+  document.addEventListener("hejka-chat-flags", loadRecents);
+  Hejka.m.whenActive(loadRecents);
+});
