@@ -570,8 +570,9 @@ i budowę DOM piszemy od nowa, bo AQQ-RS składa napis HTML.
 Rozmiary okien we wzorze pochodzą z formularzy (piksele przy 96 dpi i czcionce 8 pt). Okna Hejki mają większą
 czcionkę i odstępy skórek, więc w tych rozmiarach były ciasne. Program otwiera je 1,25 raza większe, najwyżej na
 90% ekranu; najmniejszy rozmiar okna i rozmiar zapisany przez użytkownika (okno listy) się nie zmieniają.
-Od 2026-12-19 skala wynosi 1,5, a okno rozmów ma domyślnie proporcje 16:9 (864×486); okno za duże na ekran jest
-zmniejszane z zachowaniem proporcji. Rozmiar i położenie każdego okna (poza listą, która ma własny zapis, dymkiem,
+Od 2026-12-19 skala wynosi 1,5, a okno rozmów ma domyślnie proporcje 16:9 (od 2026-12-27: 1200×675,
+wcześniej 864×486); okno za duże na ekran jest zmniejszane z zachowaniem proporcji. Okna zapisują rozmiar przy każdym
+zamknięciu, więc rozmiar zapisany przed zmianą domyślnych i nie większy od nowego domyślnego jest raz pomijany (`rev`). Rozmiar i położenie każdego okna (poza listą, która ma własny zapis, dymkiem,
 okienkiem dzwonienia i ekranem powitalnym) program zapamiętuje przy jego zamknięciu i przy wyjściu z programu
 i używa przy następnym otwarciu – położenie tylko, gdy trafia na podłączony ekran (na Waylandzie położenie
 wybiera kompozytor).

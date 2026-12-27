@@ -2,7 +2,7 @@
    dzisiejszych komunikatorów): ciemna scena na całe okno – obraz rozmówcy (albo duży awatar z nazwą i stanem),
    własny obraz w rogu, okrągłe przyciski na dole. Ten sam układ na komputerze i telefonie (większe cele dotyku,
    marginesy wcięć ekranu). Kolory „Zakończ” stałe (czerwony) – jak okienko dzwonienia (ringing.css). */
-body.call-window { margin: 0; height: 100vh; overflow: hidden; color: var(--hk-fg); background: var(--hk-bg-deep);
+body.call-window { margin: 0; height: 100%; overflow: hidden; color: var(--hk-fg); background: var(--hk-bg-deep);
   user-select: none; -webkit-user-select: none; }
 #call-stage { position: relative; height: 100%; overflow: hidden;
   background: radial-gradient(circle at 50% 32%, var(--hk-bg) 0%, var(--hk-bg-deep) 75%); }

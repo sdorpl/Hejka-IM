@@ -1241,6 +1241,9 @@ pub const MAX_WINDOWS: usize = 64;
 /// Początek etykiety osobnego okna widoku wtyczki (`window.mode: "own"`, od 0.9.20).
 pub const PLUGIN_WINDOW: &str = "plugin-view-";
 pub const WINDOW_SIZE: (u32, u32) = (100, 10_000);
+/// Wersja domyślnych rozmiarów okien. Okno zapisuje rozmiar przy każdym zamknięciu, także niezmieniony przez
+/// użytkownika; po powiększeniu domyślnych rozmiar zapisany przy starszej wersji ustępuje większemu domyślnemu.
+pub const WINDOW_REV: u8 = 1;
 
 /// Etykieta okna programu: 1–40 znaków `a-z 0-9 -` (np. „chat”, „room-join”).
 pub fn valid_window_label(label: &str) -> bool {
@@ -1258,6 +1261,8 @@ pub struct WindowGeometry {
     pub height: u32,
     pub x: Option<i32>,
     pub y: Option<i32>,
+    /// Wersja domyślnych rozmiarów ([`WINDOW_REV`]), przy której zapisano okno; 0 – sprzed jej wprowadzenia.
+    pub rev: u8,
 }
 
 impl Default for Settings {
@@ -1306,6 +1311,7 @@ impl Default for WindowGeometry {
             height: 640,
             x: None,
             y: None,
+            rev: 0,
         }
     }
 }

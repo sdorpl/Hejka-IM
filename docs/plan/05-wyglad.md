@@ -33,7 +33,11 @@ Spis etapów: [PLAN.md](../PLAN.md)
   treść Hejki (czcionka i odstępy skórek) nie mieści się w rozmiarach AQQ. Scenariusze zrzutów klikają we
   współrzędne dla rozmiarów wzoru – `HEJKA_TEST_WINDOW_SCALE=1` w `tools/screenshots.sh` (inna wartość pokazuje
   rozmiary domyślne). Test `opening_size_scaled_and_bounded`. 2026-12-19 (prośba użytkownika): skala 1,5,
-  okno rozmów domyślnie 864×486 (16:9, `CHAT_SIZE`), za duże na ekran – zmniejszane z zachowaniem proporcji.
+  okno rozmów domyślnie 864×486 (16:9), za duże na ekran – zmniejszane z zachowaniem proporcji.
+  2026-12-27 (prośba użytkownika): okno rozmów 1200×675, rozmowa audio/wideo 840×720 (`DEFAULT_SIZES`); rozmiar zapisany
+  wcześniej i nie większy od nowego domyślnego ustępuje mu raz (`WindowGeometry::rev`). Poprawki: przyciski rozmowy
+  audio/wideo ucięte na dole przy ramce skórki (`100vh`), okno listy na Linuksie bez skali przy pierwszym uruchomieniu,
+  listy „Przeglądarki usług” i „Wyszukiwania kontaktów” nie zajmowały szerokości (atrybut `style` poza CSP).
 - ✅ **Zapamiętane rozmiary i położenie okien** (2026-12-19, ponad wzór): wszystkie okna komputera poza listą
   (osobno, `main_window`), dymkiem, dzwonieniem i ekranem powitalnym – `settings.windows` (etykieta → rozmiar treści
   bez własnej ramki i położenie w px logicznych), zapis przy zamykaniu okna i przy wyjściu z programu, rozmiar

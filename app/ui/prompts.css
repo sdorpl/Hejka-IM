@@ -1,6 +1,6 @@
 /* Okienka próśb (prompts.js): przyjęcie plików, zaproszenia, prośby o autoryzację – komputer, róg ekranu,
    bez ramki, rozmiar z rdzenia (prompts.rs). Wygląd jak dymek powiadomienia: karta skórki z obramowaniem. */
-body.prompt { margin: 0; height: 100vh; box-sizing: border-box; overflow: hidden;
+body.prompt { margin: 0; height: 100%; box-sizing: border-box; overflow: hidden;
   border: 1px solid var(--hk-card-border); background: var(--hk-card); }
 #prompt { height: 100%; box-sizing: border-box; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
 .prompt-head { display: flex; align-items: center; gap: 6px; }

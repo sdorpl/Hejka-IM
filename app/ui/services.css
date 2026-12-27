@@ -14,6 +14,8 @@ dl.props dd { margin: 0; overflow-wrap: anywhere; }
 .addr input { flex: 1; min-width: 0; }
 .split { flex: 1; min-height: 0; display: flex; gap: 8px; }
 .panel { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
+.panel.wide { flex: 1; }
+.panel.fixed { flex: none; width: min(320px, 42%); }
 .panel > .box { flex: 1; min-height: 0; overflow: auto; border: 1px solid var(--hk-card-border); background: var(--hk-card); }
 .list { margin: 0; padding: 0; list-style: none; }
 .list li { padding: 2px 6px; cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -35,7 +37,7 @@ table.results tr.picked td { background: var(--hk-bg); }
 
 /* Dymek powiadomienia */
 body.toast { margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; cursor: pointer;
-  border: 1px solid var(--hk-card-border); background: var(--hk-card); height: 100vh; box-sizing: border-box; overflow: hidden; }
+  border: 1px solid var(--hk-card-border); background: var(--hk-card); height: 100%; box-sizing: border-box; overflow: hidden; }
 .toast-body { display: contents; }
 .toast-head { display: flex; align-items: center; gap: 6px; }
 .toast-head b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

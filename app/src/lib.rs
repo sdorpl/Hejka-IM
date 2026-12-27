@@ -247,6 +247,13 @@ pub fn run() {
                     // Własna ramka skórki: bez ramki systemu, okno większe o pasek tytułu i cień
                     // (zapisane położenie to położenie widocznej ramki – okno przesuwa się o cień).
                     platform::sync_frames_keep(app.handle(), geometry.x.is_some());
+                    // Linux podaje rozmiar sprzed `set_size`, dopóki okna nie widać, więc ramka doliczyłaby się
+                    // do rozmiaru z konfiguracji – jeszcze raz rozmiar treści z ramką.
+                    let (ew, eh) = platform::frame_extra();
+                    let _ = win.set_size(PhysicalSize::new(
+                        ((w + ew) * scale).round() as u32,
+                        ((h + eh) * scale).round() as u32,
+                    ));
                 }
                 #[cfg(mobile)]
                 platform::sync_frames(app.handle());

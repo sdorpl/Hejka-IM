@@ -99,9 +99,10 @@ pub fn window_scale() -> f64 {
     })
 }
 
-/// Domyślny rozmiar okna rozmów: 16:9 (decyzja użytkownika 2026-12-19) – zamiast rozmiaru wzoru razy skala.
+/// Domyślne rozmiary okien (px logiczne) większe niż rozmiar wzoru razy skala (przegląd 2026-12-27). Okno
+/// rozmów: 16:9 (decyzja użytkownika 2026-12-19) z miejscem na drzewo kanałów i uczestników.
 #[cfg_attr(mobile, allow(dead_code))]
-pub const CHAT_SIZE: (f64, f64) = (864.0, 486.0);
+const DEFAULT_SIZES: &[(&str, (f64, f64))] = &[("chat", (1200.0, 675.0)), ("call", (840.0, 720.0))];
 
 /// Rozmiar otwieranego okna: rozmiar ze wzoru razy `scale`, nie mniejszy niż `min` i nie większy niż
 /// [`MAX_SCREEN_SHARE`] ekranu `screen` (gdy znany) – zmniejszany z zachowaniem proporcji.
@@ -124,15 +125,24 @@ pub fn opening_size(
     (w.floor().max(min.0), h.floor().max(min.1))
 }
 
-/// Rozmiar ze wzoru dla okna `label` przed skalą `scale`: okno rozmów – [`CHAT_SIZE`] (poza testem okien
-/// ze skalą wzoru – scenariusze zrzutów klikają we współrzędne rozmiaru wzoru).
+/// Rozmiar dla okna `label` przed skalą `scale`: z [`DEFAULT_SIZES`] albo ze wzoru (w teście okien
+/// ze skalą wzoru – zawsze ze wzoru – scenariusze zrzutów klikają we współrzędne rozmiaru wzoru).
 #[cfg_attr(mobile, allow(dead_code))]
 fn base_size(label: &str, size: (f64, f64), scale: f64) -> (f64, f64) {
-    if label == "chat" && scale == WINDOW_SCALE {
-        (CHAT_SIZE.0 / scale, CHAT_SIZE.1 / scale)
-    } else {
-        size
+    let own = DEFAULT_SIZES.iter().find(|(l, _)| *l == label);
+    match own {
+        Some((_, (w, h))) if scale == WINDOW_SCALE => (w / scale, h / scale),
+        _ => size,
     }
+}
+
+/// Zapisany rozmiar pochodzi sprzed zmiany domyślnych (`rev`) i jest w obu kierunkach nie większy niż
+/// domyślny `now` – to najpewniej dawny rozmiar domyślny, nie wybór użytkownika.
+#[cfg_attr(mobile, allow(dead_code))]
+fn outdated(g: &hejka_core::settings::WindowGeometry, now: (f64, f64)) -> bool {
+    g.rev < hejka_core::settings::WINDOW_REV
+        && f64::from(g.width) <= now.0
+        && f64::from(g.height) <= now.1
 }
 
 /// Rozmiar ekranu głównego (px logiczne), gdy system go podaje.
@@ -465,6 +475,7 @@ pub fn remember_window(app: &AppHandle, w: &tauri::Window) {
         height,
         x: Some(pos.x.round() as i32),
         y: Some(pos.y.round() as i32),
+        rev: hejka_core::settings::WINDOW_REV,
     };
     if let Err(e) = state.save_window(label, g) {
         eprintln!("Hejka IM: nie zapisano położenia okna {label}: {e}");
@@ -526,17 +537,20 @@ fn window_builder<'a>(
                 .cloned()
         })
         .flatten();
+    let default = opening_size(
+        base_size(&spec.label, spec.size, scale),
+        spec.min_size,
+        scale,
+        screen_size(app),
+    );
+    // Położenie dobrane do mniejszego okna mogłoby wysunąć większe poza ekran – ustawia je system.
+    let saved = saved.filter(|g| !frame.resizable || !outdated(g, default));
     let base = match &saved {
         Some(g) if frame.resizable => (
             f64::from(g.width).max(spec.min_size.0),
             f64::from(g.height).max(spec.min_size.1),
         ),
-        _ => opening_size(
-            base_size(&spec.label, spec.size, scale),
-            spec.min_size,
-            scale,
-            screen_size(app),
-        ),
+        _ => default,
     };
     let position = saved
         .and_then(|g| Some((f64::from(g.x?), f64::from(g.y?))))
@@ -2280,7 +2294,7 @@ mod tests {
         // Okno rozmów 16:9 przy domyślnej skali; w teście okien ze skalą wzoru – rozmiar wzoru.
         let b = base_size("chat", (460.0, 336.0), WINDOW_SCALE);
         let (w, h) = opening_size(b, (300.0, 200.0), WINDOW_SCALE, None);
-        assert_eq!((w, h), CHAT_SIZE);
+        assert_eq!((w, h), (1200.0, 675.0));
         assert!((w / h - 16.0 / 9.0).abs() < 0.01);
         let (w, h) = opening_size(b, (300.0, 200.0), WINDOW_SCALE, Some((1280.0, 500.0)));
         assert!((w / h - 16.0 / 9.0).abs() < 0.01 && h <= 450.0);
@@ -2293,6 +2307,17 @@ mod tests {
             opening_size((895.0, 523.0), (780.0, 600.0), 1.25, Some((800.0, 500.0))),
             (780.0, 600.0)
         );
+        // Rozmiar zapisany przed zmianą domyślnych ustępuje większemu; nowszy i większy – zostaje.
+        let g = |width, height, rev| hejka_core::settings::WindowGeometry {
+            width,
+            height,
+            rev,
+            ..Default::default()
+        };
+        let now = (1200.0, 675.0);
+        assert!(outdated(&g(864, 486, 0), now));
+        assert!(!outdated(&g(864, 486, 1), now));
+        assert!(!outdated(&g(700, 900, 0), now));
         use std::ffi::OsStr;
         let d = Some(OsStr::new("/tmp/dane"));
         assert_eq!(test_window_scale_from(Some(OsStr::new("1")), d), Some(1.0));
