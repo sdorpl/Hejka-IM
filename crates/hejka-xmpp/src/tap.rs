@@ -21,9 +21,19 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::sync::watch;
 
 /// Najdłuższy przechwytywany błąd strumienia (dłuższy – ucinany; szukamy tylko warunku).
 const MAX_CAPTURE: usize = 4096;
+
+/// Sieć urządzenia według systemu (Android); bez zgłoszeń – uznawana za dostępną.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct NetworkState {
+    /// System zgłosił brak sieci.
+    pub offline: bool,
+    /// Ile razy sieć się pojawiła albo zmieniła (Wi-Fi ↔ komórkowa).
+    pub back: u64,
+}
 
 /// Stan wspólny podsłuchów jednego konta (kolejne połączenia) i sesji.
 #[derive(Debug, Default)]
@@ -39,12 +49,26 @@ pub(crate) struct TapShared {
     conflict: AtomicBool,
     /// Tekst serwera z tego błędu (`<text>`, może być pusty).
     conflict_text: Mutex<String>,
+    /// Sieć urządzenia – łącznik czeka na nią między próbami.
+    network: watch::Sender<NetworkState>,
 }
 
 impl TapShared {
     /// Stan „w tle”; podsłuch wyśle nonzę przy najbliższej granicy elementów.
     pub fn set_inactive(&self, inactive: bool) {
         self.inactive.store(inactive, Ordering::Relaxed);
+    }
+
+    /// Sieć urządzenia pojawiła się albo zmieniła (`true`), albo jej nie ma.
+    pub fn set_network(&self, online: bool) {
+        self.network.send_modify(|n| {
+            n.offline = !online;
+            n.back += u64::from(online);
+        });
+    }
+
+    pub fn network(&self) -> watch::Receiver<NetworkState> {
+        self.network.subscribe()
     }
 
     /// Zezwala na CSI w bieżącym połączeniu (`false` – wstrzymuje).

@@ -151,6 +151,16 @@ if ! grep -q "Hejka IM: „Udostępnij do Hejki”" "$manifest"; then
         exit 1
     }
 fi
+# Kopia zapasowa: nic do chmury, a na nowy telefon bez haseł i kluczy (data_extraction_rules.xml).
+mkdir -p "$gen/app/src/main/res/xml"
+cp -f "$root/packaging/android/data_extraction_rules.xml" "$gen/app/src/main/res/xml/data_extraction_rules.xml"
+grep -q "dataExtractionRules" "$manifest" \
+    || sed -i 's|^\( *\)<application$|&\n\1    android:allowBackup="false"\n\1    android:dataExtractionRules="@xml/data_extraction_rules"|' "$manifest"
+grep -q 'android:allowBackup="false"' "$manifest" && grep -q "dataExtractionRules" "$manifest" || {
+    echo "Nie udało się wyłączyć kopii zapasowej w $manifest" >&2
+    exit 1
+}
+
 # „Wstecz z podglądem” (Android 13+, etap 12b D): MainActivity wyłącza swoją obsługę Wstecz, gdy okno nie ma
 # nic do zamknięcia – system pokazuje wtedy podgląd powrotu do pulpitu.
 grep -q "enableOnBackInvokedCallback" "$manifest" \

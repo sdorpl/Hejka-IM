@@ -803,8 +803,27 @@ pub fn app_visible(app: AppHandle, visible: bool) {
     if was != visible {
         app.state::<crate::net::Net>().set_inactive(!visible);
         #[cfg(mobile)]
-        crate::calls::visibility_changed(&app, visible);
+        {
+            crate::calls::visibility_changed(&app, visible);
+            if visible {
+                crate::news::on_visible(&app);
+            }
+        }
     }
+}
+
+/// Sieć urządzenia (Android: `HejkaPushService.kt`); bez zgłoszeń systemu – jest.
+static ONLINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub fn network_online() -> bool {
+    ONLINE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Zgłoszenie systemu: sieć pojawiła się albo zmieniła (`true`), albo jej nie ma.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn network_changed(app: &AppHandle, online: bool) {
+    ONLINE.store(online, std::sync::atomic::Ordering::Relaxed);
+    app.state::<crate::net::Net>().set_network(online);
 }
 
 /// Program w tle (okno główne schowane).
@@ -1628,6 +1647,11 @@ pub(crate) mod android {
             if let InvokeResponseBody::Json(json) = body
                 && let Some(msg) = crate::push::parse(&json)
             {
+                // Sieć od razu, bez wątku – zgłoszenia nie mogą zamienić się kolejnością.
+                if let crate::push::FromSystem::Network { online } = msg {
+                    super::network_changed(&push_app, online);
+                    return Ok(());
+                }
                 let app = push_app.clone();
                 std::thread::spawn(move || crate::push::from_system(&app, msg));
             }

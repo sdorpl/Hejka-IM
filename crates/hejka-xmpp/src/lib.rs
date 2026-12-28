@@ -304,6 +304,9 @@ pub enum Command {
     /// Program w tle (`true`: okno schowane, telefon w tle) albo na wierzchu – stan dla serwera
     /// (Client State Indication, XEP-0352): w tle serwer wstrzymuje mniej ważne strofy.
     SetInactive(bool),
+    /// Sieć urządzenia według systemu (Android): pojawiła się albo zmieniła (`true` – próba od razu,
+    /// sprawdzenie łącza) albo jej nie ma (`false` – próby rzadko).
+    SetNetwork(bool),
     /// Strofa wpisana w konsoli (sprawdzana: [`console::parse_raw`]).
     SendRaw(String),
     /// Pobranie wizytówki; `None` – własnej.

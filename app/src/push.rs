@@ -41,6 +41,8 @@ pub enum FromSystem {
     },
     /// Powiadomienie od bramki – sprawdzić połączenia.
     Wake,
+    /// Sieć telefonu pojawiła się albo zmieniła (`true`), albo jej nie ma.
+    Network { online: bool },
 }
 
 /// Najdłuższa wiadomość z systemu.
@@ -164,6 +166,7 @@ pub fn from_system(app: &AppHandle, msg: FromSystem) {
             }
         }
         FromSystem::Wake => wake(app),
+        FromSystem::Network { online } => crate::platform::network_changed(app, online),
     }
 }
 
@@ -286,6 +289,12 @@ mod tests {
             })
         );
         assert_eq!(parse(r#"{"kind":"wake"}"#), Some(FromSystem::Wake));
+        assert_eq!(
+            parse(r#"{"kind":"network","online":false}"#),
+            Some(FromSystem::Network { online: false })
+        );
+        assert!(parse(r#"{"kind":"network","online":"tak"}"#).is_none());
+        assert!(parse(r#"{"kind":"network"}"#).is_none());
         assert!(
             parse(r#"{"kind":"endpoint","endpoint":"http://x.pl/a","distributor":true}"#).is_none()
         );

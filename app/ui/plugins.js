@@ -474,8 +474,17 @@ const HejkaPlugins = (() => {
     fail(w, tr("Nieznany rodzaj wiadomości od wtyczki"));
   }
 
-  // Kontrola zawieszenia: ping co kilka sekund; brak odpowiedzi – terminate() i wyłączenie.
-  setInterval(() => {
+  // Kontrola zawieszenia: ping co kilka sekund; brak odpowiedzi – terminate() i wyłączenie. Program w tle –
+  // co 30 s, żeby nie budzić procesora.
+  let checkTimer = 0;
+  function checkLater() {
+    clearTimeout(checkTimer);
+    checkTimer = setTimeout(() => { checkLater(); checkWorkers(); }, document.hidden ? 30000 : 1000);
+  }
+  document.addEventListener("visibilitychange", checkLater);
+  checkLater();
+
+  function checkWorkers() {
     const now = Date.now();
     for (const w of [...workers.values()]) {
       const limit = w.ready ? PONG_TIMEOUT : START_TIMEOUT;
@@ -485,7 +494,7 @@ const HejkaPlugins = (() => {
         ping(w);
       }
     }
-  }, 1000);
+  }
 
   // Uzgadnianie po kolei: zdarzenia „plugins-changed” w trakcie uzgadniania – jeszcze jeden przebieg
   // (dwa równoległe przebiegi uruchomiłyby wtyczkę dwa razy).
