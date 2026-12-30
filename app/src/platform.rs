@@ -1521,8 +1521,8 @@ pub(crate) mod android {
 
     pub struct Connection {
         handle: PluginHandle<Wry>,
-        /// Ostatnio wysłany stan (`None` wewnątrz – bez usługi); `None` – jeszcze nic.
-        last: Mutex<Option<Option<String>>>,
+        /// Ostatnio wysłany stan (`None` wewnątrz – bez usługi) i sieć lokalna; `None` – jeszcze nic.
+        last: Mutex<Option<(Option<String>, bool)>>,
     }
 
     pub fn init() -> TauriPlugin<Wry> {
@@ -1605,16 +1605,17 @@ pub(crate) mod android {
         app.try_state::<Connection>().map(|c| c.handle.clone())
     }
 
-    pub fn set(app: &AppHandle, status: Option<String>) {
+    pub fn set(app: &AppHandle, status: Option<String>, lan: bool) {
         let Some(c) = app.try_state::<Connection>() else {
             return;
         };
         {
             let mut last = crate::net::lock(&c.last);
-            if last.as_ref() == Some(&status) {
+            let now = Some((status.clone(), lan));
+            if *last == now {
                 return;
             }
-            *last = Some(status.clone());
+            *last = now;
         }
         let handle = c.handle.clone();
         // Wywołanie czeka na Kotlina – poza wątkiem sieci i bez blokady stanu.
@@ -1624,6 +1625,7 @@ pub(crate) mod android {
                 serde_json::json!({
                     "connected": status.is_some(),
                     "text": status.unwrap_or_default(),
+                    "lan": lan,
                 }),
             );
         });
@@ -2043,10 +2045,16 @@ pub fn background_text<'a>(states: impl IntoIterator<Item = &'a ConnState>) -> O
 
 /// Android: utrzymuj program w tle, dopóki któreś konto łączy się, jest połączone albo czeka na
 /// ponowienie (`status` – treść stałego powiadomienia, [`background_text`]). Na komputerach nic nie
-/// robi.
+/// robi. Przy koncie sieci lokalnej (`protocol.lan`) także blokada multicast Wi-Fi – bez niej
+/// telefon odrzuca rozgłoszenia, zwłaszcza przy zgaszonym ekranie.
 pub fn set_background_connection(app: &AppHandle, status: Option<String>) {
     #[cfg(target_os = "android")]
-    android::set(app, status);
+    {
+        // Lista kont poza blokadą modelu – `uses_lan` czyta stan programu i wtyczki.
+        let active = app.state::<crate::net::Net>().model().active_accounts();
+        let lan = active.iter().any(|a| crate::protocols::uses_lan(app, a.0));
+        android::set(app, status, lan);
+    }
     #[cfg(not(target_os = "android"))]
     let _ = (app, status);
 }

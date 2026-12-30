@@ -31,14 +31,14 @@ czy jest `hejka.http.request`, i ukrywa funkcje, których program nie ma. `http-
 
 - ✅ **H6. SDK** (`../Hejka-IM-SDK/docs/WTYCZKI.md`): tabela akcji, uprawnienie `http`, lista `hejka.*`, wersja programu,
   od której działa; potem `tools/sdk-site.py` i `tools/sync-sdk.py`.
-- ◐ **H7. Gofile 1.3.0** (`../Hejka-IM-Gofile`), na programie z H1–H4: usuwanie pliku z Gofile z potwierdzeniem (tylko
+- ◐ **H7. Gofile 1.3.0** (wydane z programem 0.9.34) (`../Hejka-IM-Gofile`), na programie z H1–H4: usuwanie pliku z Gofile z potwierdzeniem (tylko
   wpisy z identyfikatorem pliku, czyli od 1.2.0, i konto, które go wysłało), hasło i data wygaśnięcia folderu, token
   w nagłówku zamiast w adresie. Przy koncie gościa i bezpłatnym wygaśnięcie **trwale usuwa** folder z plikami – okno
   musi to napisać. Na starszym programie te przyciski są ukryte.
   Kod i testy bez sieci ✅, zapytania sprawdzone osobnym skryptem na prawdziwym Gofile ✅, test okna `wtyczki-pliki` ✅ (konto
   gościa przez `http-request`, plik z tokenem); ☐ okna listy, folderu i konta w programie
-  i na telefonie. Gofile 1.3.0 jest na `main` repozytorium dodatku (wypchnięte 2026-12-25); ☐ paczki
-  nie wydano.
+  i na telefonie. Gofile 1.3.0 jest na `main` repozytorium dodatku (wypchnięte 2026-12-25), a paczka
+  jest dołączona do wydań 0.9.34 i 0.9.35.
 
 ## Decyzje użytkownika (2026-12-25)
 

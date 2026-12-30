@@ -156,6 +156,12 @@ pub fn shares(app: &AppHandle, account: u32, state: &str) -> bool {
     protocol_of(app, account).is_some_and(|(_, p)| p.chat_state.iter().any(|s| s == state))
 }
 
+/// Czy sieć konta działa w sieci lokalnej (`protocol.lan`, np. EmLan); Jabber – nie.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn uses_lan(app: &AppHandle, account: u32) -> bool {
+    protocol_of(app, account).is_some_and(|(_, p)| !p.lan.is_empty())
+}
+
 /// Znaki podpowiedzi pola pisania sieci konta (`protocol.suggest`, od 0.9.8); Jabber – pusta.
 pub fn suggest_of(app: &AppHandle, account: u32) -> Vec<String> {
     protocol_of(app, account)

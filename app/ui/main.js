@@ -2656,6 +2656,15 @@ window.__hejkaBack = () => {
   return false;
 };
 
+/**
+ * Gest Wstecz w toku (MainActivity.kt, Android 14+): `p` – postęp 0–1, `null` – przerwany. Podgląd tylko tam, gdzie
+ * `__hejkaBack` zamknąłby cały widok – te same wyjątki co wyżej.
+ */
+window.__hejkaBackPeek = (p) => {
+  if (p !== null && (ringing || document.querySelector("body > .m-layer"))) return;
+  views.peek(p);
+};
+
 // Szkielet okna ze skórki (wzór: Contacts/Body.htm) – miejsca to elementy programu.
 Hejka.defineSkeleton("list-body", {
   menu: $("#menubar"), views: $("#tabs"), account: $("#me"), notices: $("#notices"),

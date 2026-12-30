@@ -5,12 +5,15 @@ import android.app.Activity
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import app.tauri.annotation.Command
@@ -28,13 +31,44 @@ class ConnectedArgs {
   var connected: Boolean = false
   /** Treść stałego powiadomienia (stan kont, z rdzenia). */
   var text: String? = null
+  /** Działa konto sieci lokalnej (EmLan) – odbiór rozgłoszeń Wi-Fi ([LanLock]). */
+  var lan: Boolean = false
+}
+
+/**
+ * Blokada multicast Wi-Fi: bez niej system odrzuca pakiety rozgłoszeniowe, zwłaszcza przy zgaszonym
+ * ekranie. Kosztuje baterię, więc tylko na czas działania konta sieci lokalnej.
+ */
+object LanLock {
+  private var lock: WifiManager.MulticastLock? = null
+
+  @Synchronized
+  fun set(context: Context, on: Boolean) {
+    if (on == (lock != null)) return
+    try {
+      if (on) {
+        val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+        lock = wifi.createMulticastLock("hejka-lan").apply {
+          setReferenceCounted(false)
+          acquire()
+        }
+      } else {
+        lock?.release()
+        lock = null
+      }
+    } catch (e: Exception) {
+      // Bez blokady sieć lokalna działa dalej, tylko może gubić rozgłoszenia w tle.
+      lock = null
+      Log.w("HejkaIM", "blokada multicast: $e")
+    }
+  }
 }
 
 /**
  * Plugin Tauri „hejka-connection”, wołany tylko z rdzenia w Ruście (`app/src/platform.rs`) – JS nie ma do
  * niego uprawnień (`app/capabilities/`), więc strony w ramkach widoków go nie wywołają.
  *  - `setConnected` – któreś konto łączy się albo jest połączone: [MainActivity] włącza usługę [ConnectionService];
- *    `text` – treść jej stałego powiadomienia (łączenie, ponawianie, połączono).
+ *    `text` – treść jej stałego powiadomienia (łączenie, ponawianie, połączono); `lan` – [LanLock].
  *  - `setTexts` – teksty Kotlina w języku programu ([Texts]); przy starcie rdzenia.
  *  - `batteryStatus` / `batteryRequest` – wyjątek od oszczędzania baterii (Ustawienia → Ogólne).
  *  - `systemColors` – kolory dynamiczne systemu (Android 12+) dla wyglądu systemowego.
@@ -348,6 +382,7 @@ class ConnectionPlugin(private val activity: Activity) : Plugin(activity) {
   fun setConnected(invoke: Invoke) {
     val args = invoke.parseArgs(ConnectedArgs::class.java)
     MainActivity.setConnectionWanted(act, args.connected, args.text)
+    LanLock.set(act, args.lan)
     invoke.resolve()
   }
 

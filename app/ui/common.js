@@ -610,7 +610,12 @@ const Hejka = (() => {
 
   // Własne warstwy okna (np. panel uczestników rozmowy na telefonie): `fn()` zwraca `true`, gdy coś zamknęło.
   const backHandlers = [];
-  const onBack = (fn) => { backHandlers.push(fn); };
+  // `open()` – czy obsługa ma teraz co zamknąć (podgląd gestu Wstecz pyta, zanim cokolwiek zamknie); bez niej – „może ma”.
+  const onBack = (fn, open = () => true) => { backHandlers.push(fn); backOpen.push(open); };
+  const backOpen = [];
+  /** Czy Wstecz zamknęłoby najpierw coś w tej stronie (arkusz, menu, okno, szufladę), a nie cały widok. */
+  const backBusy = () => !!openSheet || !!document.querySelector(".popup.root, .menu.open, dialog[open]")
+    || backOpen.some((fn) => { try { return !!fn(); } catch { return true; } });
   /** Wstecz (Android): zamyka menu, okno dialogowe albo warstwę strony; `false` – nie było czego. */
   function back() {
     // Arkusz: najpierw rozwinięta sekcja (podmenu w miejscu), potem cały arkusz.
@@ -2418,7 +2423,7 @@ const Hejka = (() => {
   listen("plugins-changed", loadProtocols);
   listen("addons-changed", loadProtocols);
 
-  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, touch, sheet, closeSheet, refreshIcons, iconUrl, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, position, node, ask, askForm, focusField, confirm, popup, closePopups, back, time,
+  return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, backBusy, touch, sheet, closeSheet, refreshIcons, iconUrl, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, position, node, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, emoticonsVersion, withEmoticons, emoticonNode, emojiText, skinReady, fragment, hook, setPluginStyles, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, transferPeer, stateDot, loadProtocols, protocolsReady,
     protocolLink, protocolLinkFields, registerAccount, ownAccountWindow, accountWindow,
@@ -2426,4 +2431,4 @@ const Hejka = (() => {
 })();
 // Systemowe Wstecz w widoku (Android): okno główne woła Wstecz ramki (views.js), żeby najpierw zamknąć jej arkusz,
 // podmenu albo okno pytania.
-HejkaView.onBack(() => Hejka.back());
+HejkaView.onBack(() => Hejka.back(), () => Hejka.backBusy());

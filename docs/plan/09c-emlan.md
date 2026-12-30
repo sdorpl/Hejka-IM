@@ -22,7 +22,9 @@ Dodatek „Sieć EmLan” – **osobne repozytorium `Hejka-EmLan`** (`emlan.wasm
 - ✅ Dodatek 1.3.0 (2026-12-22): „Komputery w sieci” jako widok od programu 0.9.20 – tabela odświeża się sama,
   menu wiersza (rozmowa, opis, dodanie do kontaktów); starszy program – okno dialogowe.
 - ☐ Test okna i z Mirandą NG w prawdziwej sieci lokalnej; Android – odbiór rozgłoszeń przy uśpionym ekranie
-  (blokada multicast Wi-Fi).
+  na prawdziwym Wi-Fi.
+- ✅ Android: blokada multicast Wi-Fi na czas działania konta sieci lokalnej (2026-12-30; `LanLock`
+  w `ConnectionPlugin.kt`, `protocols::uses_lan`) – bez niej system odrzuca rozgłoszenia, zwłaszcza przy zgaszonym ekranie.
 
 ### Rozbudowa EmLan (zlecenie użytkownika 2026-12-14) ◐ (A ✅, B ✅, C ✅, D ✅ – ☐ próby w prawdziwej sieci)
 
@@ -55,3 +57,4 @@ czysty EmLan.
   `group-call`); Linux – jeden wspólny obieg kamery (`SharedCamera`) i jedno połączenie na osobę.
   Ograniczenie: na Linuksie tłumienie echa obejmuje tylko dźwięk własnego łącza.
   ☐ Prawdziwa sieć lokalna, Windows (WebRTC), telefon.
+- ☐ Konto bez zapisanego hasła się nie łączy, choć EmLan hasła nie używa – decyzja opisana w etapie 9b.

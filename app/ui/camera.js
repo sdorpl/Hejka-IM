@@ -168,7 +168,7 @@ const HejkaCamera = (() => {
   // Telefon: program w tle nie trzyma kamery (pytanie systemu o zgodę też przykrywa program – wtedy obrazu jeszcze nie ma).
   document.addEventListener("visibilitychange", () => { if (document.hidden && view?.live) close(null); });
   window.addEventListener("pagehide", () => close(null));
-  Hejka.onBack(() => close(null));
+  Hejka.onBack(() => close(null), () => !!view);
 
   /** Otwiera kamerę; wynik – plik zdjęcia do wysłania albo `null`. */
   function open() {

@@ -90,6 +90,7 @@ Manifest (dopisuje skrypt): `INTERNET` (szablon), `ACCESS_NETWORK_STATE`, `POST_
 `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `VIBRATE` (gesty
 nowego interfejsu telefonu, `navigator.vibrate`), `RECORD_AUDIO` i `MODIFY_AUDIO_SETTINGS` (nagranie wiadomości głosowej
 w oknie rozmowy i rozmowy audio/video – Android pyta o zgodę przy pierwszym użyciu), `CAMERA` (rozmowy wideo i zdjęcie z okna rozmowy),
+`CHANGE_WIFI_MULTICAST_STATE` (odbiór rozgłoszeń Wi-Fi, tylko przy działającym koncie sieci lokalnej, np. EmLan),
 `ACCESS_COARSE_LOCATION` i `ACCESS_FINE_LOCATION` (położenie dla wtyczki albo do rozmowy – za zgodą w oknie „Położenie”),
 `USE_FULL_SCREEN_INTENT` (ekran przychodzącej rozmowy na zablokowanym telefonie) i usługa
 `ConnectionService`. Ikony – `app/icons/android/` (z `app/icons/src/make_icon.py`; mała ikona powiadomień
@@ -142,6 +143,7 @@ jest otwarty. Zamknięcie widoku wraca do rdzenia komendą `view_closed` (sprzą
 Systemowe Wstecz woła `window.__hejkaBack()` (`MainActivity.kt`); obsługa Wstecz w aktywności jest zawsze
 włączona – gdy okno nie ma czego zamknąć (`main.js` → `back_state`), program schodzi do pulpitu
 (`moveTaskToBack`), nigdy `finish()` (system kończy tak aktywność uruchomioną nie z ikony – z procesem i usługą).
+Postęp gestu (Android 14+) idzie do `window.__hejkaBackPeek(0…1)`, a przerwanie – `null` (podgląd zamykanego widoku).
 
 Zmiana czcionki, skali ekranu, pogrubienia tekstu, kierunku pisma i kolorów systemu nie odtwarza aktywności
 (`configChanges` dopisywane do manifestu przez `tools/build-android.sh`): Tauri 2.11 nie obsługuje odtworzenia

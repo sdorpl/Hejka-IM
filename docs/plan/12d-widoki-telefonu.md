@@ -184,7 +184,8 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   „Wybierz dzień” znikał zaraz po otwarciu (kliknięcie paska zamykało menu). ✅ emulator (Android 16, dotyk).
 - ◐ **R4 – profil:** wizytówka na cały ekran (zakładki jako sekcje, wybór konta przy własnej, „Zapisz” tylko
   przy własnej i „Pobierz dane z serwera” w K0); edytor awatara – pasek widoku z „Ustaw jako awatar” nad
-  dotychczasową treścią. Zrzut x05. ✅ kadrowanie gestem (szczypanie – etap 12b H); ☐ emulator.
+  dotychczasową treścią. Zrzut x05. ✅ kadrowanie gestem (szczypanie – etap 12b H); ✅ emulator
+  (2026-12-30: otwarcie, układ i Wstecz; bez zapisu na serwerze).
 - ◐ **R5 – narzędzia:** `Hejka.m.adopt` – pasek widoku nad dotychczasową treścią okna (kolumna, stopka zawijana,
   bez „Zamknij”): certyfikat („‹” = Anuluj), Zadania, Konsola XML („Wyczyść” w K0), Usługi („Odśwież” w K0),
   Ad-Hoc. Zrzuty x10–x12. ✅ 2026-12-23: Import/eksport – trzy sekcje K2, dotknięcie uruchamia; Ulubione pokoje – lista,
@@ -196,7 +197,7 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
   pokój / Usuń z ostatnich; pusta lista z akcją „Przeglądaj pokoje”. „Przeglądaj” – dotychczasowa lista pokoi
   serwera i sieci dodatków bez zmian (wczytywana dopiero po wejściu w zakładkę). Ostatnia zakładka pamiętana do
   końca działania programu. Zrzuty: `telefon-narzedzia` x30–x35 (rozmowa, usunięcie z ostatnich, pusta lista,
-  Przeglądaj, dołączenie do pokoju, pokój w „Moje”, Opuść pokój). ☐ emulator; ☐ telefon ARM.
+  Przeglądaj, dołączenie do pokoju, pokój w „Moje”, Opuść pokój). ✅ emulator (2026-12-30, ta sama ścieżka); ☐ telefon ARM.
 - ✅ **M3 – rozmowa** (2026-12-17, przed R0 na prośbę użytkownika; tylko nowy interfejs `touch-modern`, poza
   nazwą pokoju). Sprawdzone na emulatorze (Android 16, kopia `pl.hejka.im.test`, serwer testowy): rozmowa
   z listy bez klawiatury, gest „Napisz” z klawiaturą, „☰” i brak zakładek przy jednej rozmowie, zakładki przy
@@ -247,7 +248,8 @@ domyślnymi w `skin-contract.json`. Każde okno – funkcja `mobileLayout()` w s
     wierzchu). Z `main.js`, `common.js`, `mobile.js` i `chat.js` zniknęły bezpośrednie `window.parent.*` i
     `postMessage`; `views.js` wczytuje każde okno przed `common.js`. Zachowanie bez zmian. Sprawdzone: zrzuty
     `zablokowani`, `telefon-widoki`; stos ramek – test strony w Chrome (otwarcie, kolejność, zły adres, tytuł,
-    pasek, komunikat, Wstecz najpierw w ramce, `close()` przez API Tauri, zamknięcie przez rdzeń). ☐ emulator.
+    pasek, komunikat, Wstecz najpierw w ramce, `close()` przez API Tauri, zamknięcie przez rdzeń). ✅ emulator
+    (2026-12-30: kilkanaście widoków otwartych i zamkniętych przez Wstecz).
   - ✅ Lit 3.3.3 (BSD-3-Clause) bez bundlera: `app/ui/vendor/lit-all.min.js` + moduł `app/ui/lit.js` (`window.Lit`
     bez funkcji surowego HTML); tylko `html` + `render` do zwykłego DOM okna (bez Shadow DOM – działają skórki i CSP).
     Pierwsze okno: lista w „Liście zablokowanych” (`blocked.js`).

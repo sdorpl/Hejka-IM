@@ -111,7 +111,7 @@ rdzeń z `../Hejka-IM`). Test okna – `tools/screenshots.sh --addon ../Hejka-GG
 - ✖ Zmiana hasła GG w programie: usługa kodu z obrazka starego GG (`register.gadu-gadu.pl/appsvc/regtoken.asp`)
   odpowiada 403 (2026-12-11) – hasło zmienia się na stronie sieci (okno i `account-password` w programie gotowe,
   gdyby sieć miała usługę; klient GG na Androida też zmienia hasło tylko na stronie WWW); ✖ własny awatar
-  w programie (przez stronę konta, jak w AQQ 3.0). ☐ Z analizy klienta GG: własny awatar (`PUT`/`DELETE`
+  w programie (przez stronę konta, jak w AQQ 3.0). ✅ Zrobione w dodatku 3.7 (opis – „Funkcje klienta GG”): z analizy klienta GG: własny awatar (`PUT`/`DELETE`
   `avatars.mpa.gg.pl/avatars/user,<numer>`) i zapis własnej wizytówki (`PUT pubdir.mpa.gg.pl/persons/
   user,<numer>`) działają z `IMToken`, bez OAuth – wymagają tego samego rozszerzenia API co pliki (średnia;
   decyzja użytkownika – wcześniejsze „✖, wymaga OAuth” dotyczyło API z kluczami klienta, nie tokenu sesji).

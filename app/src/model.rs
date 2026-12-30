@@ -1803,6 +1803,15 @@ impl Model {
             .collect()
     }
 
+    /// Konta, które łączą się, są połączone albo czekają na ponowienie.
+    pub fn active_accounts(&self) -> Vec<AccountId> {
+        self.conn
+            .iter()
+            .filter(|(_, s)| !matches!(s, ConnState::Offline | ConnState::AuthFailed { .. }))
+            .map(|(a, _)| *a)
+            .collect()
+    }
+
     /// Usuwa wszystko, co dotyczy usuniętego konta.
     pub fn forget_account(&mut self, account: AccountId) {
         self.roster.remove_account(account);

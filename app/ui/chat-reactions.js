@@ -77,7 +77,7 @@ const HejkaReactions = (() => {
     host = null;
     return true;
   }
-  HejkaView.onBack(close);
+  HejkaView.onBack(close, () => !!host);
 
   /** Okno wyboru reakcji; `pick(r)` dostaje emoji albo wpisany tekst. `mine` – już dodane (zaznaczone); `net` – konto
    *  i zestawy emoji sieci wtyczki (`{ account, sets() }`): pierwszy rozwinięty, reszta po kliknięciu nagłówka. */

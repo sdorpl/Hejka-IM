@@ -28,9 +28,18 @@ i w oknie (`tools/window-test.sh` repozytorium IRC – kopia programu, osobny ka
   programu 0.9.20, starszy – okna dialogowe; na kanałach identyfikatory i reakcje (od 0.9.6), odpowiedzi (od 0.9.14), temat
   przez `room-subject`, prawdziwe nicki uczestników. ☐ Test okna z programem 0.9.20
   (`tools/window-test.sh` repozytorium IRC klika jeszcze w dawne okno listy kanałów).
+- ✅ Dodatek 1.5.0 (2026-12-30, bez wydania): przeczytane w innym programie – `server-time` i `draft/read-marker`; test
+  z rdzeniem dopasowany do programu 0.9.35.
 - ☐ Sprawdzenie na prawdziwej sieci (np. Libera.Chat) – tylko za zgodą użytkownika (testy łączą się wyłącznie
   z serwerem testowym).
 - ☐ Decyzje użytkownika: jedno konto na nick (adres `nick@irc` nie zawiera sieci – drugie konto z tym samym
   nickiem na innej sieci program odrzuca jako duplikat); serwer bez portu w koncie program pomija (łączy
   z domyślnym serwerem sieci) – czy okno konta ma podpowiadać port; przesyłanie plików (DCC) wymagałoby
   połączeń przychodzących – poza API.
+- ☐ Decyzja użytkownika (2026-12-30, zmiana API): po „Wejdź na kanał…” i `/join` z dodatku program dołącza do kanału,
+  ale nie otwiera jego okna (`app/src/rooms.rs` otwiera okno tylko przy dołączaniu z okien programu). Propozycja:
+  polecenie `open` z `window: "chat"` i polem `room`, z tym samym ograniczeniem co dziś – jedno okno na działanie
+  użytkownika. Do tego czasu `tools/window-test.sh` pomija część z oknem kanału („POMINIĘTE”).
+- ☐ Decyzja użytkownika: konto bez zapisanego hasła nigdy się nie łączy, choć w IRC hasło jest nieobowiązkowe
+  (dotyczy też EmLan, etap 9c). Możliwości: sieć deklaruje w manifeście, że hasło nie jest potrzebne, albo dodatek
+  zapisuje za użytkownika wartość zastępczą.

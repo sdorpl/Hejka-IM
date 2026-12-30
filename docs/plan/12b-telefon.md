@@ -155,10 +155,12 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
 - ✖ (decyzja użytkownika 2026-12-10 nr 3 – pominięte) **Przeciągnięcie w dół na liście kontaktów** (u góry listy): przy rozłączonych kontach – „Połącz”, przy
   połączonych – odświeżenie listy i awatarów; wskaźnik jak w systemie. Do potwierdzenia przy projekcie układu
   (może przeszkadzać przy przewijaniu długich list).
-- ◐ (2026-12-10: emulator – wsunięcie ~330 ms, wysunięcie przy Wstecz ~270 ms, bez animacji przy „ogranicz ruch”; gest Wstecz od krawędzi zamyka warstwę jak przycisk; podglądu „Wstecz z podglądem” nie ma – `OnBackPressedCallback` zawsze włączony, bez postępu gestu – ☐) **Stos widoków:** przejście widoku animowane (wsunięcie z prawej, wysunięcie przy Wstecz); systemowy gest
+- ◐ (2026-12-10: emulator – wsunięcie ~330 ms, wysunięcie przy Wstecz ~270 ms, bez animacji przy „ogranicz ruch”; gest Wstecz od krawędzi zamyka warstwę jak przycisk; podgląd gestu ✅ 2026-12-30, niżej) **Stos widoków:** przejście widoku animowane (wsunięcie z prawej, wysunięcie przy Wstecz); systemowy gest
   Wstecz z podglądem (Android 14+, `enableOnBackInvokedCallback`) – sprawdzić, czy Tauri/WebView go przepuszcza
-  (☐ 2026-12-12: bez urządzenia nie do sprawdzenia – wymaga zmiany `MainActivity` i testu na Androidzie 14+);
   własnego gestu „przesuń od krawędzi = Wstecz” nie dodajemy (konflikt z systemowym).
+  ✅ 2026-12-30 podgląd: przy geście Wstecz widok odsuwa się za palcem (do 30 % szerokości) i odsłania to, co pod nim;
+  porzucony gest cofa widok, dokończony zamyka go od tego miejsca. Bez podglądu, gdy Wstecz zamknęłoby najpierw coś
+  w widoku (arkusz, szuflada, głębszy poziom ustawień). Emulator (Android 16, gesty systemowe); ☐ telefon ARM.
   2026-12-15: `enableOnBackInvokedCallback` w manifeście, obsługa Wstecz programu włączona tylko, gdy jest co
   zamknąć (`back_state`) – na liście kontaktów system pokazuje podgląd powrotu do pulpitu. ✅ emulator (Android 16,
   2026-12-15): z Powiadomień Wstecz obsługuje program (powrót do kontaktów), na liście – system (przejście
@@ -174,7 +176,7 @@ nowych elementów okna. Proporcje – ok. 80 % pracy w programie (interfejs JS, 
   użytkownika: bez niego stanu konta GG nie dało się wybrać; emulator).
 - ◐ (2026-12-10: „Wyślij” 52×48 px, narzędzia w rzędzie pod polem; zrzut t13; emulator: z klawiaturą okno maleje do 554 px, pole i „Wyślij” nad klawiaturą; 2026-12-12: niski ekran < 320 px (`visualViewport`, `data-hk-low`) – bez paska tytułu widoku, zakładek, narzędzi, tematu pokoju i stopki, zostają wiadomości, pole i „Wyślij”; zrzut `telefon` t22 przy oknie 360×260; ☐ emulator/telefon z klawiaturą na dzielonym ekranie) Pole pisania w rozmowie: przycisk Wyślij ≥ 48 px, emotki i załącznik w jednym rzędzie, pasek nad
   klawiaturą (jest) – sprawdzić z wysoką klawiaturą i trybem dzielonego ekranu.
-- ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; emulator przy 130 %: lista, dolny pasek i arkusz menu czytelne (napisy szybkich poleceń w dwóch wierszach); 2026-12-12: ✅ Ustawienia – „Bezpieczeństwo” mieści się (`fieldset` bez minimalnej szerokości treści), pozycje pulpitu, przyciski stron i stopki, przełączniki i wiersze list ≥ 44 px (zrzut `telefon` t02a–t02c); ✅ zakładki arkusza menu 44 px; ✅ okna pokoi, usług, Ad-Hoc, certyfikatu, ulubionych, import/eksportu, rejestracji, wyszukiwania, zadań, wizytówki, konsoli i zablokowanych – reguły 360 px (zrzut t19a – dołączanie; reszta bez zrzutu); ☐ skala 130 % po tych zmianach – emulator) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
+- ◐ (2026-12-10: okno główne, rozmowa, arkusze, okna pytań; emulator przy 130 %: lista, dolny pasek i arkusz menu czytelne (napisy szybkich poleceń w dwóch wierszach); 2026-12-12: ✅ Ustawienia – „Bezpieczeństwo” mieści się (`fieldset` bez minimalnej szerokości treści), pozycje pulpitu, przyciski stron i stopki, przełączniki i wiersze list ≥ 44 px (zrzut `telefon` t02a–t02c); ✅ zakładki arkusza menu 44 px; ✅ okna pokoi, usług, Ad-Hoc, certyfikatu, ulubionych, import/eksportu, rejestracji, wyszukiwania, zadań, wizytówki, konsoli i zablokowanych – reguły 360 px (zrzut t19a – dołączanie; reszta bez zrzutu); ✅ 2026-12-30 emulator przy 130 %: własna wizytówka, dołączanie, nowy pokój, usługi, wyszukiwanie, transporty, ulubione, Ad-Hoc – bez wyjścia poza ekran; ☐ certyfikat, zadania, konsola, zablokowani) Pola dotyku ≥ 48 dp w całym programie (przegląd okien z etapu „Układ pozostałych okien”), czytelność przy
   dużej czcionce systemu (skala 130 %) – bez uciętych napisów.
 
 #### F. Decyzje i projekt

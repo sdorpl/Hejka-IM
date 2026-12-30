@@ -148,7 +148,7 @@ commit w programie, potem w `Hejka-GG`):
    `room` – tylko konferencja, w której jesteśmy) → zdarzenie sesji `ReadElsewhere`; model zeruje licznik karty
    i listy ostatnich (bez zwrotnego `chat-read`), okno rozmów odświeża karty. Testy `api3_acks_and_attention`,
    `api3_rooms`, `read_elsewhere_clears_unread_once`. Dodatki: ✅ Discord (`MESSAGE_ACK`), ✅ GG (3.16.0,
-   `read-elsewhere`), IRC – ☐.
+   `read-elsewhere`), ✅ IRC (1.5.0, 2026-12-30: znacznik `draft/read-marker` z IRCv3).
 11. ✅ **Strefa czasowa dla wtyczek** (2026-12-14, program 0.9.3): `start` → `host.utc_offset` (minuty od UTC,
    przycięte do UTC−14…+14) – daty z sieci w czasie lokalnym (Discord `<t:…>`). Test `start_gives_host_utc_offset`.
 12. ✅ **Powiadomienia z sieci wtyczek** (2026-12-14, program 0.9.3): wtyczka protokołowa API 3 może prosić o `news`
@@ -209,7 +209,7 @@ commit w programie, potem w `Hejka-GG`):
      i archiwum – te same ścieżki co w rozmowach (`change_line`, `archive_amend` po adresie pokoju); okno pokoju
      ma menu wiersza tylko w konferencji sieci z tymi funkcjami. Decyzje: reakcje innych w konferencji to jeden
      zestaw (wtyczka podaje wszystkie reakcje uczestników – model ma jeden zestaw „ich” na wiersz); odpowiedzi
-     z okna pokoju – ☐ (okno pokoju nie ma cytatu); pokoje Jabbera mają
+     z okna pokoju – ✅ od 0.9.14 (`room-send` z `reply_to`); pokoje Jabbera mają
      poprawki, wycofanie i reakcje osobno (etap 8b D, ✅ 2026-12-23). Test
      `api3_room_message_changes`.
    - ✅ **Temat konferencji sieci wtyczki** (2026-12-15, punkt P9 dodatku Discord; „od 0.9.6”): akcja `room-subject`

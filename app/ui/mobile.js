@@ -164,7 +164,7 @@ Hejka.m = (() => {
       /** Wstecz wewnątrz widoku; `false` – nie było czego cofnąć. */
       back: () => closeSearch() || me.pop(),
     };
-    Hejka.onBack(() => active() && me.back());
+    Hejka.onBack(() => active() && me.back(), () => active() && (searching || stack.length > 1));
     // Esc (komputer – test trybu telefonu, klawiatura fizyczna) jak Wstecz; przed obsługą Esc okna, która zamyka
     // całe okno, i przed zamykaniem menu w common.js (inaczej jedno naciśnięcie zamknęłoby arkusz i cofnęło poziom).
     window.addEventListener("keydown", (ev) => {
@@ -374,7 +374,7 @@ Hejka.m = (() => {
     if (!top) return false;
     top.cancel();
     return true;
-  });
+  }, () => layers.length > 0);
   window.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape" || !layers.length || ev.defaultPrevented) return;
     if (document.querySelector("dialog[open], .sheet-layer")) return;

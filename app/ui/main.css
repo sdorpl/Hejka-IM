@@ -1024,11 +1024,14 @@ html.touch-modern [data-hk-touch="none"] { touch-action: none; }
 /* Przełączanie widoków palcem (main.js, `beginPage`): części odchodzące i wchodzące. */
 html.touch-modern .flicking { will-change: transform; transition: none; }
 /* Wsuwany i wysuwany widok nad poprzednim (ramki mogą być w innej kolejności niż stos). */
-.view-frame:is(.view-in, .view-out) { z-index: 1; }
+.view-frame:is(.view-in, .view-out, .view-peek, .view-return) { z-index: 1; }
 html.touch-modern .view-in { animation: hk-view-in 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
 html.touch-modern .view-out { animation: hk-view-out 0.18s ease-in forwards; }
 @keyframes hk-view-in { from { transform: translateX(100%); } }
-@keyframes hk-view-out { to { transform: translateX(100%); } }
+@keyframes hk-view-out { from { transform: translateX(var(--view-back-x, 0)); } to { transform: translateX(100%); } }
+/* „Wstecz z podglądem” (views.js `peek`): widok za palcem, a po przerwanym geście – z powrotem na miejsce. */
+.view-peek { will-change: transform; box-shadow: 0 0 24px rgb(0 0 0 / 0.35); }
+.view-return { transition: transform 0.18s ease-out; }
 .undo-bar { position: fixed; left: 8px; right: 8px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 45;
   display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 4px 0 14px; color: var(--hk-fg);
   background: var(--hk-card); border: 1px solid var(--hk-card-border); border-radius: 10px;

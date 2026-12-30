@@ -1066,7 +1066,7 @@ document.addEventListener("keydown", (ev) => {
   ev.preventDefault();
   ev.stopImmediatePropagation();
 }, true);
-Hejka.onBack(closeImage);
+Hejka.onBack(closeImage, () => !!document.getElementById("image-viewer"));
 
 // Grupy obrazków: wiersz z samym obrazkiem (znacznik `{media:}` / `{image:}` albo odnośnik do obrazka), ten sam
 // kierunek i nadawca, do `GROUP_WITHIN` s od poprzedniego – razem w galerii pierwszego wiersza.
@@ -1910,7 +1910,7 @@ Hejka.onBack(() => {
   if (!occupantsOpen()) return false;
   showOccupants(false);
   return true;
-});
+}, occupantsOpen);
 
 function privateChat(c, o) {
   if (o.nick === c.room.nick) return;
@@ -2898,7 +2898,7 @@ Hejka.onBack(() => {
   if (drawerOn() && drawerBack()) return true;
   showContext(false);
   return true;
-});
+}, contextOpen);
 // Gesty (tylko nowy interfejs telefonu z włączonymi przesunięciami): od lewej krawędzi – szuflada, od prawej –
 // uczestnicy pokoju; przesunięcie w lewo po otwartej szufladzie i w prawo po panelu uczestników – zamknięcie.
 // Obie idą za palcem i domykają się sprężyną (`Hejka.touch.drawer`); przyciski i Wstecz – ta sama animacja.

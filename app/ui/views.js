@@ -59,7 +59,9 @@ const HejkaView = (() => {
   // Wstecz tej strony: okno główne woła `hejkaBack` ramki na wierzchu, żeby najpierw zamknęła swój arkusz,
   // podmenu albo okno pytania. Strona dokłada obsługę przez `onBack` (najnowsza pierwsza).
   const backHandlers = [];
-  window.hejkaBack = () => backHandlers.some((fn) => { try { return !!fn(); } catch { return false; } });
+  window.hejkaBack = () => backHandlers.some(({ fn }) => { try { return !!fn(); } catch { return false; } });
+  // Czy Wstecz zamknęłoby najpierw coś w tej stronie – podgląd gestu pokazuje tylko zamknięcie całego widoku.
+  window.hejkaBackBusy = () => backHandlers.some(({ open }) => { try { return !!open(); } catch { return true; } });
 
   return {
     /** Nazwa widoku (np. „chat”) albo `null` poza ramką. */
@@ -71,8 +73,8 @@ const HejkaView = (() => {
     ownBar: (on) => tell({ ownBar: !!on }),
     /** Krótki komunikat okna głównego po zamknięciu tego widoku (etap 12d R2). */
     snackAfterClose: (text) => tell({ snack: String(text) }),
-    /** Obsługa Wstecz w tej stronie: `fn()` zwraca `true`, gdy coś zamknęła. */
-    onBack(fn) { backHandlers.unshift(fn); },
+    /** Obsługa Wstecz w tej stronie: `fn()` zwraca `true`, gdy coś zamknęła; `open()` – czy ma teraz co zamknąć. */
+    onBack(fn, open = () => true) { backHandlers.unshift({ fn, open }); },
     /** Wstecz całego programu (jak systemowe): w ramce – okno główne; `false`, gdy nie ma czego cofać. */
     back() {
       try { const p = host(); if (p && p.__hejkaBack) return !!p.__hejkaBack(); } catch {}
@@ -101,6 +103,7 @@ const HejkaViews = (() => {
     const animated = () => Hejka.touch.modern() && !Hejka.touch.reduced();
 
     let under = null; // widok odsłonięty pod wsuwanym – do końca animacji
+    let peek = null; // element odsuwany podglądem gestu Wstecz (ramka albo cała warstwa)
     function reveal() {
       const t = top();
       views.forEach((v) => { v.frame.hidden = v !== t && v !== under; });
@@ -127,11 +130,19 @@ const HejkaViews = (() => {
         const below = top();
         const moving = below ? v.frame : layer;
         if (below) below.frame.hidden = false;
+        if (peek) {
+          // Po podglądzie gestu widok wysuwa się dalej z miejsca, w którym puścił go palec.
+          peek = null;
+          under = null;
+          moving.classList.remove("view-peek");
+          moving.style.removeProperty("transform");
+        }
         moving.classList.add("view-out");
         const done = () => {
           if (!v.frame.isConnected) return;
           v.frame.remove();
           moving.classList.remove("view-out");
+          moving.style.removeProperty("--view-back-x");
           reveal();
         };
         moving.addEventListener("animationend", done, { once: true });
@@ -261,6 +272,41 @@ const HejkaViews = (() => {
         try { handled = !!t.frame.contentWindow.hejkaBack?.(); } catch {}
         if (!handled) close(t.label);
         return true;
+      },
+      /**
+       * Systemowe „Wstecz z podglądem” (Android 14+): widok na wierzchu odsuwa się za palcem i odsłania poprzedni.
+       * `p` – postęp gestu 0–1, `null` – gest przerwany. Gest dokończony to zwykłe `back()`.
+       */
+      peek(p) {
+        if (p === null) {
+          if (!peek) return;
+          const el = peek;
+          peek = null;
+          el.classList.remove("view-peek");
+          el.style.removeProperty("transform"); // `transition` klasy `view-return` cofa widok na miejsce
+          el.classList.add("view-return");
+          setTimeout(() => {
+            el.classList.remove("view-return");
+            el.style.removeProperty("--view-back-x");
+            if (!peek) { under = null; reveal(); }
+          }, 200);
+          return;
+        }
+        if (!peek) {
+          const t = top();
+          if (!t || !animated() || under) return;
+          let busy = true;
+          try { busy = t.frame.contentWindow.hejkaBackBusy(); } catch {}
+          if (busy) return;
+          under = views[views.length - 2] || null;
+          peek = under ? t.frame : layer;
+          peek.classList.remove("view-return");
+          peek.classList.add("view-peek");
+          reveal();
+        }
+        const x = `${(Math.min(1, Math.max(0, p)) * 30).toFixed(2)}%`;
+        peek.style.setProperty("--view-back-x", x);
+        peek.style.transform = `translateX(${x})`;
       },
       /** „Napisz”: następna otwarta rozmowa daje fokus polu pisania (`HejkaView.writeFresh`). */
       markWrite() { window.__hejkaWriteAt = Date.now(); },

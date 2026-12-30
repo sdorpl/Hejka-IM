@@ -23,6 +23,7 @@ import android.view.WindowManager
 import android.webkit.WebView
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -62,6 +63,7 @@ class MainActivity : TauriActivity() {
 
     fun setBackEnabled(enabled: Boolean) {
       backWanted = enabled
+      if (enabled) current()?.let { a -> a.runOnUiThread { a.raiseBack() } }
     }
 
     /**
@@ -187,6 +189,7 @@ class MainActivity : TauriActivity() {
 
   override fun onResume() {
     super.onResume()
+    raiseBack()
     syncService()
   }
 
@@ -268,6 +271,17 @@ class MainActivity : TauriActivity() {
     // zamyka menu, arkusz, okno pytania albo widok), a gdy nie ma czego zamknąć – zejście do pulpitu
     // z działającym połączeniem. Program kończy tylko „Zakończ”.
     val callback = object : OnBackPressedCallback(true) {
+      // „Wstecz z podglądem” (Android 14+): widok odsuwa się za palcem (`window.__hejkaBackPeek` w `main.js`).
+      private fun peek(progress: Float?) {
+        if (progress != null && (!backWanted || overLockScreen())) return
+        val p = progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+        webViewRef?.evaluateJavascript("window.__hejkaBackPeek&&window.__hejkaBackPeek($p)", null)
+      }
+
+      override fun handleOnBackProgressed(backEvent: BackEventCompat) = peek(backEvent.progress)
+
+      override fun handleOnBackCancelled() = peek(null)
+
       override fun handleOnBackPressed() {
         val wv = webViewRef
         // Na zablokowanym ekranie Wstecz wraca do blokady (rozmowa trwa), nie do list programu.
@@ -282,6 +296,19 @@ class MainActivity : TauriActivity() {
         }
       }
     }
-    onBackPressedDispatcher.addCallback(this, callback)
+    backCallback = callback
+    onBackPressedDispatcher.addCallback(callback)
+  }
+
+  private var backCallback: OnBackPressedCallback? = null
+
+  /**
+   * Obsługa Wstecz programu na wierzch. Wtyczka „app” z Tauri dokłada swoją później (i znowu po każdym powrocie
+   * na ekran), a postęp gestu dostaje tylko ostatnia – samo Wstecz i tak oddawała tej.
+   */
+  private fun raiseBack() {
+    val cb = backCallback ?: return
+    cb.remove()
+    onBackPressedDispatcher.addCallback(cb)
   }
 }

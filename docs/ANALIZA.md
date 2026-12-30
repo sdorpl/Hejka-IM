@@ -2126,6 +2126,9 @@ wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
   w rozmowie wykonuje dodatek (program pokazuje je w oknie jako wysłany tekst – rozmowa nie ma miejsca na
   komunikaty sieci); kody mIRC usuwane; wiersz spoza UTF-8 czytany jako Windows-1250 (gdy ma bajty 0x80–0x9F)
   albo ISO-8859-2. Brak potwierdzeń doręczenia – IRC ich nie ma.
+- **Przeczytane** (dodatek 1.5.0): na serwerze z `server-time` i `draft/read-marker` przeczytanie rozmowy albo kanału
+  wysyła `MARKREAD` z czasem ostatniej wiadomości (raz), a znacznik z serwera nie starszy od niej zdejmuje
+  „nieprzeczytane” (`read-elsewhere`). Znacznik starszy, nieznany (`*`) albo uszkodzony – pominięty.
 - **Granice danych:** wiersz serwera do 8703 bajtów (z tagami IRCv3; dłuższy – zerwanie i ponowne łączenie),
   do 15 parametrów; tekst użytkownika trafia do wiersza tylko jako oczyszczony ostatni parametr albo słowo bez
   spacji i przecinków – bez wstrzykiwania poleceń (test `injection_is_impossible`); hasło tylko w `AUTHENTICATE`
@@ -2139,6 +2142,9 @@ lokalnej z API 3 (`protocol.lan`, SDK `docs/WTYCZKI.md`).
 - **Konto:** login to nazwa, pod którą widzą nas inne komputery (do 40 znaków); hasła sieć nie ma (pole puste).
   Połączenie = gniazdo UDP i nasłuch TCP na porcie 34074 i rozgłoszenie z prośbą o stan. Port zajęty (inny
   program EmLan na tym komputerze) – stan „ponawianie” z powodem, próba co minutę.
+- **Android:** Wi-Fi telefonu odrzuca pakiety rozgłoszeniowe, zwłaszcza przy zgaszonym ekranie, więc dopóki konto
+  sieci z `protocol.lan` łączy się albo działa, program trzyma blokadę multicast (`LanLock`, uprawnienie
+  `CHANGE_WIFI_MULTICAST_STATE`). Kosztuje to baterię; bez takiego konta blokady nie ma.
 - **Kontakty:** identyfikator to adres IPv4 komputera (`192.168.1.20@emlan`), nazwa – z pakietu. Lista w danych
   dodatku (klucz `contacts`, do 200); wykryte komputery dodawane same (ustawienie „Dodawaj wykryte komputery do
   listy kontaktów”, domyślnie włączone – w Mirandzie dodaje się je z wyszukiwania). Komputer bez wieści przez
@@ -3225,8 +3231,12 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   „Powiadomienia” (komenda `back_state`). Od etapu 12d M1.1 obsługa Wstecz programu (`MainActivity`) jest zawsze
   włączona: gdy nie ma czego zamknąć, program sam schodzi do pulpitu (`moveTaskToBack`) – bez systemowego
   podglądu powrotu do pulpitu (system pokazuje go tylko, gdy obsługę oddaje się jemu, a wtedy kończy aktywność
-  uruchomioną nie z ikony). Podgląd zamykania warstw programu (postęp gestu) – nie ma (WebView nie dostaje
-  postępu).
+  uruchomioną nie z ikony).
+- **Wstecz z podglądem w programie** (Android 14+, nowy interfejs, 2026-12-30): podczas gestu widok na wierzchu odsuwa się
+  za palcem (do 30% szerokości) i odsłania poprzedni albo listę (`MainActivity` → `__hejkaBackPeek` → `peek` w `views.js`).
+  Dokończony gest to zwykłe Wstecz – widok wysuwa się dalej z tego miejsca; przerwany wraca. Podglądu nie ma, gdy
+  Wstecz zamknęłoby najpierw coś w widoku (szufladę, arkusz, obrazek, poziom ustawień) – strona mówi to przez `open()`
+  przy `onBack(fn, open)`; obsługa bez `open` wyłącza podgląd tego okna. Bez animacji („ogranicz ruch”) – jak dotąd.
 - **Udostępnij do Hejki:** filtr intencji `SEND` / `SEND_MULTIPLE` (dowolny typ) na aktywności głównej;
   `ConnectionPlugin` przekazuje tekst i adresy `content://` rdzeniowi (`share.rs`: tekst jak wiadomość, do 10
   plików, tylko `content://`, pliki do limitu wysyłki – czytane przez system i przygotowane jak z wyboru pliku).

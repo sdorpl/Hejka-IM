@@ -43,8 +43,8 @@ przesunięcie w prawo zaczęte ≥ 24 px od lewej krawędzi (skrajny pas zostaje
   w rozmowie 1:1, ☰ wysuwa kontekst (szyna + drzewo), uczestnicy z 👥; arkusz akcji wiadomości (reakcje,
   Odpowiedz, Wątek, Kopiuj, Archiwum, Edytuj, Przypnij, Usuń); odpowiedź gestem w prawo.
 - ◐ (2026-12-15: kolumna drzewa kanałów z szyną przestrzeni, zwijane kategorie, wątki, głosowe, wzmianki,
-  wyciszenia; uczestnicy i „Nowe wiadomości” – jak w pokojach; zrzut `85d2`; ☐ przypięte – brak w API; ☐ dodatek
-  Discord – akcja `channels` w etapie P dodatku) **C. Rozmowa grupowa – serwer (Discord):** cztery zwijalne kolumny (szyna, drzewo kanałów, strumień,
+  wyciszenia; uczestnicy i „Nowe wiadomości” – jak w pokojach; zrzut `85d2`; ✅ przypięte wiadomości – okno i polecenia dodatku Discord, bez zmian API; ✅ dodatek
+  Discord – akcja `channels` od 1.13.0) **C. Rozmowa grupowa – serwer (Discord):** cztery zwijalne kolumny (szyna, drzewo kanałów, strumień,
   uczestnicy), linia „Nowe wiadomości”, wątki, przypięte, wzmianki, wyciszenia.
 - ✅ (2026-12-15: zrzut `20-pokoj`; test `model::room_presence_notices_skip_listing_and_renames`) **C2. Pokój XMPP (MUC):** bez szyny, płaskie drzewo pokoi z konta, zakładki jak dziś; temat pokoju, uczestnicy
   według roli i afiliacji, wpisy stanu (wejście, wyjście, zmiana nicku), `/me`, wiadomość prywatna do
