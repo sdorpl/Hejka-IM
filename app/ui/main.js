@@ -2308,15 +2308,41 @@ const actions = {
   settings: () => invoke("open_settings", { page: null }).catch(err),
   about: async () => {
     try {
-      const info = await invoke("app_info");
-      $("#about-name").textContent = info.name;
-      $("#about-version").textContent = tr("Wersja {version}", { version: info.version });
+      renderAbout(await invoke("app_info"));
+      Hejka.refreshIcons();
+      $("#about-dialog").showModal();
     } catch (e) {
       err(e);
     }
-    $("#about-dialog").showModal();
   },
 };
+
+const SITE = "https://hejka-im.github.io/";
+const REPO = "https://github.com/sdorpl/Hejka-IM";
+
+/** Treść okna „O programie”. Błąd otwarcia przeglądarki pokazuje samo okno – pasek stanu jest pod nim. */
+function renderAbout(info, error = "") {
+  const link = (url, text) => html`<a href=${url} @click=${(ev) => {
+    ev.preventDefault();
+    invoke("open_url", { url }).then(() => renderAbout(info), (e) => renderAbout(info, String(e)));
+  }}>${text}</a>`;
+  const row = (icon, name, url) => html`<li><img data-hk-icon=${icon} src=${`icons/${icon}.svg`} alt="">
+    <span><b>${name}</b>${link(url, url.replace(/^https:\/\/|\/$/g, ""))}</span></li>`;
+  draw(html`
+    <header class="about-head"><img src="logo.png" alt="">
+      <div><h1>${info.name}</h1><p>${tr("Wersja {version}", { version: info.version })}</p></div></header>
+    <p class="text">${tr("Komunikator Jabber/XMPP z klasyczną listą kontaktów, skórkami i dodatkami. Inne sieci, np. Gadu-Gadu i Discord, dodają wtyczki.")}</p>
+    <ul class="about-links">
+      ${row("link", tr("Witryna"), SITE)}
+      ${row("command", tr("Kod źródłowy na GitHubie"), REPO)}
+      ${row("notice-info", tr("Nowości w tej wersji"), `${REPO}/releases/tag/v${info.version}`)}
+      ${row("message", tr("Zgłoś błąd albo pomysł"), `${REPO}/issues`)}
+    </ul>
+    <p class="error" role="alert" ?hidden=${!error}>${error}</p>
+    <p class="about-legal">${tr("Wolne oprogramowanie na licencji GPL-3.0. Szyfrowanie OMEMO korzysta z libsignal, więc cały program podlega też warunkom AGPL-3.0.")}
+      ${link(`${REPO}/blob/v${info.version}/LICENSE`, tr("Treść licencji"))}</p>
+    <p class="about-legal">${tr("Ikony: Flat Color Icons (Icons8) i Phosphor, obie na licencji MIT.")}</p>`, $("#about-body"));
+}
 
 // Położenie pozycji z chwili wciśnięcia: kliknięcie najpierw zamyka menu (`closeMenus` wyżej), a ukryta
 // pozycja menu (też kompaktowego) nie ma już położenia – lista z polecenia trafiłaby w róg okna.

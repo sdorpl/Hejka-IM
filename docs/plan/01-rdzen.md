@@ -23,7 +23,7 @@ Wzory: okno główne `frmMain`, okno rozmowy `frmSend`, `frmSetState`, `frmAdd`,
 - ✅ Stany: menu stanów (Połączony, Wolny | Oddalony, Nieobecny, Nie przeszkadzać | Rozłączony | Zmień opis…)
   dla wszystkich kont naraz; stan każdego konta na pasku stanu.
 - ✅ Okna: dodawanie kontaktu, prośby o autoryzację (pasek nad listą), sortowanie, szukajka, wiadomość do grupy,
-  zmiana nazwy, zmiana opisu, O programie.
+  zmiana nazwy, zmiana opisu, O programie. Od 2026-12-27 okno „O programie” ma też odnośniki (witryna, GitHub, nowości wersji, zgłoszenia) i licencje.
 - ✅ Okno rozmów: jedno okno z zakładkami, Enter wysyła (Shift+Enter – nowy wiersz; opcja – Ctrl+Enter),
   stan pisania rozmówcy na pasku stanu, czas `gg:mm:ss`, nieprzeczytane w zakładce, lista zakładek, Ctrl+Tab,
   Ctrl+W, Gumka, tytuł „nazwa - JID - opis”. Zamknięcie okna zamyka rozmowy (rozmówca dostaje „zamknął”).

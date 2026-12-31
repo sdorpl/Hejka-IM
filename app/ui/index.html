@@ -233,12 +233,11 @@
     <div id="view-frames"></div>
   </section>
 
-  <dialog id="about-dialog">
+  <!-- „O programie”: treść rysuje main.js (`about`). -->
+  <dialog id="about-dialog" class="about-dialog">
     <form method="dialog">
-      <h1 id="about-name">Hejka IM</h1>
-      <p id="about-version"></p>
-      <p>Komunikator Jabber/XMPP. Licencja GPL-3.0.</p>
-      <div class="buttons"><button type="submit" class="button">Zamknij</button></div>
+      <div id="about-body"></div>
+      <div class="buttons"><button type="submit" class="button" autofocus>Zamknij</button></div>
     </form>
   </dialog>
 

@@ -333,6 +333,13 @@ start_app
 echo "Lista bez konta"
 shot 01-lista-bez-konta
 
+echo "O programie"
+click 145 12                     # menu Pomoc
+click 145 37
+shot 01a-o-programie
+$X key Return                    # „Zamknij” ma fokus
+sleep 0.3
+
 echo "Menu Program"
 click 30 12
 shot 02-menu-program

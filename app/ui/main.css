@@ -789,6 +789,20 @@ dialog.fix-dialog { max-width: 506px; }
   cursor: pointer;
 }
 .link-button:hover, .link-button:focus-visible { color: var(--hk-fg); }
+/* Okno „O programie” (main.js `renderAbout`). */
+dialog.about-dialog { width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
+.about-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.about-head img { flex: none; width: 56px; height: 56px; }
+.about-head h1 { margin: 0; font-size: calc(18px * var(--hk-fs, 1)); }
+.about-head p { margin: 2px 0 0; color: var(--hk-muted); }
+.about-dialog a { color: var(--hk-link); overflow-wrap: anywhere; }
+.about-links { margin: 0 0 10px; padding: 0; list-style: none; }
+.about-links li { display: flex; align-items: center; gap: 10px; padding: 5px 0; border-top: 1px solid var(--hk-line); }
+.about-links li:last-child { border-bottom: 1px solid var(--hk-line); }
+.about-links img { flex: none; width: 16px; height: 16px; }
+.about-links span { display: flex; flex-direction: column; min-width: 0; }
+.about-links b { font-weight: normal; color: var(--hk-muted); }
+.about-legal { margin: 0 0 6px; font-size: calc(11px * var(--hk-fs, 1)); color: var(--hk-dim); }
 /* Kreator „Dodaj konto” (forms.js): karty wyboru, lista serwerów, zwinięte ustawienia połączenia. */
 dialog.wizard { width: min(440px, calc(100vw - 24px)); }
 .wizard .field { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
@@ -1076,6 +1090,7 @@ html.touch-modern dialog.wizard input[type="search"] { min-height: 44px; font-si
 html.touch-modern dialog.wizard label.server { padding: 10px; }
 html.touch-modern dialog.wizard .server-list { max-height: 40vh; }
 html.touch-modern dialog .link-button { min-height: 44px; }
+html.touch-modern .about-links a { display: flex; align-items: center; min-height: 44px; }
 /* Stopki okien (Transfery, Źródła powiadomień, Archiwum, Dodatki, okna usług): zawijane w ekranie,
    przyciski ≥ 44 px bez łamania napisu. */
 html.touch-modern :is(#transfer-bar, #archive-bar, #avatar-bar, #delivery-bar, #bar, .room-window > footer) {
