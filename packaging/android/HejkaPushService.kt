@@ -5,7 +5,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import app.tauri.plugin.Channel
 import app.tauri.plugin.JSObject
@@ -57,6 +60,39 @@ object PushBridge {
   fun attach(context: Context, ch: Channel) {
     channel = ch
     send(endpointEvent(context, stored(context)))
+    watchNetwork(context)
+  }
+
+  private var watching = false
+
+  /**
+   * Sieć telefonu do rdzenia: po jej powrocie konta łączą się od razu, a bez niej nie ponawiają co minutę.
+   * Raz na proces – przy ponownym [attach] (odtworzona strona) zostaje ten sam nasłuch.
+   */
+  @Synchronized
+  private fun watchNetwork(context: Context) {
+    if (watching) return
+    try {
+      val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+      // Brak sieci przy starcie: nasłuch zgłasza tylko zmiany.
+      if (cm.activeNetwork == null) network(false)
+      cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = network(true)
+        override fun onLost(network: Network) = network(false)
+      })
+      watching = true
+    } catch (e: Exception) {
+      // Bez nasłuchu rdzeń ponawia próby jak dotąd.
+      network(true)
+      Log.w("HejkaIM", "nasłuch sieci nie działa: $e")
+    }
+  }
+
+  private fun network(online: Boolean) {
+    val ev = JSObject()
+    ev.put("kind", "network")
+    ev.put("online", online)
+    send(ev)
   }
 
   private fun stored(context: Context): String? =

@@ -227,6 +227,45 @@ async fn unreachable_server_reports_retry_and_disconnect_stops() {
     wait_for(&mut rx, "Closed", |e| *e == Event::Closed).await;
 }
 
+/// Bez sieci próby są rzadkie, a jej powrót daje próbę od razu.
+#[tokio::test]
+async fn returning_network_retries_at_once() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let cfg = Config {
+        jid: "jan@hejka.test".into(),
+        password: Secret::new("x".into()).unwrap(),
+        resource: "Test".into(),
+        priority: 0,
+        server: Server::Host {
+            host: "127.0.0.1".into(),
+            port,
+        },
+        security: Security::PlainLocal,
+        network: Default::default(),
+        roster: None,
+        omemo: None,
+        login: None,
+    };
+    let (h, mut rx) = spawn(cfg).unwrap();
+    // Pierwsza próba dochodzi do serwera i czeka; zgłoszenie „brak sieci” jest już w sesji, zanim padnie.
+    let (first, _) = listener.accept().await.unwrap();
+    h.send(Command::SetNetwork(false));
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop(first);
+    let ev = wait_for(&mut rx, "Retrying", |e| matches!(e, Event::Retrying { .. })).await;
+    let Event::Retrying { retry_in, .. } = ev else {
+        unreachable!()
+    };
+    assert_eq!(retry_in, Duration::from_secs(300));
+    h.send(Command::SetNetwork(true));
+    tokio::time::timeout(Duration::from_secs(5), listener.accept())
+        .await
+        .expect("próba od razu po powrocie sieci")
+        .unwrap();
+    h.send(Command::Disconnect);
+}
+
 #[tokio::test]
 async fn commands_are_validated() {
     let server = server().await;

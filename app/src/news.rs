@@ -27,6 +27,8 @@ const FILE: &str = "news.json";
 pub const MAX_SOURCES: usize = 32;
 /// Co tyle sprawdzane są źródła.
 const INTERVAL: Duration = Duration::from_secs(15 * 60);
+/// Odstęp na telefonie w tle – bateria; zaległe sprawdzenie robi powrót na ekran ([`on_visible`]).
+const BACKGROUND_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// Zapamiętane wpisy kanału (żeby stare nie wracały jako nowe).
 const MAX_SEEN: usize = 300;
 
@@ -80,6 +82,8 @@ struct Config {
 
 #[derive(Default)]
 pub struct News {
+    /// Czas ostatniego sprawdzenia według zegara (sekundy; 0 – jeszcze nie było).
+    last: Mutex<i64>,
     config: Mutex<Option<Config>>,
     /// Trwające sprawdzanie (jedno naraz).
     busy: Mutex<bool>,
@@ -349,10 +353,35 @@ pub fn start(app: &AppHandle) {
         .spawn(move || {
             std::thread::sleep(Duration::from_secs(60));
             loop {
-                refresh(app.clone(), None);
+                let background = cfg!(mobile) && crate::platform::in_background();
+                refresh_due(&app, background);
                 std::thread::sleep(INTERVAL);
             }
         });
+}
+
+/// Telefon wrócił na ekran: sprawdzenie zaległe z czasu w tle.
+#[cfg(mobile)]
+pub fn on_visible(app: &AppHandle) {
+    refresh_due(app, false);
+}
+
+fn refresh_due(app: &AppHandle, background: bool) {
+    let last = *lock(&app.state::<News>().last);
+    if crate::platform::network_online() && due(last, crate::net::now(), background) {
+        refresh(app.clone(), None);
+    }
+}
+
+/// Czy pora na sprawdzenie. Minuta zapasu – zegar wątku i czas ostatniego sprawdzenia nie idą równo;
+/// czas z przyszłości (cofnięty zegar) nie wstrzymuje sprawdzania.
+fn due(last: i64, now: i64, background: bool) -> bool {
+    let every = if background {
+        BACKGROUND_INTERVAL
+    } else {
+        INTERVAL
+    };
+    last == 0 || now < last || now - last >= every.as_secs() as i64 - 60
 }
 
 /// Sprawdzenie w tle: wszystkie włączone źródła albo jedno.
@@ -364,6 +393,9 @@ fn refresh(app: AppHandle, only: Option<String>) {
             return;
         }
         *busy = true;
+        if only.is_none() {
+            *lock(&news.last) = crate::net::now();
+        }
     }
     tauri::async_runtime::spawn(async move {
         let list: Vec<Source> = load(&app)
@@ -544,6 +576,17 @@ mod tests {
             seen: Vec::new(),
             mail_last: None,
         }
+    }
+
+    #[test]
+    fn background_checks_are_rarer() {
+        let t = 1_000_000;
+        assert!(due(0, t, true));
+        assert!(due(t, t + 15 * 60, false));
+        assert!(!due(t, t + 5 * 60, false));
+        assert!(!due(t, t + 45 * 60, true));
+        assert!(due(t, t + 60 * 60, true));
+        assert!(due(t, t - 10, true));
     }
 
     #[test]

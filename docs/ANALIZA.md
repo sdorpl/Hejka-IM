@@ -2227,6 +2227,10 @@ a wiadomości wysłane w tej chwili mogły zginąć. Hejka – ponad wzór, bez 
 - Ping przy ciszy (XEP-0199): po 90 s bez danych od serwera program sprawdza połączenie – prośbą o potwierdzenie
   Stream Management albo pingiem; brak odpowiedzi w 30 s = połączenie zerwane i łączenie od nowa (wcześniej
   domyślne 5 + 5 min biblioteki).
+- Sieć telefonu (Android, 2026-12-28): program słucha systemu (`registerDefaultNetworkCallback`,
+  `HejkaPushService.kt`). Powrót albo zmiana sieci (Wi-Fi ↔ komórkowa) – konto łączy się od razu, a połączone
+  sprawdza łącze pingiem; bez sieci próby co 5 min zamiast co minutę (nie ustają, bo zgłoszenie systemu może być
+  błędne). Dotyczy kont Jabbera; sieci z dodatków łączą się po swojemu.
 - Stream Management (XEP-0198), gdy serwer go ogłasza: po chwilowym zerwaniu sesja wznawia się bez utraty stanu –
   lista kontaktów i pokoje zostają, konto na pasku pokazuje tylko „Łączenie…”, wiadomości wysłane w tym czasie
   idą z kolejki, a serwer dosyła te, które czekały u niego. Gdy wznowienie się nie uda (sesja wygasła), program
@@ -3185,6 +3189,12 @@ i odrzucania zaproszeń z tej strony wzoru program nie ma.
   „Połączono – rozmowy docierają także w tle”, przy kilku kontach „Połączono 2 konta – …” albo „Połączono 1 z 2
   kont, 1 ponawia próbę” / „…, 1 łączy się”; przy pierwszym połączeniu system pyta o wyjątek od oszczędzania
   baterii, później przycisk w Ustawienia → Ogólne → „Działanie w tle” (stan odświeżany po powrocie do programu).
+- Mniej pracy w tle (2026-12-28): źródła powiadomień (RSS, poczta) sprawdzane co godzinę zamiast co 15 min, a po
+  powrocie na ekran od razu, gdy minął zwykły odstęp; bez sieci – wcale. Automatyczne oddalenie liczone co minutę
+  zamiast co 10 s, kontrola zawieszenia wtyczek JS co 30 s zamiast co sekundę (ta także w schowanym oknie na komputerze).
+- Kopia zapasowa systemu (2026-12-28): wyłączona w chmurze (`allowBackup="false"`, `data_extraction_rules.xml`).
+  Przeniesienie na nowy telefon (Android 12+) obejmuje rozmowy i ustawienia, ale nie hasła, klucze OMEMO, sesje dodatków
+  ani dane WebView – hasło trzeba wpisać od nowa, a telefon dostaje własne klucze OMEMO.
 - DNS: serwer konta bez podanego adresu szukany jak na komputerze – rekordy SRV (`_xmpp-client`, `_xmpps-client`)
   przez serwery DNS systemu. Gdy program nie może ich odczytać (brak kontekstu Androida), łączy się z domeną konta
   na porcie domyślnym (bez SRV), a przyczyna nieudanej próby mówi o tym i podpowiada adres serwera w ustawieniach

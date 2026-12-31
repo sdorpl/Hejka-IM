@@ -181,3 +181,6 @@ Jeden kod z komputerami; różnice okien w `app/src/platform.rs`, opis budowy i 
   gdy się nie uda – droga zapasowa bez SRV (`hejka_xmpp::dns`: domena konta albo podany serwer, adres z funkcji
   systemu `getaddrinfo`) i przyczyna z podpowiedzią w stanie konta. Hosty `localhost` w trybie bez szyfrowania –
   jako 127.0.0.1, bez resolvera.
+- ◐ Szybkie poprawki baterii i kopii zapasowej (2026-12-28, zlecenie użytkownika; opis – `docs/ANALIZA.md`, „Android”
+  i „Niezawodność połączenia”): reakcja na powrót i brak sieci, rzadsza praca w tle, hasła i klucze poza kopią systemu.
+  ☐ telefon ARM; ☐ pomiar baterii; ☐ reakcja na sieć w sesjach dodatków.

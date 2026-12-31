@@ -56,13 +56,22 @@ fn decide(
     }
 }
 
-/// Uruchamia sprawdzanie co 10 s.
+/// Odstęp sprawdzania; telefon w tle – rzadziej (bateria), oddalenie liczy się w minutach.
+fn every() -> Duration {
+    Duration::from_secs(if cfg!(mobile) && crate::platform::in_background() {
+        60
+    } else {
+        10
+    })
+}
+
+/// Uruchamia sprawdzanie co [`every`].
 pub fn start(app: &AppHandle) {
     app.state::<Idle>().last.store(now(), Ordering::Relaxed);
     let app = app.clone();
     std::thread::spawn(move || {
         loop {
-            std::thread::sleep(Duration::from_secs(10));
+            std::thread::sleep(every());
             tick(&app);
         }
     });

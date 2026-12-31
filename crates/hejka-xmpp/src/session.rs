@@ -463,6 +463,14 @@ pub(crate) async fn run(
                     s.tap.set_inactive(inactive);
                     s.csi_nudge().await;
                 }
+                Some(Command::SetNetwork(online)) => {
+                    s.tap.set_network(online);
+                    // Łącze ze starej sieci może być martwe – zapis pokaże to od razu. Zawieszona sesja
+                    // i tak łączy się od nowa, a pingi zapełniłyby jej kolejkę.
+                    if online && s.online && !s.suspended {
+                        s.ping_server().await;
+                    }
+                }
                 Some(Command::RequestVCard { jid, .. }) if s.online => s.request_vcard(jid.as_deref()).await,
                 Some(Command::PublishVCard(card)) if s.online => s.publish_vcard(*card).await,
                 Some(Command::RequestBlocklist) if s.online => s.request_blocklist(false).await,

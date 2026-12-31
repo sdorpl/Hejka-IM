@@ -14,7 +14,7 @@ use futures::future::BoxFuture;
 use sasl::common::Credentials;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use tokio_xmpp::connect::{DnsConfig, ServerConnector};
 use tokio_xmpp::error::Error as XError;
@@ -25,7 +25,7 @@ use tokio_xmpp::stanzastream::{Connection, Reconnector, StanzaStream};
 use tokio_xmpp::xmlstream::{StreamHeader, Timeouts};
 
 use crate::sasl2_login::{self, Attempt, Store};
-use crate::tap::TapShared;
+use crate::tap::{NetworkState, TapShared};
 use crate::transport::{CertInfo, PlainServerConnector, TlsServerConnector};
 use crate::{Config, ConfigError, Security, Server};
 
@@ -33,6 +33,9 @@ use crate::{Config, ConfigError, Security, Server};
 pub(crate) const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(30);
 const FIRST_DELAY: Duration = Duration::from_secs(1);
 const MAX_DELAY: Duration = Duration::from_secs(60);
+/// Odstęp prób, gdy system zgłasza brak sieci (telefon); powrót sieci przerywa czekanie. Próby nie
+/// ustają całkiem – zgłoszenie systemu może się nie zgadzać z prawdą.
+const OFFLINE_DELAY: Duration = Duration::from_secs(300);
 /// Długość kolejek strumienia (stanzy przychodzące i wychodzące).
 const QUEUE_DEPTH: usize = 64;
 /// Cisza na łączu, po której `tokio-xmpp` sprawdza połączenie: prośbą o potwierdzenie
@@ -290,9 +293,12 @@ fn reconnector<C: ServerConnector>(
             let _ = status.send(Status::Conflict(text));
             return;
         }
+        let mut network = tap.network();
         tokio::spawn(async move {
             let mut delay = FIRST_DELAY;
             loop {
+                // Sprzed próby: sieć, która wróci w jej trakcie, daje następną próbę od razu.
+                let back = network.borrow().back;
                 if status.send(Status::Connecting).is_err() {
                     return; // sesja zakończona
                 }
@@ -326,15 +332,32 @@ fn reconnector<C: ServerConnector>(
                 if slot.is_closed() {
                     return; // strumień zamknięty w czasie próby
                 }
-                let retry_in = delay;
+                let retry_in = if network.borrow().offline {
+                    OFFLINE_DELAY
+                } else {
+                    delay
+                };
                 if status.send(Status::Retrying { reason, retry_in }).is_err() {
                     return;
                 }
-                tokio::time::sleep(delay).await;
-                delay = (delay * 2).min(MAX_DELAY);
+                delay = if network_returned(&mut network, back, retry_in).await {
+                    FIRST_DELAY
+                } else {
+                    (delay * 2).min(MAX_DELAY)
+                };
             }
         });
     })
+}
+
+/// Czeka `wait` albo krócej, gdy sieć wróci (licznik inny niż `back`) – wtedy `true`.
+async fn network_returned(
+    network: &mut watch::Receiver<NetworkState>,
+    back: u64,
+    wait: Duration,
+) -> bool {
+    let returned = async { network.wait_for(|n| n.back != back).await.is_ok() };
+    tokio::time::timeout(wait, returned).await.unwrap_or(false)
 }
 
 /// Próba połączenia odporna na panikę w bibliotekach (DNS, TLS): panika staje się przyczyną

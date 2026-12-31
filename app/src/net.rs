@@ -84,6 +84,14 @@ impl Net {
         }
     }
 
+    /// Sieć urządzenia pojawiła się albo zmieniła (`true`), albo jej nie ma – dla wszystkich kont.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn set_network(&self, online: bool) {
+        for h in lock(&self.handles).values() {
+            h.send(Command::SetNetwork(online));
+        }
+    }
+
     pub fn model(&self) -> MutexGuard<'_, Model> {
         lock(&self.model)
     }
@@ -291,6 +299,9 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     }
     if crate::platform::in_background() {
         handle.send(Command::SetInactive(true));
+    }
+    if !crate::platform::network_online() {
+        handle.send(Command::SetNetwork(false));
     }
     handle.send(Command::SetExtras(extras_of(
         &app.state::<AppState>().chat_settings(),
