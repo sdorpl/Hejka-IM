@@ -36,10 +36,8 @@ i w oknie (`tools/window-test.sh` repozytorium IRC – kopia programu, osobny ka
   nickiem na innej sieci program odrzuca jako duplikat); serwer bez portu w koncie program pomija (łączy
   z domyślnym serwerem sieci) – czy okno konta ma podpowiadać port; przesyłanie plików (DCC) wymagałoby
   połączeń przychodzących – poza API.
-- ☐ Decyzja użytkownika (2026-12-30, zmiana API): po „Wejdź na kanał…” i `/join` z dodatku program dołącza do kanału,
-  ale nie otwiera jego okna (`app/src/rooms.rs` otwiera okno tylko przy dołączaniu z okien programu). Propozycja:
-  polecenie `open` z `window: "chat"` i polem `room`, z tym samym ograniczeniem co dziś – jedno okno na działanie
-  użytkownika. Do tego czasu `tools/window-test.sh` pomija część z oknem kanału („POMINIĘTE”).
-- ☐ Decyzja użytkownika: konto bez zapisanego hasła nigdy się nie łączy, choć w IRC hasło jest nieobowiązkowe
-  (dotyczy też EmLan, etap 9c). Możliwości: sieć deklaruje w manifeście, że hasło nie jest potrzebne, albo dodatek
-  zapisuje za użytkownika wartość zastępczą.
+- ✅ Okno kanału (zgoda użytkownika 2026-12-31, program 0.9.36, dodatek 1.6.0): akcja `open` z `window: "chat"` i `room`
+  otwiera okno konferencji, w której sesja jest – jedno na działanie użytkownika. Dodatek używa jej po „Wejdź na kanał…”
+  i wyborze z listy kanałów. Wpisane `/join` okna nie otwiera: wiadomość nie jest działaniem w oknie dodatku.
+- ✅ Konto bez hasła (zgoda jak wyżej): sekcja opisu `password` – `optional` (IRC) albo `none` (EmLan 1.5.1). Bez niej
+  konto bez zapisanego hasła dalej się nie łączy. Sprawdzone `tools/window-test.sh` dodatku.

@@ -2383,6 +2383,10 @@ const Hejka = (() => {
     return { status: go ? "default" : "closed" };
   }
 
+  /** Czy konto sieci `p` potrzebuje hasła (sekcja `password` opisu, od 0.9.36); Jabber – tak. */
+  const needsPassword = (p) => !p || (p.password || "required") === "required";
+  const passwordLabel = (p) => needsPassword(p) ? tr("Hasło") : tr("Hasło (jeśli masz)");
+
   /** Rejestracja w sieci z wtyczki (wzór: okno rejestracji wtyczki sieci GG). Konto zakłada się na
    *  stronie sieci (dane i potwierdzenie telefonem – nie da się tego zrobić w programie); potem
    *  numer i hasło trafiają do Hejki. Zwraca identyfikator dodanego konta albo null. */
@@ -2402,15 +2406,15 @@ const Hejka = (() => {
       fields: [
         { type: "link", label: tr("Otwórz stronę rejestracji {name}", { name: p.name }), onclick: () => protocolLink(p, "register") },
         { name: "jid", label: tr("Nowy {login}", { login: what }), max: p.login.max },
-        { name: "password", label: tr("Hasło"), type: "password", max: 1024 },
+        ...(p.password === "none" ? [] : [{ name: "password", label: passwordLabel(p), type: "password", max: 1024 }]),
         { name: "auto_connect", label: tr("Łącz przy starcie"), type: "checkbox", value: true },
       ],
       ok: tr("Dodaj konto"),
       validate: async (f) => {
-        if (!f.password) return tr("Podaj hasło");
+        if (!f.password && needsPassword(p)) return tr("Podaj hasło");
         try {
           id = await invoke("account_add", { account: { jid: f.jid, protocol: p.id, auto_connect: f.auto_connect },
-            password: f.password });
+            password: f.password || "" });
           if (f.auto_connect) invoke("account_connect", { id, online: true }).catch(notice);
           return null;
         } catch (e) {
@@ -2426,7 +2430,7 @@ const Hejka = (() => {
   return { setNoticeSink, noticeBar, openEvent, moreButton, moreFire, onBack, backBusy, touch, sheet, closeSheet, refreshIcons, iconUrl, setFrameIcon, invoke, listen, $, h, pickPackage, fileBody, STATES, stateName, CHAT_STATES, notice, position, node, ask, askForm, focusField, confirm, popup, closePopups, back, time,
     smartDate, emoticons, emoticonsVersion, withEmoticons, emoticonNode, emojiText, skinReady, fragment, hook, setPluginStyles, hasTemplate, onTemplates, defineSkeleton,
     avatarNode, fillAvatar, onAvatars, netOf, protocolOf, accountLogin, accountName, accountShort, roomProtocolOf, hasFeature, transferPeer, stateDot, loadProtocols, protocolsReady,
-    protocolLink, protocolLinkFields, registerAccount, ownAccountWindow, accountWindow,
+    protocolLink, protocolLinkFields, registerAccount, ownAccountWindow, accountWindow, needsPassword, passwordLabel,
     protocols: () => protocols };
 })();
 // Systemowe Wstecz w widoku (Android): okno główne woła Wstecz ramki (views.js), żeby najpierw zamknąć jej arkusz,

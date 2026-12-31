@@ -2126,6 +2126,10 @@ wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
   w rozmowie wykonuje dodatek (program pokazuje je w oknie jako wysłany tekst – rozmowa nie ma miejsca na
   komunikaty sieci); kody mIRC usuwane; wiersz spoza UTF-8 czytany jako Windows-1250 (gdy ma bajty 0x80–0x9F)
   albo ISO-8859-2. Brak potwierdzeń doręczenia – IRC ich nie ma.
+- **Okno kanału** (dodatek 1.6.0, program 0.9.36): kanał wybrany w „Wejdź na kanał…” albo na liście kanałów otwiera okno
+  po wejściu (akcja `open` z `room`); wpisane `/join`, powrót na kanały po połączeniu i starszy program – bez okna.
+- **Konto bez hasła** (jak wyżej, `password: "optional"`): puste hasło nie blokuje połączenia. Gdy program nie odczytał
+  magazynu haseł, konto się nie łączy, bo hasło mogło być zapamiętane.
 - **Przeczytane** (dodatek 1.5.0): na serwerze z `server-time` i `draft/read-marker` przeczytanie rozmowy albo kanału
   wysyła `MARKREAD` z czasem ostatniej wiadomości (raz), a znacznik z serwera nie starszy od niej zdejmuje
   „nieprzeczytane” (`read-elsewhere`). Znacznik starszy, nieznany (`*`) albo uszkodzony – pominięty.
@@ -2139,7 +2143,8 @@ wtyczek protokołowych, a zachowanie dopasowuje do okien programu.
 Czat w sieci lokalnej bez serwera (repozytorium `Hejka-EmLan`, etap 9c PLAN). Pierwsza wtyczka na sieci
 lokalnej z API 3 (`protocol.lan`, SDK `docs/WTYCZKI.md`).
 
-- **Konto:** login to nazwa, pod którą widzą nas inne komputery (do 40 znaków); hasła sieć nie ma (pole puste).
+- **Konto:** login to nazwa, pod którą widzą nas inne komputery (do 40 znaków); hasła sieć nie ma – od programu 0.9.36 (dodatek
+  1.5.1, `password: "none"`) okna konta o nie nie pytają, a konto łączy się bez zapisanego.
   Połączenie = gniazdo UDP i nasłuch TCP na porcie 34074 i rozgłoszenie z prośbą o stan. Port zajęty (inny
   program EmLan na tym komputerze) – stan „ponawianie” z powodem, próba co minutę.
 - **Android:** Wi-Fi telefonu odrzuca pakiety rozgłoszeniowe, zwłaszcza przy zgaszonym ekranie, więc dopóki konto

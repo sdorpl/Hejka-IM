@@ -1,6 +1,7 @@
 //! Strony i okna programu na prośbę wtyczki protokołowej (API 3): akcje `open-url` (strona
 //! `https://` w przeglądarce – np. zalogowana strona konta sieci) i `open` (okno rozmowy,
-//! wizytówki albo „Dodaj kontakt” dla kontaktu tej sieci – np. osoba wylosowana w sieci).
+//! wizytówki albo „Dodaj kontakt” dla kontaktu tej sieci – np. osoba wylosowana w sieci – albo okno
+//! konferencji, w której sesja jest).
 //!
 //! Wtyczka nie otworzy niczego sama z siebie: tylko do [`GRANT`] po poleceniu użytkownika albo
 //! jego odpowiedzi w oknie wtyczki (wtyczka może najpierw zapytać sieć o adres) i raz na takie
@@ -23,6 +24,8 @@ pub enum Open {
     Url(String),
     /// Rozmowa z kontaktem sieci (adres `id@domena`), także spoza listy.
     Chat(String),
+    /// Konferencja, w której sesja jest (od 0.9.36), np. kanał wybrany poleceniem wtyczki – adres pokoju.
+    Room(String),
     /// Wiadomość `id` w rozmowie albo konferencji (od 0.9.26): karta na wierzchu, przewinięta do niej;
     /// `time` – czas wiadomości, gdy sieć go zna (okno wie wtedy, że trzeba wczytać starsze).
     Message {
@@ -59,19 +62,20 @@ impl Session {
         } else if args.get("window").and_then(Value::as_str) == Some("message") {
             let jid = match args.get("room") {
                 None | Some(Value::Null) => self.jid(str_id(args, "id")?),
-                Some(_) => {
-                    let room = str_id(args, "room")?;
-                    if !(self.rooms_on() && self.rooms.contains(room)) {
-                        return Err(tr!("sesja nie jest w konferencji „{room}”", room = room));
-                    }
-                    self.room_jid(room)
-                }
+                Some(_) => self.joined_room(args)?,
             };
             Open::Message {
                 jid,
                 id: super::changes::message_id(args, "message")?,
                 time: super::sent_time(args)?,
             }
+        } else if args.get("window").and_then(Value::as_str) == Some("chat")
+            && args.get("room").is_some_and(|r| !r.is_null())
+        {
+            if args.get("id").is_some_and(|i| !i.is_null()) {
+                return Err(tr!("„open”: podaj „id” albo „room”, nie oba"));
+            }
+            Open::Room(self.joined_room(args)?)
         } else {
             let jid = self.jid(str_id(args, "id")?);
             match args.get("window").and_then(Value::as_str) {
@@ -87,5 +91,14 @@ impl Session {
             ));
         }
         host.open(&target)
+    }
+
+    /// Adres konferencji `room`, w której sesja jest.
+    fn joined_room(&self, args: &Value) -> Result<String, String> {
+        let room = str_id(args, "room")?;
+        if !(self.rooms_on() && self.rooms.contains(room)) {
+            return Err(tr!("sesja nie jest w konferencji „{room}”", room = room));
+        }
+        Ok(self.room_jid(room))
     }
 }

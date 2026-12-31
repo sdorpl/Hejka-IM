@@ -2855,6 +2855,8 @@ fn start_message(cfg: &Config, utc_offset: i32) -> Value {
             "expires": ["message", "room-message", "history-message", "history-page", "message-expires"],
             "file_rooms": true,
             "roles": hejka_core::room::NET_ROLES,
+            // Od 0.9.36: `open` z `window: "chat"` i `room` – okno konferencji, w której sesja jest.
+            "open_rooms": true,
         },
     });
     if let Some(texts) = &cfg.texts {

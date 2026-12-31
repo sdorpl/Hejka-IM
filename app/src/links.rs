@@ -565,6 +565,7 @@ mod tests {
             impexp: Default::default(),
             account_windows: Vec::new(),
             chat_state: Vec::new(),
+            password: Default::default(),
             api: 3,
         };
         vec![("gg-plugin".into(), p)]

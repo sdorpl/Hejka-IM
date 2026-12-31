@@ -1345,6 +1345,8 @@ pub enum OpenTarget {
     AddContact { account: Option<u32>, jid: String },
     /// Rozmowa z kontaktem (karta na wierzchu).
     Chat { account: u32, jid: String },
+    /// Konferencja, w której konto jest (karta na wierzchu).
+    Room { account: u32, room: String },
 }
 
 /// Akcja na karcie okna rozmów (API 2).
@@ -2461,6 +2463,10 @@ impl hejka_wasm::PluginHost for ProtocolHost {
                 account,
                 jid: jid.clone(),
             },
+            Open::Room(room) => OpenTarget::Room {
+                account,
+                room: room.clone(),
+            },
             Open::Message { jid, id, time } => {
                 let (app, plugin) = (self.app.clone(), self.id.clone());
                 let (jid, id, time) = (jid.clone(), id.clone(), *time);
@@ -3360,6 +3366,7 @@ async fn open_window(app: &AppHandle, id: &str, target: OpenTarget) -> Result<()
             Ok(())
         }
         OpenTarget::Chat { account, jid } => crate::net::chat_open(app.clone(), account, jid).await,
+        OpenTarget::Room { account, room } => crate::rooms::open_joined(app, account, &room),
     }
 }
 

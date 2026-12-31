@@ -57,4 +57,4 @@ czysty EmLan.
   `group-call`); Linux – jeden wspólny obieg kamery (`SharedCamera`) i jedno połączenie na osobę.
   Ograniczenie: na Linuksie tłumienie echa obejmuje tylko dźwięk własnego łącza.
   ☐ Prawdziwa sieć lokalna, Windows (WebRTC), telefon.
-- ☐ Konto bez zapisanego hasła się nie łączy, choć EmLan hasła nie używa – decyzja opisana w etapie 9b.
+- ✅ Konto bez hasła (program 0.9.36, dodatek 1.5.1): `password: "none"` – okna konta nie pytają o hasło, konto się łączy.

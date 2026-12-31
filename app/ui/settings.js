@@ -732,7 +732,7 @@ function renderAccounts() {
   };
   render(repeat(view.accounts, (a) => a.id, (a, i) => html`<li class=${i === view.picked ? "picked" : nothing} @click=${() => pick(a, i)}
     @dblclick=${() => { if (!touch) editAccount(a); }}><span>${accountLabel(a)}</span><span class="account-flags">${[
-    a.auto_connect ? tr("łącz przy starcie") : "", a.has_password ? "" : tr("bez hasła")].filter(Boolean).join(", ")}</span></li>`), $("#account-list"));
+    a.auto_connect ? tr("łącz przy starcie") : "", a.has_password || !Hejka.needsPassword(protocolOf(a.protocol)) ? "" : tr("bez hasła")].filter(Boolean).join(", ")}</span></li>`), $("#account-list"));
 }
 
 const picked = () => view.accounts[view.picked];
@@ -751,7 +751,7 @@ function accountLabel(a) {
 function protocolFields(p, a) {
   return [
     { name: "jid", label: p.login.label, value: a ? Hejka.accountLogin(a.jid) : "", max: p.login.max },
-    a ? null : { name: "password", label: tr("Hasło"), type: "password", max: 1024 },
+    a || p.password === "none" ? null : { name: "password", label: Hejka.passwordLabel(p), type: "password", max: 1024 },
     { name: "host", label: tr("Serwer (puste – domyślny sieci)"), value: a && a.host ? a.host : "", max: 253 },
     { name: "port", label: tr("Port"), value: a && a.port ? String(a.port) : "", max: 5 },
     { name: "auto_connect", label: tr("Łącz przy starcie"), type: "checkbox", value: a ? a.auto_connect : true },
@@ -840,8 +840,16 @@ async function editAccount(a) {
   await loadAccounts();
 }
 
+/** Sieć bez haseł – zamiast okna hasła komunikat. */
+function noPasswords(a) {
+  const p = protocolOf(a.protocol);
+  if (p?.password !== "none") return false;
+  notice(tr("Sieć {name} nie używa haseł.", { name: p.name }));
+  return true;
+}
+
 async function changePassword(a) {
-  if (!a || await pluginAccountWindow(a, "password")) return;
+  if (!a || await pluginAccountWindow(a, "password") || noPasswords(a)) return;
   await ask({ title: tr("Zmień hasło"),
     text: tr("Hasło zapamiętane dla {jid} w programie (bez zmiany na serwerze).", { jid: a.jid }),
     fields: [{ name: "password", label: tr("Hasło"), type: "password", max: 1024 }],
@@ -857,7 +865,7 @@ async function changePassword(a) {
 }
 
 async function changeServerPassword(a) {
-  if (!a || await pluginAccountWindow(a, "password")) return;
+  if (!a || await pluginAccountWindow(a, "password") || noPasswords(a)) return;
   if (a.protocol) return networkPage(a, tr("Zmień hasło na serwerze"), tr("Hasło konta {net} zmienisz na stronie sieci."));
   await ask({ title: tr("Zmień hasło na serwerze"),
     text: tr("Nowe hasło konta {jid} zostanie ustawione na serwerze (konto musi być połączone). Zapamiętane hasło zmieni się po potwierdzeniu serwera.", { jid: a.jid }),

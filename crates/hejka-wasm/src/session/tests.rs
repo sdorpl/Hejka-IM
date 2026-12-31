@@ -5855,6 +5855,25 @@ async fn api3_conversation_additions() {
         "open",
         json!({ "window": "message", "room": "k1", "message": "p1", "time": 1_700_000_000 }),
     );
+    // Okno konferencji (0.9.36): po poleceniu, raz, tylko dla konferencji, w której sesja jest.
+    let chat = |room: &str| json!({ "window": "chat", "room": room });
+    peer.act("open", chat("k1"));
+    // Dopiero po obsłużeniu poprzednich akcji – inaczej zgodę z polecenia zużyłyby one.
+    peer.act("storage-get", json!({ "key": "x" }));
+    peer.event("storage").await;
+    handle.send(command());
+    peer.event("command").await;
+    for bad in [
+        chat("k9"),
+        chat(""),
+        json!({ "window": "chat", "room": 5 }),
+        json!({ "window": "chat", "room": "k1", "id": "eve" }),
+        json!({ "window": "vcard", "room": "k1" }),
+    ] {
+        peer.act("open", bad);
+    }
+    peer.act("open", chat("k1"));
+    peer.act("open", chat("k1"));
     // Plik do wysłania: zostaje w programie, wtyczka dostaje numer transferu.
     let pick = |request| json!({ "request": request, "transfer": true, "room": "k1", "title": "Załącznik" });
     peer.act("open-file", pick(1));
@@ -5862,11 +5881,14 @@ async fn api3_conversation_additions() {
     peer.event("storage").await;
     assert_eq!(
         *host.shown.lock().unwrap(),
-        vec![Open::Message {
-            jid: room.into(),
-            id: "p1".into(),
-            time: Some(1_700_000_000)
-        }]
+        vec![
+            Open::Message {
+                jid: room.into(),
+                id: "p1".into(),
+                time: Some(1_700_000_000)
+            },
+            Open::Room(room.into())
+        ]
     );
     assert_eq!(*host.picks.lock().unwrap(), vec![(1, room.to_owned())]);
     let answer = |data| Command::Plugin {

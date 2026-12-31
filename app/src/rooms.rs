@@ -45,6 +45,25 @@ pub(crate) fn wish_join(net: &Net, account: u32, room: &str) {
     lock(&net.rooms.joins).insert((account, room.to_owned()), false);
 }
 
+/// Okno konferencji, do której sesja wtyczki weszła (akcja `open` z `room`). Akcja może wyprzedzić
+/// zdarzenie wejścia, więc najpierw zostaje życzenie: okno otwiera zdarzenie albo – gdy pokój już jest –
+/// ta funkcja; nigdy oba.
+pub(crate) fn open_joined(app: &AppHandle, account: u32, room: &str) -> Result<(), String> {
+    let net = app.state::<Net>();
+    wish_join(&net, account, room);
+    let known = net.model().is_room(AccountId(account), room);
+    if known && take_wish(&net, account, room) {
+        return crate::net::open_tab(app, AccountId(account), room, true);
+    }
+    Ok(())
+}
+
+fn take_wish(net: &Net, account: u32, room: &str) -> bool {
+    lock(&net.rooms.joins)
+        .remove(&(account, room.to_owned()))
+        .is_some()
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct RoomRef {
     account: u32,

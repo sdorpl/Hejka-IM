@@ -98,7 +98,7 @@ const HejkaForms = (() => {
   const field = (label, input) => html`<label class="field"><span>${label}</span>${input}</label>`;
 
   /** Pole hasła z przyciskiem „pokaż”. */
-  function passwordView() {
+  function passwordView(label = tr("Hasło")) {
     const toggle = (ev) => {
       const eye = ev.currentTarget;
       const input = eye.previousElementSibling;
@@ -107,7 +107,7 @@ const HejkaForms = (() => {
       eye.setAttribute("aria-pressed", String(show));
       eye.title = show ? tr("Ukryj hasło") : tr("Pokaż hasło");
     };
-    return field(tr("Hasło"), html`<span class="pass"><input type="password" name="password" maxlength="1024"
+    return field(label, html`<span class="pass"><input type="password" name="password" maxlength="1024"
       autocomplete="new-password"><button type="button" class="eye" title=${tr("Pokaż hasło")} aria-pressed="false" @click=${toggle}>👁</button></span>`);
   }
 
@@ -340,7 +340,7 @@ const HejkaForms = (() => {
         const links = Hejka.protocolLinkFields(p, ["register", "password"]);
         step(`net:${p.id}`, tr("Konto {name}", { name: p.name }), null, html`
           ${field(p.login.label, html`<input type="text" name="jid" maxlength=${p.login.max} autocomplete="username">`)}
-          ${passwordView()}${autoView}${connectionView(false)}
+          ${p.password === "none" ? nothing : passwordView(Hejka.passwordLabel(p))}${autoView}${connectionView(false)}
           ${links.length ? html`<div class="wizard-links">${links.map((l) => html`<button type="button" class="link-button"
             @click=${() => open(l)}>${l.label}</button>`)}</div>` : nothing}`,
         () => addAccount({ jid: valueOf("jid").trim(), protocol: p.id, host: valueOf("host").trim() || null,

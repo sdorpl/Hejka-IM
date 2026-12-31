@@ -198,7 +198,7 @@ pub fn connect(app: &AppHandle, account: AccountId) {
     let Some((acc, password)) = state.account_with_password(account) else {
         return;
     };
-    let Some(password) = password else {
+    let Some(password) = crate::protocols::login_password(app, account.0, password) else {
         return emit(
             app,
             vec![Ui::Notice(tr!(
@@ -1270,9 +1270,12 @@ pub fn connect_on_start(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut networks = Vec::new();
     for id in state.account_ids() {
-        let Some((acc, Some(_))) = state.account_with_password(id) else {
+        let Some((acc, saved)) = state.account_with_password(id) else {
             continue;
         };
+        if crate::protocols::login_password(app, id.0, saved).is_none() {
+            continue;
+        }
         match acc.protocol {
             _ if !acc.auto_connect => {}
             Some(plugin) => networks.push((id, plugin)),

@@ -653,6 +653,20 @@ pub struct Protocol {
     /// Stany rozmów wspólne z siecią (sekcja `chat_state` opisu, od 0.9.34; [`CHAT_STATES`]); pusta lista –
     /// wtyczka ich nie zna, a okna nie pokazują „Usuń u mnie”, „Wycisz” i „Ukryj”.
     pub chat_state: Vec<String>,
+    /// Hasło konta (`password` na najwyższym poziomie opisu, od 0.9.36).
+    pub password: PasswordUse,
+}
+
+/// Czy konto sieci potrzebuje hasła. Bez hasła program łączy konto tylko wtedy, gdy opis na to pozwala.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PasswordUse {
+    #[default]
+    Required,
+    /// Pole hasła może zostać puste (np. IRC bez zarejestrowanego nicku).
+    Optional,
+    /// Sieć nie zna haseł – okna konta nie pokazują pola.
+    None,
 }
 
 /// Stany rozmów, które wtyczka uzgadnia z siecią: usunięcie wiadomości u siebie, wyciszenie, przypięcie,
@@ -1650,6 +1664,20 @@ pub(crate) fn load(m: &Manifest, files: &dyn Files) -> Result<(Plugin, String), 
             }
         }
     }
+    if let Some(v) = m.section("password") {
+        match (protocol.as_mut(), v.as_str()) {
+            (Some(p), Some("optional")) if raw.api >= 3 => p.password = PasswordUse::Optional,
+            (Some(p), Some("none")) if raw.api >= 3 => p.password = PasswordUse::None,
+            (Some(_), _) if raw.api >= 3 => {
+                return Err(bad(tr!("password: „optional” albo „none”")));
+            }
+            _ => {
+                return Err(bad(tr!(
+                    "password – tylko dla wtyczki protokołowej API w wersji 3"
+                )));
+            }
+        }
+    }
     let location = m.section("location").map(location).transpose()?;
     if location.is_some() && raw.api < 3 {
         return Err(bad(tr!("location wymaga API w wersji 3")));
@@ -2519,6 +2547,7 @@ fn protocol(raw: RawProtocol) -> Result<Protocol, Error> {
         impexp: ImpExp::default(),
         account_windows: Vec::new(),
         chat_state: Vec::new(),
+        password: PasswordUse::default(),
     })
 }
 
@@ -2881,6 +2910,37 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    /// Od 0.9.36: `password` poza `plugin` – starszy program je pomija.
+    #[test]
+    fn password_section() {
+        let load_with = |api: u32, extra: &str| {
+            let m = Manifest::parse(
+                format!(
+                    r#"{{"format":1,"kind":"plugin","id":"p","name":"P","plugin":{{"api":{api},
+                    "module":"gg.wasm","permissions":["network"],
+                    "protocol":{{"name":"S","domain":"s","login":{{"label":"L"}},
+                        "network":[{{"host":"s.example","port":443}}]}}}}{extra}}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            load(&m, &wasm_files()).map(|(p, _)| p.protocol.unwrap().password)
+        };
+        assert_eq!(load_with(3, "").unwrap(), PasswordUse::Required);
+        assert_eq!(
+            load_with(3, r#","password":"optional""#).unwrap(),
+            PasswordUse::Optional
+        );
+        assert_eq!(
+            load_with(3, r#","password":"none""#).unwrap(),
+            PasswordUse::None
+        );
+        for bad in [r#""required""#, r#""inne""#, "true", "[]", "{}"] {
+            assert!(load_with(3, &format!(r#","password":{bad}"#)).is_err());
+        }
+        assert!(load_with(2, r#","password":"none""#).is_err());
     }
 
     /// Od 0.9.34: `chat_state` i `command_roles` poza `plugin` – starszy program je pomija.

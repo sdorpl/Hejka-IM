@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use hejka_core::account::{Account, AccountDraft, Secret};
-use hejka_theme::plugin::{Login, Permission, Protocol};
+use hejka_theme::plugin::{Login, PasswordUse, Permission, Protocol};
 use hejka_wasm::session::Events;
 use hejka_wasm::{Allow, Limits};
 use hejka_xmpp::Handle;
@@ -57,6 +57,8 @@ pub struct ProtocolView {
     pub account_windows: Vec<String>,
     /// Stany rozmów wspólne z siecią (sekcja `chat_state`, od 0.9.34): `hide`, `mute`, `pin`, `archive`.
     pub chat_state: Vec<String>,
+    /// Hasło konta (`password`, od 0.9.36): `required`, `optional` albo `none`.
+    pub password: PasswordUse,
 }
 
 /// Ustawienie tak/nie wtyczki w menu ikony sieci (wzór: „Tylko dla znajomych” w menu stanów GG).
@@ -89,6 +91,7 @@ pub fn protocol_list(app: AppHandle, plugins: State<'_, Plugins>) -> Vec<Protoco
             suggest: p.suggest,
             account_windows: p.account_windows,
             chat_state: p.chat_state,
+            password: p.password,
             api: p.api,
             uri: p.uri,
             copy_login: p.copy_login,
@@ -154,6 +157,29 @@ pub(crate) fn protocol_of(app: &AppHandle, account: u32) -> Option<(String, Prot
 /// Czy sieć konta uzgadnia stan rozmów `state` (sekcja `chat_state`, od 0.9.34); Jabber – nie.
 pub fn shares(app: &AppHandle, account: u32, state: &str) -> bool {
     protocol_of(app, account).is_some_and(|(_, p)| p.chat_state.iter().any(|s| s == state))
+}
+
+/// Hasło do połączenia konta: zapamiętane albo – gdy sieć go nie wymaga (`password`, od 0.9.36) – puste.
+/// Magazyn haseł nieodczytany: bez hasła łączą się tylko sieci, które haseł nie znają.
+pub(crate) fn login_password(
+    app: &AppHandle,
+    account: u32,
+    saved: Option<Secret>,
+) -> Option<Secret> {
+    if saved.is_some() {
+        return saved;
+    }
+    let (_, p) = protocol_of(app, account)?;
+    let readable = app.state::<crate::state::AppState>().secrets_readable();
+    may_skip_password(p.password, readable).then(Secret::default)
+}
+
+fn may_skip_password(rule: PasswordUse, secrets_readable: bool) -> bool {
+    match rule {
+        PasswordUse::Required => false,
+        PasswordUse::Optional => secrets_readable,
+        PasswordUse::None => true,
+    }
 }
 
 /// Czy sieć konta działa w sieci lokalnej (`protocol.lan`, np. EmLan); Jabber – nie.
@@ -1410,6 +1436,15 @@ mod tests {
         assert!(view_event_extra(&mut d, None, None, Some(many)).is_err());
     }
 
+    #[test]
+    fn empty_password_only_where_the_network_allows_it() {
+        assert!(!may_skip_password(PasswordUse::Required, true));
+        assert!(may_skip_password(PasswordUse::Optional, true));
+        // Hasło mogło być zapamiętane, tylko nie dało się go odczytać.
+        assert!(!may_skip_password(PasswordUse::Optional, false));
+        assert!(may_skip_password(PasswordUse::None, false));
+    }
+
     fn gg() -> (String, bool, Protocol) {
         let p = Protocol {
             name: "GG".into(),
@@ -1439,6 +1474,7 @@ mod tests {
             impexp: Default::default(),
             account_windows: Vec::new(),
             chat_state: Vec::new(),
+            password: Default::default(),
             api: 3,
         };
         ("gg".into(), true, p)

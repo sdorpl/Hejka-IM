@@ -303,6 +303,11 @@ impl AppState {
         Some((account, st.secrets.password(id).cloned()))
     }
 
+    /// Czy magazyn haseł został odczytany – brak hasła oznacza wtedy, że nie jest zapamiętane.
+    pub fn secrets_readable(&self) -> bool {
+        !self.lock().locked.secrets
+    }
+
     /// Identyfikatory kont w kolejności listy.
     pub fn account_ids(&self) -> Vec<AccountId> {
         self.lock()
