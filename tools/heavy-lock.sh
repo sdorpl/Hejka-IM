@@ -8,6 +8,11 @@
 #         tools/heavy-lock.sh --status                  # kto pracuje, kto czeka, osierocone programy testowe
 # Skrypty gate.sh, build-*.sh, screenshots.sh i podobne zakładają blokadę same; wywołane z zadania, które już ją ma,
 # nie czekają drugi raz.
+#
+# Ochrona komputera: zadanie rusza, gdy wolnej pamięci jest co najmniej HEJKA_MIN_FREE_MB (domyślnie 6144; czeka do
+# HEJKA_MEM_WAIT = 120 s, potem kod 75). Dostaje niski priorytet i limit pamięci: tyle, ile było wolne, bez 2048 MB
+# zapasu dla systemu (HEJKA_RESERVE_MB), najwyżej 75% całej. Po przekroczeniu system kończy samo zadanie. Limit
+# wymaga systemd użytkownika; bez niego zostają kontrola pamięci i priorytet.
 set -eu
 
 lock="${HEJKA_HEAVY_LOCK-/srv/build/hejka-heavy.lock}"
@@ -44,9 +49,41 @@ show() {
     done
 }
 
+mem_mb() { awk -v key="$1:" '$1 == key { print int($2 / 1024) }' /proc/meminfo; }
+
+# Uruchamia polecenie pod limitem pamięci i z niskim priorytetem (blokadę ma już przodek).
+limited() {
+    need="${HEJKA_MIN_FREE_MB:-6144}" waited=0
+    while free="$(mem_mb MemAvailable)" && [ "$free" -lt "$need" ]; do
+        if [ "$waited" -ge "${HEJKA_MEM_WAIT:-120}" ]; then
+            echo "Za mało wolnej pamięci: $free MB, potrzeba $need MB – zadanie nie ruszyło." >&2
+            return 75
+        fi
+        [ "$waited" -gt 0 ] || echo "Czekam na wolną pamięć: $free z $need MB" >&2
+        sleep 5
+        waited=$((waited + 5))
+    done
+    max=$((free - ${HEJKA_RESERVE_MB:-2048}))
+    top=$(($(mem_mb MemTotal) * 3 / 4))
+    [ "$max" -le "$top" ] || max="$top"
+    if [ "$max" -lt 256 ] || ! systemd-run --user --scope -q --collect true 2>/dev/null; then
+        echo "Bez limitu pamięci (brak systemd użytkownika) – tylko niski priorytet." >&2
+        nice -n 10 "$@"
+        return
+    fi
+    code=0
+    systemd-run --user --scope -q --collect -p MemoryMax="${max}M" -p MemoryHigh="$((max * 9 / 10))M" \
+        -p MemorySwapMax=1G -p CPUWeight=30 -- nice -n 10 "$@" || code=$?
+    case "$code" in
+        137 | 143) echo "Zadanie przerwane (kod $code) – zatrzymane albo przekroczyło limit pamięci $max MB." >&2 ;;
+    esac
+    return "$code"
+}
+
 case "${1:-}" in
-    "" | -h | --help) sed -n '2,12p' "$0" ;;
+    "" | -h | --help) sed -n '2,16p' "$0" ;;
     --held) held ;;
+    --limited) shift; limited "$@" ;;
     --status)
         available || { echo "Blokada wyłączona (brak katalogu na $lock albo flock)."; exit 0; }
         echo "Pracuje:"; show holders
@@ -65,6 +102,6 @@ case "${1:-}" in
         busy="$(show holders)"
         [ -z "$busy" ] || printf 'Czekam na swoją kolej, teraz pracuje:\n%s\n' "$busy" >&2
         # -o: programy zostawione w tle nie dziedziczą blokady.
-        exec flock -o "$lock" "$@"
+        exec flock -o "$lock" "$0" --limited "$@"
         ;;
 esac
